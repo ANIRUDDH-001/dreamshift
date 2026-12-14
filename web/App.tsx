@@ -58,7 +58,7 @@ import { Connectors } from "./Connectors.tsx";
 import { PlacesDialog } from "./Places.tsx";
 import { LINK_EVENT, PREVIEW_LINK, linkChoice, linksInServerBrowser, localhostIsMac, openExternal, openLinkAs, previewable, safeHref, serverBrowserUrl, forgetLinkChoice } from "./links.ts";
 import { LinkChoicePopup } from "./LinkChoice.tsx";
-import { ArtifactPane, DEV_RESTART, ELEMENT_PICK, PREVIEW_FULL, PREVIEW_SHOT } from "./Artifact.tsx";
+import { ArtifactPane, DEV_RESTART, ELEMENT_PICK, PREVIEW_FULL, PREVIEW_SHOT, type Preview } from "./Artifact.tsx";
 import { isFilePreview } from "./framehost.ts";
 import { routeLink, shareLink } from "./netlinks.ts";
 import { Dividers, resetWidths } from "./Dividers.tsx";
@@ -1046,9 +1046,9 @@ export function App() {
   const [launcher, setLauncher] = useState(false);
   // A task's shell (T): a Terminal tab of its own, kept while other tabs show. The sign-in terminals stay `term`.
   const [shells, setShells] = useState<Record<string, TermSpec>>({});
-  const [previews, setPreviews] = useState<Record<string, Link & { closed?: boolean }>>(() => {
+  const [previews, setPreviews] = useState<Record<string, Preview & { closed?: boolean }>>(() => {
     try {
-      return JSON.parse(store.get("previews") ?? "{}") as Record<string, Link & { closed?: boolean }>;
+      return JSON.parse(store.get("previews") ?? "{}") as Record<string, Preview & { closed?: boolean }>;
     } catch {
       return {};
     }
@@ -1092,8 +1092,9 @@ export function App() {
   const [previewLists, setPreviewLists] = useState<Record<string, boolean>>({});
   const setPreviewList = useCallback((key: string, on: boolean) => setPreviewLists((m) => (!!m[key] === on ? m : { ...m, [key]: on })), []);
   /** A task's preview opens a page or closes. `tab`: which Preview tab (a task can have several, each with its own
-   *  page). Opening without a tab creates a new one, even when the link is already open. */
-  const setPreviewFor = useCallback((taskId: string, link: Link | null, tab?: TabId) => {
+   *  page). Opening without a tab creates a new one, even when the link is already open. `anySite` on the link: the
+   *  person opened it in the app themselves, so any web page may load there (Artifact.tsx `Preview`). */
+  const setPreviewFor = useCallback((taskId: string, link: Preview | null, tab?: TabId) => {
     const at = tab ?? (link
       ? nextInstance(panelAllRef.current.get(taskId) ?? panelDefault(taskId), "preview")
       : instanceOf(taskId, "preview"));
@@ -1105,7 +1106,7 @@ export function App() {
     changePanel(taskId, (s) => (link ? openTab(s, at) : here ? keepOnly(closeTab(s, at), toolThereRef.current) : closeTab(s, at)));
     setPreviews((p) => {
       const n = { ...p };
-      if (link) n[key] = { label: link.label, url: link.url };
+      if (link) n[key] = { label: link.label, url: link.url, ...(link.anySite ? { anySite: true } : {}) };
       // Only the task's first Preview tab keeps a closed page for V; another tab's page goes with its tab.
       else if (dead || instOf(at) > 1) delete n[key];
       else if (n[key]) n[key] = { ...n[key], closed: true };

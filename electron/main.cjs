@@ -28,6 +28,7 @@ const install = require('./install.cjs');
 const allowPanel = require('./allowpanel.cjs');
 const platform = require('./platform.cjs');
 const { externalAllowed } = require('./links.cjs');
+const previewRules = require('./webview.cjs');
 // The channel a server this app sets up installs and follows (#1104): the app's own, also on a new install before its
 // first update check (asked at the start, nothing written).
 const ownChannel = updater.ownChannel({ pointer: updater.releaseSource({ fetch: (u, o) => net.fetch(u, o) }).pointer, current: app.getVersion() });
@@ -226,9 +227,11 @@ function openInBrowser(url) {
 }
 
 // Artifact preview: the page shows claude.ai artifacts in a <webview> with its own persistent session.
-// Only claude.ai pages, pages on this computer (localhost, 127.0.0.1), on the tailnet (*.ts.net) and the Taskdesk
-// network's share links on the app's own proxy (`http://<id>.share.localhost:<port>`) may load there, without Node and
-// without a preload. The same rule as PREVIEW_OK in web/links.ts (web/netlinks.test.ts checks it).
+// The trusted pages: claude.ai, pages on this computer (localhost, 127.0.0.1), on the tailnet (*.ts.net) and the
+// Taskdesk network's share links on the app's own proxy (`http://<id>.share.localhost:<port>`). The same rule as
+// PREVIEW_OK in web/links.ts (web/netlinks.test.ts checks it). Besides them, any web page the person opened there
+// themselves (Open links in › In the app) may load, with no permissions (webview.cjs). Always without Node and
+// without a preload.
 const ARTIFACT_PARTITION = 'persist:claude';
 const WEBVIEW_OK =
   /^(https:\/\/((?:[\w-]+\.)*claude\.ai|(?:[\w-]+\.)*claude\.site|[\w-]+\.[\w-]+\.ts\.net)(:\d+)?|https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|http:\/\/[a-f0-9]{12,32}\.share\.localhost(:\d+)?)(\/|$)/;
@@ -238,7 +241,15 @@ const AUTH_OK = /^https:\/\/((?:[\w-]+\.)*claude\.ai|accounts\.google\.com|apple
 function setupArtifactSession() {
   // A plain Chrome user agent: Google sign-in refuses browsers that say "Electron".
   const ua = app.userAgentFallback.replace(/\s(Electron|Taskdesk|taskdesk)\/\S+/g, '');
-  session.fromPartition(ARTIFACT_PARTITION).setUserAgent(ua);
+  const ses = session.fromPartition(ARTIFACT_PARTITION);
+  ses.setUserAgent(ua);
+  // The trusted pages keep what they had; any other site gets no camera, microphone, location, notifications, …
+  ses.setPermissionRequestHandler((_wc, permission, cb, details) =>
+    cb(previewRules.permissionAllowed(permission, details?.requestingUrl, WEBVIEW_OK)),
+  );
+  ses.setPermissionCheckHandler((_wc, permission, origin, details) =>
+    previewRules.permissionAllowed(permission, details?.requestingUrl || origin, WEBVIEW_OK),
+  );
 }
 
 // The page may ask to copy the claude.ai sign-in of a Chrome profile into the preview session.
@@ -828,9 +839,16 @@ app.on('web-contents-created', (_e, contents) => {
     prefs.nodeIntegrationInSubFrames = false;
     prefs.contextIsolation = true;
     prefs.sandbox = true;
-    if (params.partition !== ARTIFACT_PARTITION || !WEBVIEW_OK.test(params.src || '')) ev.preventDefault();
+    prefs.webSecurity = true;
+    prefs.allowRunningInsecureContent = false;
+    prefs.webviewTag = false;
+    if (!previewRules.attachAllowed(params, { artifactPartition: ARTIFACT_PARTITION, trusted: WEBVIEW_OK })) ev.preventDefault();
   });
   if (contents.getType() !== 'webview') return;
+  // The preview's page goes to web pages only: never file:, javascript: or an app's own scheme.
+  contents.on('will-navigate', (ev, url) => {
+    if (!previewRules.navigationAllowed(url)) ev.preventDefault();
+  });
   // Keys inside the preview's page never reach Taskdesk's page: ⌘[ / ⌘] go back and forward here, like Chrome.
   contents.on('before-input-event', (ev, input) => {
     if (input.type !== 'keyDown' || !(input.meta || input.control) || input.alt || input.shift) return;

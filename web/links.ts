@@ -74,6 +74,28 @@ export const PREVIEW_OK =
   /^(https:\/\/((?:[\w-]+\.)*claude\.ai|(?:[\w-]+\.)*claude\.site|[\w-]+\.[\w-]+\.ts\.net)(:\d+)?|https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|http:\/\/[a-f0-9]{12,32}\.share\.localhost(:\d+)?)(\/|$)/;
 const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/;
 
+/**
+ * Which pages the person may open in the desktop app's preview themselves (Open links in › In the app), in the
+ * preview's own session. Today: any http(s) page without a user name or password in the address. This is the one
+ * place to narrow it (e.g. to an allowlist of hosts); electron/webview.cjs `appSiteOk` is the same rule
+ * (web/netlinks.test.ts checks both). Pages that open in the preview by themselves stay `PREVIEW_OK`.
+ */
+export function appSiteOk(url: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password && !!u.hostname;
+}
+
+/** May the desktop app's preview load this page? `anySite`: the person opened it there themselves (a preview entry's
+ *  `anySite`), else only the trusted pages. */
+export function previewAllowed(url: string, anySite?: boolean): boolean {
+  return PREVIEW_OK.test(url) || (!!anySite && appSiteOk(url));
+}
+
 /** Whether a task's localhost is the person's Mac: a task on the Mac (server mode: the place \`my-mac\`, Mac mode: this Mac). */
 export function localhostIsMac(server: boolean, task: Pick<Task, 'place'> | null | undefined): boolean {
   if (!task) return false;

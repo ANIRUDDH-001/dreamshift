@@ -12,7 +12,7 @@ import { matches, recordVisit, type HistEntry } from "./omnibox.ts";
 import { Button as UiButton } from "./components/ui/button.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
 import { linkTarget } from "./mode.ts";
-import { openExternal, openLink, PREVIEW_OK, previewNavKey, safeHref } from "./links.ts";
+import { openExternal, openLink, PREVIEW_OK, previewAllowed, previewNavKey, safeHref } from "./links.ts";
 import { previewUrlHere } from "./netlinks.ts";
 import { readWidgetMsg } from "./widget.ts";
 import { canCapture, FrameHost, framePlace, frameShot, frameSrc, frameViewShot, isFilePreview, isWidgetPreview, shownAddress } from "./framehost.ts";
@@ -118,8 +118,9 @@ const sharePage = (url: string) => !inElectron && typeof location !== "undefined
 const SHARE_LOCAL = /^http:\/\/[a-f0-9]{12,32}\.share\.localhost(:\d+)?(\/|$)/;
 const inFrame = (url: string) => isFilePreview(url) || sharePage(url) || (!inElectron && (TAILNET.test(url) || SHARE_LOCAL.test(url)));
 /** A task's files (/preview/…) show in every client, tailnet pages in a browser too; the rest only in the desktop
- *  app's webview (links.ts `PREVIEW_OK`). */
-export const canPreview = (url: string) => inFrame(url) || (inElectron && PREVIEW_OK.test(url));
+ *  app's webview (links.ts `PREVIEW_OK`), and any web page there when the person opened it in the app themselves
+ *  (`anySite`, links.ts `previewAllowed`). */
+export const canPreview = (url: string, anySite?: boolean) => inFrame(url) || (inElectron && previewAllowed(url, anySite));
 
 const shortId = (url: string) =>
   url.replace(/[?#].*$/, "").split("/").filter(Boolean).pop() ?? "";
@@ -138,7 +139,9 @@ export function artifactsIn(links: Link[], ...texts: (string | undefined)[]): Li
   return [...out.values()];
 }
 
-export type Preview = Link;
+/** `anySite`: the person opened this page in the preview themselves (Open links in › In the app), so any web page may
+ *  load (links.ts `appSiteOk`); pages that open by themselves never set it. */
+export type Preview = Link & { anySite?: boolean };
 
 /** Opens the preview pane (App listens). Outside the desktop app the artifact opens in a new browser tab. */
 export function viewArtifact(l: Link) {
@@ -240,7 +243,7 @@ export function ArtifactPane({ preview: given, onClose, hidden, onFail, taskId, 
   const tn = useTN();
   const ref = useRef<WebviewEl | null>(null);
   const [title, setTitle] = useState(preview.label || t(isArtifact(preview.url) ? "Claude artifact" : "Preview"));
-  const shown = canPreview(preview.url);
+  const shown = canPreview(preview.url, preview.anySite);
   // A task's files: an <iframe> that talks with the page's own script (framehost.ts), not a webview.
   const framed = inFrame(preview.url);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
@@ -504,7 +507,7 @@ export function ArtifactPane({ preview: given, onClose, hidden, onFail, taskId, 
     lastUrl.current = preview.url;
     if (same && framed && talks) return;
     setTitle(preview.label || t(isArtifact(preview.url) ? "Claude artifact" : "Preview"));
-    if (!same) setLoading(canPreview(preview.url));
+    if (!same) setLoading(canPreview(preview.url, preview.anySite));
   }, [preview.url, preview.label]);
 
   useEffect(() => {

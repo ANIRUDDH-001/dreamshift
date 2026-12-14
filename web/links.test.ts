@@ -108,3 +108,20 @@ test('safeHref: allows http(s), mailto, taskdesk, app routes and previews; rejec
   assert.equal(safeHref(null), null);
   assert.equal(safeHref(undefined), null);
 });
+
+test('previewAllowed: any web page only when the person opened it in the app', async () => {
+  const { previewAllowed, appSiteOk } = await import('./links.ts');
+  // Pages that open by themselves: only the trusted ones.
+  assert.equal(previewAllowed('https://claude.ai/public/artifacts/abc'), true);
+  assert.equal(previewAllowed('https://example.com/'), false);
+  assert.equal(previewAllowed('https://github.com/x/pull/1', false), false);
+  // Opened In the app: any http(s) page.
+  assert.equal(previewAllowed('https://example.com/', true), true);
+  assert.equal(previewAllowed('http://example.com/a?b#c', true), true);
+  assert.equal(previewAllowed('https://claude.ai/new', true), true);
+  // Never another scheme, or an address with a user name or password.
+  for (const no of ['file:///etc/passwd', 'javascript:alert(1)', 'data:text/html,hi', 'about:blank', 'vscode://file/x', 'taskdesk://join?x', 'https://user:pw@example.com/', 'not a url', '']) {
+    assert.equal(previewAllowed(no, true), false, no);
+    assert.equal(appSiteOk(no), false, no);
+  }
+});

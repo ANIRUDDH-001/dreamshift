@@ -48,3 +48,12 @@ test("the preview allowlist is the same in the web and the desktop app", async (
   assert.ok(PREVIEW_OK.test("http://0123456789abcdef.share.localhost:23456/"));
   assert.ok(!PREVIEW_OK.test("http://evil.share.localhost:23456/"));
 });
+
+test("the any-site rule of the preview is the same in the web and the desktop app", async () => {
+  const { appSiteOk } = await import("./links.ts");
+  const { createRequire } = await import("node:module");
+  const desktop = createRequire(import.meta.url)("../electron/webview.cjs") as { appSiteOk: (u: unknown) => boolean };
+  for (const u of ["https://example.com/", "http://example.com/x", "HTTPS://EXAMPLE.COM", "https://a.b.example.org:8443/p?q#h", "file:///etc/passwd", "javascript:alert(1)", "data:text/html,hi", "about:blank", "vscode://x", "taskdesk://join?x", "https://user:pw@example.com/", "https://user@example.com/", "not a url", ""]) {
+    assert.equal(appSiteOk(u), desktop.appSiteOk(u), u);
+  }
+});
