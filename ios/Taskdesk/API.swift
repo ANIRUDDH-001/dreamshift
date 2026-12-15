@@ -501,6 +501,9 @@ struct ChatEvent: Codable, Identifiable, Equatable {
     var act: String?
     var ref: TaskRef?
     var who: String?
+    /// An activity row's "by Alice" (web/activityitem.ts): its key and vars, set by the server.
+    var whoKey: String?
+    var whoVars: [String: String]?
     /// A compaction of the session (kind "compact", server/runner.ts): the summary the agent keeps from now on, the
     /// size before and after it, and whether the person asked for it ("manual") or Claude Code compacted by itself.
     var before: Int?

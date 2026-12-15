@@ -2,6 +2,7 @@ import type { DoneWindow } from './issues.ts';
 import type { ToolItem } from './toolitem.ts';
 import type { NoteItem } from './noteitem.ts';
 import type { StepNote } from './stepnote.ts';
+import type { ActivityItem } from './activityitem.ts';
 import type { Reaction } from './reactions.ts';
 import type { DevServerList, DevServerStart } from './devservers.ts';
 import type { OptionDescriptor, Traits } from './modeloptions.ts';
@@ -395,7 +396,7 @@ export type TodoFields = { text?: string; notes?: string; group?: string | null;
 export type UserBy = 'person' | 'orchestrator' | 'system' | 'coordinator';
 /** Where a user message sits in the Claude Code session (server/store.ts): set once it went in; `queued` while the agent has not read it. */
 export type SessionRef = { uuid?: string; parentUuid?: string | null; sessionId?: string; queued?: boolean; /** Send now was pressed: the agent's step is stopping, it reads this at once */ sendingNow?: boolean; /** web only: shown at once, the service does not have it yet */ local?: true; /** web only, with `local`: `sent` the service answered OK (its copy is on the way), `failed` it did not get through (Retry) (unsent.ts) */ sendState?: 'sent' | 'failed' };
-export type Act = 'split' | 'kept' | 'merge' | 'closed' | 'account' | 'provider' | 'place' | 'schedule' | 'unschedule' | 'remind' | 'unremind' | 'reminded' | 'archive' | 'unarchive' | 'reply' | 'stop' | 'resume' | 'rename' | 'access' | 'report' | 'priority' | 'page' | 'widget' | 'clipboard';
+export type Act = 'split' | 'kept' | 'merge' | 'closed' | 'account' | 'provider' | 'place' | 'schedule' | 'unschedule' | 'remind' | 'unremind' | 'reminded' | 'archive' | 'unarchive' | 'reply' | 'stop' | 'resume' | 'rename' | 'access' | 'report' | 'priority' | 'page' | 'widget' | 'import' | 'clipboard';
 /** One field of a card's form (ask_user `fields`). */
 export type CardField = { label: string; placeholder?: string; value?: string; kind?: 'long' | 'code' };
 
@@ -414,7 +415,7 @@ export type ChatEvent = { id: string; at: number; hidden?: 'rewound' | 'cancelle
   /** The session compacted: what the agent keeps of the conversation from now on (server/runner.ts). */
   | ({ kind: 'compact'; summary?: string; before: number; after?: number; trigger: 'manual' | 'auto' } & Partial<StepNote>)
   /** Something done to the task without a chat message (server/activity.ts): a quiet one-line row. */
-  | { kind: 'activity'; act: Act; text: string; ref?: { id: string; title: string }; who?: string; url?: string; label?: string; where?: 'preview' | 'browser'; title?: string; html?: string; folded?: boolean; /** widget: the shape a whole page shows in (web/widget.ts) */ aspect?: '16:9' | '4:3' | '2:1' | '1:1' }
+  | ({ kind: 'activity'; act: Act; text: string; ref?: { id: string; title: string }; who?: string; url?: string; label?: string; where?: 'preview' | 'browser'; title?: string; html?: string; folded?: boolean; /** widget: the shape a whole page shows in (web/widget.ts) */ aspect?: '16:9' | '4:3' | '2:1' | '1:1' } & Partial<ActivityItem>)
   | ({ kind: 'error'; text: string } & Partial<NoteItem>)
   /** The printed result of a slash command Taskdesk answers itself (/context, /status, /usage, /todos, /agents; server/slashout.ts). */
   | { kind: 'slash'; name: string; text: string }

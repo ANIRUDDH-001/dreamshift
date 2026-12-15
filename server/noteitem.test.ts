@@ -92,3 +92,22 @@ test('orchestrator notes, commands and compactions get their item (web/stepnote.
   const slim = slimEvents(store.getEvents(t.id)) as It[];
   assert.deepEqual(slim.filter((e) => e.kind !== 'status').map((e) => e.labelKey), ['Orchestrator answered for you', 'On the computer ({person}): {command}', 'Auto-compacted']);
 });
+
+test('activity rows get their item (web/activityitem.ts): made, patched, read and sent to the phones', () => {
+  const t = task();
+  type It = ChatEvent & { icon?: string; labelKey?: string; labelVars?: Record<string, string>; labelSubs?: Record<string, unknown>; whoKey?: string; whoVars?: Record<string, string> };
+  const a = store.addEvent(t.id, { kind: 'activity', act: 'archive', text: 'Archived', who: 'by Alice' }) as It;
+  assert.deepEqual([a.icon, a.labelKey, a.whoKey, a.whoVars], ['archive', 'Archived', 'by {name}', { name: 'Alice' }]);
+  // A new text gets its new item; a key that no longer fits goes away.
+  store.patchEvent(t.id, a.id, { text: 'Something new happened' });
+  const a2 = store.getEvents(t.id).find((e) => e.id === a.id) as It;
+  assert.deepEqual([a2.icon, a2.labelKey, a2.whoKey], ['archive', undefined, 'by {name}']);
+  // An event stored before the item model gets it when read; one that has it stays the same object.
+  const old = { id: 'x', at: 1, kind: 'activity', act: 'account', text: 'Account switched from a@example.com to b@example.com: usage limit' } as ChatEvent;
+  const n = store.normalizeEvent(old) as It;
+  assert.deepEqual([n.icon, n.labelKey, n.labelSubs], ['account', 'Account switched from {from} to {to}: {reason}', { reason: { key: 'usage limit' } }]);
+  assert.equal(store.normalizeEvent(n), n);
+  assert.equal((old as It).labelKey, undefined, 'the stored event stays as it was');
+  const slim = slimEvents(store.getEvents(t.id)) as It[];
+  assert.deepEqual(slim.filter((e) => e.kind === 'activity').map((e) => [e.icon, e.whoKey]), [['archive', 'by {name}']]);
+});

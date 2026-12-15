@@ -76,7 +76,8 @@ const tipFor = (task: Task, action: OwnerAction, tip: string) => (canDo(task, ac
 
 import { toItems, type Ev, type Item } from "./chatitems.ts";
 import { ToolGroup } from "./ToolSteps.tsx";
-import { noteText, type NoteIcon } from "./noteitem.ts";
+import { noteText, partText, type NoteIcon } from "./noteitem.ts";
+import { activityItem, type ActIcon } from "./activityitem.ts";
 import { stepNote } from "./stepnote.ts";
 import { FIRST_PAINT, MORE, countFor, firstId, grownInFront, liveCount, moreCount, openCount, rowOf, wantsMore } from "./chatwindow.ts";
 import { useOlder } from "./eventstore.ts";
@@ -942,31 +943,31 @@ export function RemindTag({ at, bare }: { at: string; bare?: boolean }) {
   return bare ? body : <span className="step-kind kind-remind">{body}</span>;
 }
 
-/** The icon of an activity row (server/activity.ts). */
-const ACT_ICON: Record<Ev<"activity">["act"], () => ReactNode> = {
-  page: I.globe,
-  widget: I.artifact,
+/** The icon of each name the server gives an activity row (web/activityitem.ts ActIcon). */
+const ACT_ICON: Record<ActIcon, () => ReactNode> = {
+  globe: I.globe,
+  visual: I.artifact,
   split: I.split,
   kept: I.keep,
   merge: I.merge,
   closed: I.closeCard,
   account: I.account,
-  provider: I.cpu,
-  place: I.server,
-  schedule: I.repeat,
-  unschedule: I.repeat,
-  remind: I.bell,
-  unremind: I.bellOff,
-  reminded: I.bell,
+  model: I.cpu,
+  server: I.server,
+  repeat: I.repeat,
+  bell: I.bell,
+  bellOff: I.bellOff,
   archive: I.archive,
   unarchive: I.unarchive,
-  reply: I.message,
+  message: I.message,
   stop: I.stop,
-  resume: I.play,
-  rename: I.pencil,
-  access: I.lock,
-  report: I.bug,
-  clipboard: I.copy,
+  play: I.play,
+  pencil: I.pencil,
+  lock: I.lock,
+  bug: I.bug,
+  copy: I.copy,
+  import: I.download,
+  clock: I.clock,
   priority: () => <span aria-hidden="true" style={{ color: "var(--prio)" }}>⚡</span>,
 };
 
@@ -1034,12 +1035,17 @@ function ActivityRow({ ev, onOpenTask, taskId, events }: { ev: Ev<"activity">; o
   const tr = useT();
   if (ev.act === "page" && ev.url) return <PageCard ev={ev} />;
   if (ev.act === "widget" && ev.html) return <WidgetCard id={ev.id} taskId={taskId} title={ev.title ?? tr("Visual")} html={ev.html} folded={ev.folded} aspect={ev.aspect} at={ev.at} versions={widgetVersions(events ?? [], ev.title ?? "Visual")} url={ev.url} />;
-  const Icon = ACT_ICON[ev.act] ?? I.clock;
+  // The server's item (web/activityitem.ts); an event it sent before it had one gets it here.
+  const it = ev.icon ? ev : { ...ev, ...activityItem(ev) };
+  const Icon = it.icon && Object.hasOwn(ACT_ICON, it.icon) ? ACT_ICON[it.icon] : I.clock;
+  const t = (k: string, v?: Record<string, string>) => tr(k, v);
+  const text = it.labelKey ? partText({ key: it.labelKey, vars: it.labelVars, subs: it.labelSubs }, t) : serverText(ev.text);
+  const who = it.whoKey ? tr(it.whoKey, it.whoVars) : ev.who && serverText(ev.who);
   return (
     <div className="act-row" data-act={ev.act}>
       <span className="act-ico"><Icon /></span>
       <span className="act-text">
-        {serverText(ev.text)}
+        {text}
         {ev.ref && (
           <>
             {" "}
@@ -1048,7 +1054,7 @@ function ActivityRow({ ev, onOpenTask, taskId, events }: { ev: Ev<"activity">; o
             </UiButton>
           </>
         )}
-        {ev.who && <span className="act-who"> {serverText(ev.who)}</span>}
+        {who && <span className="act-who"> {who}</span>}
       </span>
       <time className="act-time" dateTime={new Date(ev.at).toISOString()} title={new Date(ev.at).toLocaleString(uiLocale())}>
         {actTime(ev.at)}

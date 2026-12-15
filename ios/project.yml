@@ -223,6 +223,7 @@ targets:
       - path: ../web/noteitem.cases.json  # Taskdesk's own lines in the chat, the same cases as web/noteitem.test.ts
         buildPhase: resources
       - path: ../web/stepnote.cases.json  # orchestrator notes, commands and compactions, the same cases as web/stepnote.test.ts
+      - path: ../web/activityitem.cases.json  # activity rows, the same cases as web/activityitem.test.ts
         buildPhase: resources
       - path: ../web/quote.cases.json  # reply quotes, the same cases as web/quote.test.ts
         buildPhase: resources

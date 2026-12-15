@@ -176,6 +176,8 @@ fun ChatScreen(
     openBrowser: (() -> Unit)? = null,
     /** Opens a page of the preview (the task's `previews`): beside the chat or full screen (MainActivity). */
     openPreview: ((TaskItem.PreviewRef) -> Unit)? = null,
+    /** Opens another task (an activity row's link: the task a split made, the one it merged into). */
+    openTask: ((String) -> Unit)? = null,
     /** For the Previews list's dev servers (GET/POST /api/tasks/:id/devservers); null: no Dev servers section. */
     previewApi: dev.taskdesk.mobile.api.Api? = null,
     /** Who this phone acts as (a person id): a reply to their own message quotes "my message". */
@@ -536,6 +538,7 @@ fun ChatScreen(
                     "ask" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { PastAskCard(e, answers[e.id]); MediaList(Media.of(e)) }
                     "done" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { PastDoneCard(e, doneAnswers[e.id]); MediaList(Media.of(e)) }
                     "stack" -> StackRow(e)
+                    "activity" -> ActivityRow(e, openTask)
                     "tool", "command", "orchestrator" -> ToolGroup(toolRuns[e.id] ?: listOf(e), live = task != null && (task.busy || task.status == "working") && e.id == rows.lastOrNull()?.id)
                     else -> EventRow(
                         e,
@@ -735,6 +738,7 @@ private fun EventRow(e: ChatEvent, author: String? = null, onQuote: (Quote) -> U
         "command" -> Text("$ " + (e.label ?: e.command.orEmpty()) + (e.exitCode?.let { " · " + tr("exit {code}", "code" to it) } ?: ""), style = MaterialTheme.typography.bodyLarge, color = p.inkFaint)
         "orchestrator" -> ToolGroup(listOf(e))
         "compact" -> CompactRow(e)
+        "activity" -> ActivityRow(e)
         else -> {
             val text = e.text ?: e.summary ?: return
             Text(text, style = MaterialTheme.typography.labelMedium, color = p.inkFaint, maxLines = 3, overflow = TextOverflow.Ellipsis)

@@ -21,6 +21,7 @@ import { addPrs, prsIn } from '../web/prs.ts';
 import { toolItem, type ToolItem } from '../web/toolitem.ts';
 import { noteItem, type NoteItem } from '../web/noteitem.ts';
 import { stepNote, STEP_NOTE_FIELDS, type StepNote } from '../web/stepnote.ts';
+import { activityItem, ACTIVITY_FIELDS, type ActivityItem } from '../web/activityitem.ts';
 import { doneTodosOf, isPlanTool, nowOf, openTodosOf, planOf, type PlanItem } from './now.ts';
 
 import type { SessionCommand } from '../web/slash.ts';
@@ -352,7 +353,7 @@ export type ChatEvent = { id: string; at: number; hidden?: 'rewound' | 'cancelle
   | ({ kind: 'compact'; summary?: string; before: number; after?: number; trigger: 'manual' | 'auto' } & StepNoteFields)
   /** Something done to the task without a chat message (activity.ts): a quiet one-line row. `ref`: the other task it
    *  names (a split, a merge, the task whose agent did it); `who`: who did it, when it was not the task's own agent. */
-  | { kind: 'activity'; act: Act; text: string; ref?: { id: string; title: string }; who?: string; url?: string; label?: string; where?: 'preview' | 'browser'; title?: string; html?: string; folded?: boolean; /** widget: the shape a whole page shows in (web/widget.ts) */ aspect?: '16:9' | '4:3' | '2:1' | '1:1' }
+  | ({ kind: 'activity'; act: Act; text: string; ref?: { id: string; title: string }; who?: string; url?: string; label?: string; where?: 'preview' | 'browser'; title?: string; html?: string; folded?: boolean; /** widget: the shape a whole page shows in (web/widget.ts) */ aspect?: '16:9' | '4:3' | '2:1' | '1:1' } & Partial<ActivityItem>)
   | ({ kind: 'error'; text: string } & NoteFields)
   /** The printed result of a slash command Taskdesk answers itself (/context, /status, /usage, /todos, /agents; server/slashout.ts). */
   | { kind: 'slash'; name: string; text: string }
@@ -951,6 +952,7 @@ export function addEvent(taskId: string, input: EventInput): ChatEvent {
   }
   if (isNoteInput(input)) input = { ...noteItem(input), ...input } as EventInput;
   else if (isStepInput(input)) input = { ...input, ...stepNote(input as Parameters<typeof stepNote>[0]) } as EventInput;
+  else if (input.kind === 'activity') input = { ...input, ...activityItem(input) } as EventInput;
   const ev = { id: randomUUID().slice(0, 12), at: Date.now(), ...input } as ChatEvent;
   if (deleted.has(taskId)) return ev;
   storedEvents(taskId).push(ev);
@@ -1163,6 +1165,7 @@ export function patchEvent(taskId: string, eventId: string, fields: Record<strin
     fields = { labelKey, labelVars, labelSubs, icon, tone, ...fields };
   }
   // A compaction's sizes (the summary and the size after come later) and a command's label follow its fields.
+  if (ev.kind === 'activity' && ('text' in fields || 'who' in fields)) fields = { ...fields, ...withoutStale(activityItem({ ...(ev as object), ...fields } as Parameters<typeof activityItem>[0])) };
   if (isStepInput(ev)) fields = { ...fields, ...stepNote({ ...(ev as object), ...fields } as Parameters<typeof stepNote>[0]) };
   // A new name or input (an engine's update of a running call) gives a new label.
   if (ev.kind === 'tool' && ('name' in fields || 'input' in fields || 'file' in fields)) {
@@ -1290,6 +1293,29 @@ function withCurrentStep(ev: ChatEvent): ChatEvent {
   return { ...out, ...item } as unknown as ChatEvent;
 }
 
+/** The activity item's fields with the ones it does not set as undefined (a patch then unsets a key of the old text). */
+function withoutStale(item: ActivityItem): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of ACTIVITY_FIELDS) out[k] = (item as Record<string, unknown>)[k];
+  return out;
+}
+const activityCache = new WeakMap<object, { text?: string; who?: string; item: ActivityItem }>();
+/** An activity row with its item by the current rules (web/activityitem.ts; the table of server texts grows): the
+ *  same object when it already has it. Worked out once per event object. */
+function withCurrentActivity(ev: Extract<ChatEvent, { kind: 'activity' }>): ChatEvent {
+  let c = activityCache.get(ev);
+  if (!c || c.text !== ev.text || c.who !== ev.who) {
+    c = { text: ev.text, who: ev.who, item: activityItem(ev) };
+    activityCache.set(ev, c);
+  }
+  const rec = ev as unknown as Record<string, unknown>;
+  const it = c.item as unknown as Record<string, unknown>;
+  if (ACTIVITY_FIELDS.every((k) => sameJson(rec[k], it[k]))) return ev;
+  const out: Record<string, unknown> = { ...rec };
+  for (const k of ACTIVITY_FIELDS) delete out[k];
+  return { ...out, ...c.item } as unknown as ChatEvent;
+}
+
 /** A status line, an error or a message Taskdesk sent in the person's place: it carries a note item. */
 function isNoteInput(e: { kind: string; by?: unknown }): boolean {
   return e.kind === 'status' || e.kind === 'error' || (e.kind === 'user' && e.by === 'system');
@@ -1336,6 +1362,7 @@ export function normalizeEvent(ev: ChatEvent, owner?: string): ChatEvent {
   }
   if (isNoteInput(ev)) return withCurrentNote(ev);
   if (isStepInput(ev)) return withCurrentStep(ev);
+  if (ev.kind === 'activity') return withCurrentActivity(ev);
   if (ev.kind !== 'user' || (ev.by as string) !== 'tim') return ev;
   const person = ev.person ?? owner;
   return { ...ev, by: 'person', ...(person ? { person } : {}) };

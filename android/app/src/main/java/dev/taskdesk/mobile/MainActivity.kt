@@ -471,6 +471,7 @@ class MainActivity : ComponentActivity() {
                             val chat: @Composable () -> Unit = {
                                 ChatScreen(
                                     tasks.firstOrNull { it.id == id }, events, sending, error,
+                                    openTask = { tid -> store.setTab(Store.Tab.TASKS); store.open(tid) },
                                     chatLoaded = chatLoaded,
                                     loadError = chatLoadError,
                                     onRetryLoad = store::reloadChat,

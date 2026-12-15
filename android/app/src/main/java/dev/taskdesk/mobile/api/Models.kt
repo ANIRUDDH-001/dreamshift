@@ -192,6 +192,9 @@ data class ChatEvent(
     val act: String? = null,
     val ref: Ref? = null,
     val who: String? = null,
+    /** An activity row's "by Alice" (web/activityitem.ts): its key and vars, set by the server. */
+    val whoKey: String? = null,
+    val whoVars: Map<String, String>? = null,
     val dir: String? = null,
     /** user rows: who wrote it (person, coordinator, system, orchestrator) and how (continue, wait) */
     val by: String? = null,
