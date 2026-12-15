@@ -78,16 +78,17 @@ struct ActivityRow: View {
         if let who = Activities.who(event) { s += AttributedString(" " + who) }
         var t = AttributedString(" · " + time)
         t.foregroundColor = Palette.inkFaint.opacity(0.75)
+        t.font = .caption
         s += t
         return s
     }
 
     var body: some View {
         let row = HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: Activities.symbol(Activities.icon(event))).font(.system(size: 10, weight: .medium))
+            Image(systemName: Activities.symbol(Activities.icon(event))).font(.system(size: 11, weight: .medium))
             Text(line).lineLimit(2).multilineTextAlignment(.center)
         }
-        .font(.caption)
+        .font(.body)
         .foregroundStyle(Palette.inkFaint)
         .padding(.horizontal, 10).padding(.vertical, 4)
         .background(Palette.surfaceHover, in: Capsule())

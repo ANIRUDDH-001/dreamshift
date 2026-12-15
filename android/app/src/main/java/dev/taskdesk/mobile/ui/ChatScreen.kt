@@ -10,6 +10,9 @@ import dev.taskdesk.mobile.PreviewSeen
 import dev.taskdesk.mobile.PreviewTap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -739,9 +742,26 @@ private fun EventRow(e: ChatEvent, author: String? = null, onQuote: (Quote) -> U
         "orchestrator" -> ToolGroup(listOf(e))
         "compact" -> CompactRow(e)
         "activity" -> ActivityRow(e)
+        "slash" -> SlashOutput(e)
         else -> {
             val text = e.text ?: e.summary ?: return
             Text(text, style = MaterialTheme.typography.labelMedium, color = p.inkFaint, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** A slash command's printed result (server/slashout.ts): the command's name on top, then its whole output in
+ *  monospace; a line wider than the chat scrolls sideways (the web's `.slash-out`). */
+@Composable
+private fun SlashOutput(e: ChatEvent) {
+    val p = LocalPalette.current
+    Column(
+        Modifier.fillMaxWidth().border(1.dp, p.line, RoundedCornerShape(10.dp)).background(p.surface, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        e.name?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = p.inkMuted) }
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            Text(e.text.orEmpty(), style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, color = p.ink, softWrap = false, modifier = Modifier.horizontalScroll(rememberScrollState()))
         }
     }
 }

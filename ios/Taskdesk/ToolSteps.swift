@@ -192,7 +192,7 @@ struct ToolStepRow: View {
                     Image(systemName: event.kind == "command" ? "terminal" : event.kind == "orchestrator" ? "arrow.triangle.branch" : ToolSteps.symbol(event.icon))
                         .font(.system(size: 11, weight: .medium)).frame(width: 15)
                         .foregroundStyle(failed ? Palette.danger : Palette.inkFaint)
-                    Text(ToolSteps.label(event)).font(.callout).lineLimit(1)
+                    Text(ToolSteps.label(event)).font(.body).lineLimit(1)
                         .modifier(LiveShimmer(on: live && ToolSteps.running(event)))
                     DiffStat(added: event.added ?? 0, removed: event.removed ?? 0)
                     if failed { Dot(tone: .bad, size: .sm) }
@@ -214,8 +214,8 @@ struct ToolStepRow: View {
         if event.kind == "orchestrator" {
             // Why the orchestrator acted, and what it wrote to the agent.
             VStack(alignment: .leading, spacing: 6) {
-                if let r = event.reason, !r.isEmpty { Text(r).font(.callout).foregroundStyle(Palette.inkMuted).textSelection(.enabled) }
-                if let t = event.text, !t.isEmpty { Markdown(text: t).font(.callout) }
+                if let r = event.reason, !r.isEmpty { Text(r).font(.body).foregroundStyle(Palette.inkMuted).textSelection(.enabled) }
+                if let t = event.text, !t.isEmpty { Markdown(text: t).font(.body) }
             }
             .padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.surfaceHover, in: RoundedRectangle(cornerRadius: 8))

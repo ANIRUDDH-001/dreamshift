@@ -1744,6 +1744,28 @@ struct TaskChat: View {
 
 // MARK: - Chat rows
 
+/// A slash command's printed result (server/slashout.ts): the command's name on top, then its whole output in
+/// monospace (it scrolls sideways when a line is wider than the chat), like the web's `.slash-out`.
+struct SlashOutput: View {
+    let event: ChatEvent
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let name = event.name, !name.isEmpty {
+                Text(name).font(.caption.monospaced().weight(.semibold)).foregroundStyle(Palette.inkMuted)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                Text(event.text ?? "").font(.footnote.monospaced()).foregroundStyle(Palette.ink).textSelection(.enabled)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.surfaceHover, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Palette.line, lineWidth: 1))
+    }
+}
+
 /// A compaction of the session (server/runner.ts): one quiet line with the sizes; a tap shows the summary the agent
 /// keeps from now on (the same row as on the web).
 struct CompactRow: View {
@@ -1757,9 +1779,9 @@ struct CompactRow: View {
 
     private var line: some View {
         HStack(spacing: 6) {
-            Image(systemName: "arrow.down.right.and.arrow.up.left").font(.system(size: 10, weight: .medium))
+            Image(systemName: "arrow.down.right.and.arrow.up.left").font(.system(size: 11, weight: .medium))
             // The server's item (web/stepnote.ts); an older server's event by its fields.
-            Text(event.labelKey.map { tr($0, event.labelVars ?? [:]) } ?? (event.trigger == "manual" ? tr("Compacted") : tr("Auto-compacted"))).font(.caption)
+            Text(event.labelKey.map { tr($0, event.labelVars ?? [:]) } ?? (event.trigger == "manual" ? tr("Compacted") : tr("Auto-compacted"))).font(.body)
             Text(event.sizeKey.map { tr($0, event.sizeVars ?? [:]) } ?? (event.after == nil ? tr("{n} tokens", ["n": size(event.before)]) : tr("{before} → {after} tokens", ["before": size(event.before), "after": size(event.after)]))).font(.caption).foregroundStyle(Palette.inkFaint)
         }
     }
@@ -1781,7 +1803,7 @@ struct CompactRow: View {
             .disabled(event.summary == nil)
             if open {
                 Text(event.summary ?? "")
-                    .font(.caption)
+                    .font(.body)
                     .textSelection(.enabled)
                     .foregroundStyle(Palette.inkMuted)
                     .padding(8)
@@ -1886,7 +1908,7 @@ struct EventView: View {
         case "assistant":
             VStack(alignment: .leading, spacing: 10) {
                 // With a Reply menu the long press opens it (Reply, Copy) instead of the text's own selection.
-                Markdown(text: event.text ?? "").font(.callout)
+                Markdown(text: event.text ?? "").font(.body)
                     .environment(\.textSelectable, reply == nil)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -1910,6 +1932,8 @@ struct EventView: View {
             ToolGroup(tools: [event])
         case "status", "error":
             NoteRow(event: event)
+        case "slash":
+            SlashOutput(event: event)
         default:
             Text(event.text ?? "").font(.caption).foregroundStyle(Palette.inkFaint)
         }

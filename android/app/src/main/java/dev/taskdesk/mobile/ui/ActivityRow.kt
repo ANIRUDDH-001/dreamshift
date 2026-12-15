@@ -72,7 +72,7 @@ private fun activityTime(at: Double): String {
 }
 
 /** What happened to a task, as one quiet pill in the middle (server/activity.ts): icon, text, the task it points to (a
- *  tap opens it), who did it and when. */
+ *  tap opens it), who did it and when. The text at the chat's body size (muted, like a step line), the time small. */
 @Composable
 fun ActivityRow(e: ChatEvent, openTask: ((String) -> Unit)? = null) {
     val p = LocalPalette.current
@@ -81,7 +81,7 @@ fun ActivityRow(e: ChatEvent, openTask: ((String) -> Unit)? = null) {
         append(Activities.text(e))
         ref?.let { r -> append(" "); withStyle(SpanStyle(color = p.inkMuted, textDecoration = TextDecoration.Underline)) { append(r.title) } }
         Activities.who(e)?.let { append(" $it") }
-        withStyle(SpanStyle(color = p.inkFaint.copy(alpha = 0.75f))) { append(" · " + activityTime(e.at)) }
+        withStyle(SpanStyle(color = p.inkFaint.copy(alpha = 0.75f), fontSize = MaterialTheme.typography.labelSmall.fontSize)) { append(" · " + activityTime(e.at)) }
     }
     val tap = if (ref != null && openTask != null) Modifier.clickable { openTask(ref.id) } else Modifier
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -90,8 +90,8 @@ fun ActivityRow(e: ChatEvent, openTask: ((String) -> Unit)? = null) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(activityIcon(Activities.icon(e)), contentDescription = null, tint = p.inkFaint, modifier = Modifier.size(12.dp))
-            Text(line, style = MaterialTheme.typography.labelMedium, color = p.inkFaint, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Icon(activityIcon(Activities.icon(e)), contentDescription = null, tint = p.inkFaint, modifier = Modifier.size(14.dp))
+            Text(line, style = MaterialTheme.typography.bodyLarge, color = p.inkFaint, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
     }
 }

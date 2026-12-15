@@ -207,7 +207,7 @@
   "web/styles.css": {
     "color-raw": 136,
     "css-unset": 6,
-    "font-size-raw": 23,
+    "font-size-raw": 21,
     "radius-raw": 119,
     "selector-dup": 10,
     "selector-slow": 3,
