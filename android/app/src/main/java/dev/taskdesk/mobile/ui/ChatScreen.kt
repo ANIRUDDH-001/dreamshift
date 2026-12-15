@@ -689,6 +689,8 @@ private fun ReplyMenu(text: String, onReply: (() -> Unit)?, content: @Composable
 @Composable
 private fun EventRow(e: ChatEvent, author: String? = null, onQuote: (Quote) -> Unit = {}, onReply: (() -> Unit)? = null) {
     val p = LocalPalette.current
+    // Status lines, errors and Taskdesk's messages in the person's place: one note line (NoteRow.kt), like the web.
+    if (dev.taskdesk.mobile.Notes.isNote(e)) { NoteRow(e); return }
     when (e.kind) {
         "user" -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             val (whole, attached) = Attachments.split(e.text.orEmpty())
@@ -730,7 +732,6 @@ private fun EventRow(e: ChatEvent, author: String? = null, onQuote: (Quote) -> U
             MediaList(Media.of(e))
         }
         "tool" -> ToolGroup(listOf(e))
-        "error" -> Text(e.text.orEmpty(), color = p.danger, style = MaterialTheme.typography.bodyMedium)
         "command" -> Text("$ " + (e.label ?: e.command.orEmpty()) + (e.exitCode?.let { " · " + tr("exit {code}", "code" to it) } ?: ""), style = MaterialTheme.typography.bodyLarge, color = p.inkFaint)
         "orchestrator" -> OrchestratorRow(e)
         else -> {

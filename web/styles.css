@@ -175,7 +175,6 @@ button > svg, .icon-btn svg, .rowact svg { display: block; flex: none; }
 .msg-user.voice.done .md { animation: td-enter var(--dur-slow) var(--ease) both; }
 .msg-user.voice.empty .voice-head, .msg-user.voice.failed .voice-head { margin-bottom: 1px; }
 .msg-agent.streaming > :last-child::after { content: ""; display: inline-block; width: 7px; height: 14px; margin-left: 2px; vertical-align: -2px; background: var(--ink-muted); animation: pulse 1s ease-in-out infinite; }
-.sysline { font-size: var(--fs-xs); color: var(--ink-faint); }
 /* Activity rows (Chat.tsx ActivityRow): what changed the task without a message. One quiet line. */
 .act-row { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: 100%; margin: 0 auto; padding: 3px 10px; border-radius: 999px; background: var(--surface-hover); font-size: var(--fs-xs); line-height: 18px; color: var(--ink-faint); min-width: 0; }
 .act-time::before { content: "· "; }

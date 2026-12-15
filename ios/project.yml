@@ -220,6 +220,8 @@ targets:
         buildPhase: resources
       - path: ../web/toolargs.cases.json  # the lines of an opened step, the same cases as web/toolitem.test.ts
         buildPhase: resources
+      - path: ../web/noteitem.cases.json  # Taskdesk's own lines in the chat, the same cases as web/noteitem.test.ts
+        buildPhase: resources
       - path: ../web/quote.cases.json  # reply quotes, the same cases as web/quote.test.ts
         buildPhase: resources
       - path: ../web/chatscroll.cases.json  # the chat holds still while scrolled up, the same cases as web/chatscroll.test.ts

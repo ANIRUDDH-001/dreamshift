@@ -520,12 +520,19 @@ struct ChatEvent: Codable, Identifiable, Equatable {
     var labelSub: LabelPart?
     var icon: String?
     var source: ToolSource?
+    /// Status lines, errors and Taskdesk's messages in the person's place (web/noteitem.ts; NoteRow.swift): `labelKey`
+    /// + `labelVars` above, `labelSubs` vars that are lines of their own (translated first), `icon` above and `tone`
+    /// (info, retry, warn, danger: a warning and an error never fold).
+    var labelSubs: [String: NotePart]?
+    var tone: String?
     var kv: [ArgRow]?
     var cmd: String?
     var running: Bool?
     var added: Int?
     var removed: Int?
     struct LabelPart: Codable, Equatable { var key: String; var vars: [String: String]? }
+    /// A part of a note (web/noteitem.ts NotePart): its key, vars and subs.
+    struct NotePart: Codable, Equatable { var key: String; var vars: [String: String]? = nil; var subs: [String: NotePart]? = nil }
     struct ToolSource: Codable, Equatable { var name: String }
     /// One line of an opened step (web/toolitem.ts ArgRow): `d` its depth, `label` a sub-step's label (with `sub`).
     struct ArgRow: Codable, Equatable {

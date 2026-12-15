@@ -1,0 +1,72 @@
+// Taskdesk's own lines on the server (web/noteitem.ts): set when an event is made or its text changes, filled in for
+// old stored events when they are read, sent to the phones as they are, and a retry that counts up in one row.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-noteitem-'));
+process.env.TASKDESK_DATA = dir;
+const store = await import('./store.ts');
+const { slimEvents } = await import('./mobile.ts');
+type ChatEvent = import('./store.ts').ChatEvent;
+process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+
+const task = () => store.createTask({ prompt: 'x', cwd: dir, model: 'opus' });
+
+test('addEvent gives a status line, an error and a system message their item', () => {
+  const t = task();
+  const st = store.addEvent(t.id, { kind: 'status', text: 'The agent did not get your last message. Send it again.' }) as ChatEvent & { tone?: string; labelKey?: string };
+  assert.deepEqual([st.labelKey, st.tone], ['The agent did not get your last message. Send it again.', 'warn']);
+  const er = store.addEvent(t.id, { kind: 'error', text: 'API Error: 500' }) as ChatEvent & { tone?: string; labelKey?: string };
+  assert.deepEqual([er.labelKey, er.tone], [undefined, 'danger']);
+  const sys = store.addEvent(t.id, { kind: 'user', text: 'Continue where you stopped.', by: 'system', mode: 'continue' }) as ChatEvent & { tone?: string; labelKey?: string };
+  assert.deepEqual([sys.labelKey, sys.tone], ['Continue where you stopped.', 'retry']);
+  const mine = store.addEvent(t.id, { kind: 'user', text: 'Continue where you stopped.', by: 'person', mode: 'continue' }) as ChatEvent & { labelKey?: string };
+  assert.equal(mine.labelKey, undefined, "the person's own words get no key");
+  // An explicit tone where it is made wins over the table's.
+  const explicit = store.addEvent(t.id, { kind: 'status', text: 'Taskdesk is choosing the folder…', tone: 'warn' }) as ChatEvent & { tone?: string };
+  assert.equal(explicit.tone, 'warn');
+});
+
+test('normalizeEvent: an old stored status line gets its key, vars and tone; the stored event stays as it was', () => {
+  const old = { id: 'o1', at: 1, kind: 'status', text: 'Codex: Rate limited. Trying again in 20 s (1/3).' } as ChatEvent;
+  const n = store.normalizeEvent(old) as ChatEvent & { labelKey?: string; labelVars?: Record<string, string>; tone?: string; icon?: string };
+  assert.equal(n.labelKey, '{provider}: {text} Trying again in {s} s ({tries}/{max}).');
+  assert.deepEqual(n.labelVars, { provider: 'Codex', text: 'Rate limited.', s: '20', tries: '1', max: '3' });
+  assert.deepEqual([n.tone, n.icon], ['retry', 'retry']);
+  assert.equal((old as { labelKey?: string }).labelKey, undefined);
+  assert.equal(store.normalizeEvent(n), n, 'already current: the same object');
+  // A stored key of older rules is not kept.
+  const stale = { ...old, labelKey: 'gone', labelVars: { x: '1' } } as ChatEvent;
+  assert.equal((store.normalizeEvent(stale) as { labelKey?: string }).labelKey, '{provider}: {text} Trying again in {s} s ({tries}/{max}).');
+  const unknown = store.normalizeEvent({ id: 'o2', at: 1, kind: 'status', text: 'Something new' } as ChatEvent) as { labelKey?: string; tone?: string };
+  assert.deepEqual([unknown.labelKey, unknown.tone], [undefined, 'info']);
+});
+
+test('retryNote: the tries of one series count up in one row, a new series starts a new row', () => {
+  const t = task();
+  store.retryNote(t.id, 1, 'API Error: 529. Trying again in 30 s (1/3).');
+  store.addEvent(t.id, { kind: 'user', text: 'The Claude Code process stopped unexpectedly. Check where you stopped and continue.', by: 'system', mode: 'continue' });
+  store.retryNote(t.id, 2, 'API Error: 529. Trying again in 60 s (2/3).');
+  let rows = store.getEvents(t.id).filter((e) => e.kind === 'status') as (ChatEvent & { text: string; labelVars?: Record<string, string> })[];
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].text, 'API Error: 529. Trying again in 60 s (2/3).');
+  assert.deepEqual([rows[0].labelVars?.s, rows[0].labelVars?.tries], ['60', '2'], 'the key and vars follow the new text');
+  store.retryNote(t.id, 1, 'API Error: 529. Trying again in 30 s (1/3).');
+  rows = store.getEvents(t.id).filter((e) => e.kind === 'status') as typeof rows;
+  assert.equal(rows.length, 2, 'a new series: a new row');
+  // The stored file has the patch: read again from disk, still one row per series.
+  const lines = fs.readFileSync(path.join(dir, 'events', `${t.id}.jsonl`), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.ok(lines.some((l) => l.patch && l.fields.text === 'API Error: 529. Trying again in 60 s (2/3).'));
+});
+
+test('the phones get the item of status lines, errors and system messages', () => {
+  const t = task();
+  store.addEvent(t.id, { kind: 'status', text: 'Taskdesk is choosing the folder…' });
+  store.addEvent(t.id, { kind: 'error', text: 'The provider "x" of this task was removed. Pick another model: ⌘⇧M (⌘K → Model…).' });
+  const slim = slimEvents(store.getEvents(t.id)) as (ChatEvent & { labelKey?: string; tone?: string; icon?: string })[];
+  assert.deepEqual(slim.map((e) => [e.kind, e.tone, e.icon]), [['status', 'info', 'folder'], ['error', 'danger', 'danger']]);
+  assert.ok(slim.every((e) => e.labelKey));
+});

@@ -1899,6 +1899,8 @@ struct EventView: View {
 
     var body: some View {
         switch event.kind {
+        case "user" where event.by == "system":
+            NoteRow(event: event)
         case "user":
             HStack(alignment: .bottom, spacing: 6) {
                 Spacer(minLength: 48)
@@ -1968,10 +1970,9 @@ struct EventView: View {
         case "orchestrator":
             OrchestratorRow(event: event)
         case "command":
-            Label((event.label ?? tr("Command")) + " · " + tr("exit {code}", ["code": event.exitCode.map(String.init) ?? "…"]), systemImage: "terminal")
-                .font(.callout).foregroundStyle(event.exitCode.map { $0 != 0 } ?? false ? Palette.danger : Palette.inkFaint)
-        case "error":
-            Notice(tone: .danger) { Label(event.text ?? "", systemImage: "exclamationmark.triangle").font(.callout) }
+            ToolGroup(tools: [event])
+        case "status", "error":
+            NoteRow(event: event)
         default:
             Text(event.text ?? "").font(.caption).foregroundStyle(Palette.inkFaint)
         }

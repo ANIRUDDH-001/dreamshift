@@ -19,6 +19,7 @@ import type { JobLast, WorkItem } from './worklist.ts';
 import { EDIT_TOOLS, gitOf } from './gitplace.ts';
 import { addPrs, prsIn } from '../web/prs.ts';
 import { toolItem, type ToolItem } from '../web/toolitem.ts';
+import { noteItem, type NoteItem } from '../web/noteitem.ts';
 import { doneTodosOf, isPlanTool, nowOf, openTodosOf, planOf, type PlanItem } from './now.ts';
 
 import type { SessionCommand } from '../web/slash.ts';
@@ -325,10 +326,13 @@ export type CardField = { label: string; placeholder?: string; value?: string; k
 
 /** The one item model of a tool call (web/toolitem.ts): set by addEvent, filled in for old events by normalizeEvent. */
 export type ToolItemFields = Partial<ToolItem>;
+/** The item model of a status line, an error or Taskdesk's message in the person's place (web/noteitem.ts): set by
+ *  addEvent, the key filled in for old events by normalizeEvent. */
+export type NoteFields = Partial<NoteItem>;
 
 export type ChatEvent = { id: string; at: number; hidden?: 'rewound' | 'cancelled' | 'replaced'; /** emoji reactions (web/reactions.ts) */ reactions?: Reaction[] } & (
   /** Events written before multiplayer say `by: 'tim'` for 'person'; getEvents reads them through normalizeEvent. */
-  | ({ kind: 'user'; text: string; codexPosition?: { threadId: string; parentId?: string; turnId?: string }; /** engines without file checkpoints: the git snapshot of the task's checkout from before the turn this message started (gitsnap.ts), for a code rewind */ snapshot?: { commit: string; top: string }; by: UserBy; mode: 'wait' | 'continue'; person?: string; /** an "Explain this option" click (asks.ts explainText): answers no card */ explain?: boolean; /** a question on a card (cardqa.ts): the card shows it with the answer, the chat leaves the bubble out */ cardQ?: CardQRef; /** the turn it started only answered a question (runner.ts: asked): the open done card stays, as after an Explain */ asks?: boolean; /** Taskdesk's note of a person's act that hands this task new work (a merge, streams.ts mergeMessage): it moves the work on like the person's own message, so an open done card closes (web/dock.ts movesOn) */ handover?: boolean; /** a voice message (voice.ts): text is the typed part plus the transcript once it is ready */ voice?: VoiceMeta } & SessionRef)
+  | ({ kind: 'user'; text: string; codexPosition?: { threadId: string; parentId?: string; turnId?: string }; /** engines without file checkpoints: the git snapshot of the task's checkout from before the turn this message started (gitsnap.ts), for a code rewind */ snapshot?: { commit: string; top: string }; by: UserBy; mode: 'wait' | 'continue'; person?: string; /** an "Explain this option" click (asks.ts explainText): answers no card */ explain?: boolean; /** a question on a card (cardqa.ts): the card shows it with the answer, the chat leaves the bubble out */ cardQ?: CardQRef; /** the turn it started only answered a question (runner.ts: asked): the open done card stays, as after an Explain */ asks?: boolean; /** Taskdesk's note of a person's act that hands this task new work (a merge, streams.ts mergeMessage): it moves the work on like the person's own message, so an open done card closes (web/dock.ts movesOn) */ handover?: boolean; /** a voice message (voice.ts): text is the typed part plus the transcript once it is ready */ voice?: VoiceMeta } & SessionRef & NoteFields)
   | { kind: 'assistant'; text: string }
   | { kind: 'tool'; name: string; summary: string; input: string; result?: string; isError?: boolean; file?: string; added?: number; removed?: number; /** edits: the branch the file's checkout was on at the edit (null: detached or unknown; streams.ts) */ branch?: string | null } & ToolItemFields
   /** A decision stack (stack.ts, docs/cards.md "Decision stack"): many prepared decisions the person goes through one after the other. */
@@ -338,7 +342,7 @@ export type ChatEvent = { id: string; at: number; hidden?: 'rewound' | 'cancelle
   | { kind: 'orchestrator'; action: 'continue' | 'answer' | 'escalate'; text: string; reason?: string }
   /** `askId`/`index`: the question card and the command on it that this run belongs to. */
   | { kind: 'command'; label: string; command: string; exitCode: number | null; secret?: boolean; output?: string; askId?: string; index?: number; where?: 'mac'; approvedBy?: string }
-  | { kind: 'status'; text: string }
+  | ({ kind: 'status'; text: string } & NoteFields)
   /** The session compacted (`summary`: what the agent keeps of the conversation from now on; the row is written with
    *  the boundary and the summary follows when Claude Code sends it). `manual`: the person asked for it (/compact,
    *  the Compact button); else Claude Code compacted by itself at the window. */
@@ -346,7 +350,7 @@ export type ChatEvent = { id: string; at: number; hidden?: 'rewound' | 'cancelle
   /** Something done to the task without a chat message (activity.ts): a quiet one-line row. `ref`: the other task it
    *  names (a split, a merge, the task whose agent did it); `who`: who did it, when it was not the task's own agent. */
   | { kind: 'activity'; act: Act; text: string; ref?: { id: string; title: string }; who?: string; url?: string; label?: string; where?: 'preview' | 'browser'; title?: string; html?: string; folded?: boolean; /** widget: the shape a whole page shows in (web/widget.ts) */ aspect?: '16:9' | '4:3' | '2:1' | '1:1' }
-  | { kind: 'error'; text: string }
+  | ({ kind: 'error'; text: string } & NoteFields)
   /** The printed result of a slash command Taskdesk answers itself (/context, /status, /usage, /todos, /agents; server/slashout.ts). */
   | { kind: 'slash'; name: string; text: string }
   /** A message between two tasks' agents: 'out' in the sender's chat, 'in' in the receiver's. */
@@ -942,6 +946,7 @@ export function addEvent(taskId: string, input: EventInput): ChatEvent {
     if (branch !== undefined) input = { ...input, branch };
     input = { ...input, ...toolItem(input) };
   }
+  if (isNoteInput(input)) input = { ...noteItem(input), ...input } as EventInput;
   const ev = { id: randomUUID().slice(0, 12), at: Date.now(), ...input } as ChatEvent;
   if (deleted.has(taskId)) return ev;
   storedEvents(taskId).push(ev);
@@ -1148,6 +1153,11 @@ export function patchEvent(taskId: string, eventId: string, fields: Record<strin
     const branch = editBranch(taskId, { name: typeof fields.name === 'string' ? fields.name : ev.name, file: fields.file, branch: ev.branch });
     if (branch !== undefined) fields = { ...fields, branch };
   }
+  // A new text of a status line (a retry counting up in place) gives a new key and vars.
+  if (isNoteInput(ev) && typeof fields.text === 'string') {
+    const { labelKey, labelVars, labelSubs, icon, tone } = noteItem({ kind: ev.kind, text: fields.text, by: (ev as { by?: string }).by });
+    fields = { labelKey, labelVars, labelSubs, icon, tone, ...fields };
+  }
   // A new name or input (an engine's update of a running call) gives a new label.
   if (ev.kind === 'tool' && ('name' in fields || 'input' in fields || 'file' in fields)) {
     const next = { name: typeof fields.name === 'string' ? fields.name : ev.name, input: typeof fields.input === 'string' ? fields.input : ev.input, summary: typeof fields.summary === 'string' ? fields.summary : ev.summary, file: typeof fields.file === 'string' ? fields.file : ev.file };
@@ -1164,6 +1174,16 @@ export function patchEvent(taskId: string, eventId: string, fields: Record<strin
   if (ev.kind === 'ask' || ev.kind === 'stack') syncAsking(taskId);
   if (ev.kind === 'done' || 'hidden' in fields) syncTodos(taskId);
   if ((ev.kind === 'tool' && isPlanTool(ev.name)) || 'hidden' in fields) plans.delete(taskId);
+}
+
+/** The row of a series of retries ("… Trying again in 30 s (2/3)."): the first try adds it, each next one updates that
+ *  same row in place, so the chat shows one line that counts up instead of one per try. */
+const retryRows = new Map<string, string>();
+export function retryNote(taskId: string, tries: number, text: string) {
+  const id = tries > 1 ? retryRows.get(taskId) : undefined;
+  const row = id ? storedEvents(taskId).find((e) => e.id === id && e.kind === 'status' && !e.hidden) : undefined;
+  if (row) return patchEvent(taskId, row.id, { text });
+  retryRows.set(taskId, addEvent(taskId, { kind: 'status', text }).id);
 }
 
 /** Keeps Task.openTodos in step with the newest done card (also after Archive; the issues follow the card through
@@ -1249,6 +1269,33 @@ export function syncAsking(taskId: string) {
   if (!!task.asking !== asking || (task.approval ?? null) !== approval) updateTask(taskId, { asking, approval, ...(back ? { remindAt: null } : {}) });
 }
 
+const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** A status line, an error or a message Taskdesk sent in the person's place: it carries a note item. */
+function isNoteInput(e: { kind: string; by?: unknown }): boolean {
+  return e.kind === 'status' || e.kind === 'error' || (e.kind === 'user' && e.by === 'system');
+}
+const noteCache = new WeakMap<object, { text: string; item: NoteItem }>();
+const NOTE_KEYS_OF = ['labelKey', 'labelVars', 'labelSubs'] as const;
+/** The note item by the current rules: the key and vars from the text (old events have none, and the table grows),
+ *  the tone and icon as stored when the event has them (set where it was made). */
+function withCurrentNote(ev: ChatEvent): ChatEvent {
+  const text = (ev as { text?: string }).text ?? '';
+  let c = noteCache.get(ev);
+  if (!c || c.text !== text) {
+    c = { text, item: noteItem({ kind: ev.kind, text, by: (ev as { by?: string }).by }) };
+    noteCache.set(ev, c);
+  }
+  const item = c.item;
+  const rec = ev as unknown as Record<string, unknown>;
+  const want: Record<string, unknown> = { labelKey: item.labelKey, labelVars: item.labelVars, labelSubs: item.labelSubs, tone: rec.tone ?? item.tone, icon: rec.icon ?? item.icon };
+  if ([...NOTE_KEYS_OF, 'tone', 'icon'].every((k) => sameJson(rec[k], want[k]))) return ev;
+  const out: Record<string, unknown> = { ...rec };
+  for (const k of NOTE_KEYS_OF) delete out[k];
+  for (const [k, v] of Object.entries(want)) if (v !== undefined) out[k] = v;
+  return out as unknown as ChatEvent;
+}
+
 /** An Answer card of the removed `answer` tool (events written before 01.12.2026). */
 type OldAnswer = { id: string; at: number; kind: 'answer'; question: string; answer: string; links?: Link[] };
 
@@ -1266,8 +1313,9 @@ export function normalizeEvent(ev: ChatEvent, owner?: string): ChatEvent {
   // A note of another task's agent from an early version (`by: 'agent'`): Taskdesk's message, as such notes are now.
   if (ev.kind === 'user' && (ev.by as string) === 'agent') {
     const { fromTask: _t, fromOwner: _o, hop: _h, ...rest } = ev as typeof ev & { fromTask?: string; fromOwner?: string; hop?: number };
-    return { ...rest, by: 'system' };
+    return withCurrentNote({ ...rest, by: 'system' } as ChatEvent);
   }
+  if (isNoteInput(ev)) return withCurrentNote(ev);
   if (ev.kind !== 'user' || (ev.by as string) !== 'tim') return ev;
   const person = ev.person ?? owner;
   return { ...ev, by: 'person', ...(person ? { person } : {}) };

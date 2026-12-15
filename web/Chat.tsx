@@ -76,6 +76,7 @@ const tipFor = (task: Task, action: OwnerAction, tip: string) => (canDo(task, ac
 
 import { toItems, type Ev, type Item } from "./chatitems.ts";
 import { ToolGroup } from "./ToolSteps.tsx";
+import { noteText, type NoteIcon } from "./noteitem.ts";
 import { FIRST_PAINT, MORE, countFor, firstId, grownInFront, liveCount, moreCount, openCount, rowOf, wantsMore } from "./chatwindow.ts";
 import { useOlder } from "./eventstore.ts";
 import { cachedRows, newRowCache, type RowCache } from "./chatrows.ts";
@@ -1053,6 +1054,29 @@ function ActivityRow({ ev, onOpenTask, taskId, events }: { ev: Ev<"activity">; o
       <time className="act-time" dateTime={new Date(ev.at).toISOString()} title={new Date(ev.at).toLocaleString(uiLocale())}>
         {actTime(ev.at)}
       </time>
+    </div>
+  );
+}
+
+const NOTE_ICON: Record<NoteIcon, () => ReactNode> = {
+  info: I.info, retry: I.refresh, warn: I.warn, danger: I.warn, computer: I.laptop, folder: I.folder, rewind: I.rewind, lock: I.lock, clock: I.clock, fork: I.fork, plug: I.plug,
+};
+
+/** Taskdesk's own line in the chat (web/noteitem.ts): a status line, an error, or the message Taskdesk sent the agent
+ *  in the person's place (only its first line). One line at body size with its icon; a warning and an error in their
+ *  color. Its text from the server's key in the person's language; a text without a key as it came. */
+function NoteRow({ ev }: { ev: Ev<"status"> | Ev<"error"> | Ev<"user"> }) {
+  const tr = useT();
+  const fallback = ev.kind === "user" ? { icon: "retry" as const, tone: "info" as const } : ev.kind === "error" ? { icon: "danger" as const, tone: "danger" as const } : { icon: "info" as const, tone: "info" as const };
+  const tone = ev.tone ?? fallback.tone;
+  const Icon = NOTE_ICON[ev.icon ?? fallback.icon] ?? I.info;
+  const text = ev.labelKey ? noteText(ev, (k, v) => tr(k, v)) : serverText(ev.text);
+  return (
+    <div className={`note-row ${tone}`} role={tone === "danger" ? "alert" : undefined} data-ev={ev.id}>
+      <span className="note-ico" aria-hidden>
+        <Icon />
+      </span>
+      <span className="note-text">{ev.kind === "user" ? text.split("\n")[0] : text}</span>
     </div>
   );
 }
@@ -2476,12 +2500,7 @@ export function Chat(props: {
       // A question on a card (server/cardqa.ts): the card shows it with its answer (CardQA.tsx).
       if (ev.cardQ && !ev.queued) return null;
       if (props.setupSession && ev.by === "system" && ev.text.startsWith("Setup with ")) return null;
-      if (ev.by === "system")
-        return (
-          <div key={ev.id} className="sysline">
-            ↻ {ev.text.split("\n")[0]}
-          </div>
-        );
+      if (ev.by === "system") return <NoteRow key={ev.id} ev={ev} />;
       const author = isMultiplayer() && ev.by === "person" ? authorOf(ev, task) : undefined;
       // A teammate's message sits on the left: a class on the row, not `:has()` over every row (styles.css).
       const other = !!author && author !== myId();
@@ -2606,11 +2625,7 @@ export function Chat(props: {
     case "compact":
       return <CompactRow key={ev.id} ev={ev} />;
     case "status":
-      return (
-        <div key={ev.id} className="sysline">
-          {serverText(ev.text)}
-        </div>
-      );
+      return <NoteRow key={ev.id} ev={ev} />;
     case "slash":
       // A slash command's printed result (server/slashout.ts), like Claude Code's output under the prompt.
       return (
@@ -2620,11 +2635,7 @@ export function Chat(props: {
         </div>
       );
     case "error":
-      return (
-        <div key={ev.id} className="note danger">
-          {serverText(ev.text)}
-        </div>
-      );
+      return <NoteRow key={ev.id} ev={ev} />;
     default:
       return null;
   }
