@@ -219,6 +219,8 @@ targets:
         buildPhase: resources
       - path: ../web/toolgroup.cases.json  # the chat's step groups, the same cases as web/toolgroup.test.ts
         buildPhase: resources
+      - path: ../web/linkcard.cases.json  # the card of a page or a visual, the same cases as web/linkcard.test.ts
+        buildPhase: resources
       - path: ../web/toolargs.cases.json  # the lines of an opened step, the same cases as web/toolitem.test.ts
         buildPhase: resources
       - path: ../web/stepsub.cases.json  # a subagent's progress on its step, the same cases as web/stepsub.test.ts

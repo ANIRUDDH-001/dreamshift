@@ -1962,7 +1962,12 @@ struct EventView: View {
         case "stack":
             StackRow(event: event)
         case "activity":
-            ActivityRow(event: event).frame(maxWidth: .infinity)
+            // A page the agent opened or a visual it made: a card with Open (LinkCard.swift), else the quiet row.
+            if let card = LinkCard.of(event) {
+                LinkCardRow(event: event, card: card)
+            } else {
+                ActivityRow(event: event).frame(maxWidth: .infinity)
+            }
         case "compact":
             CompactRow(event: event)
         case "orchestrator":

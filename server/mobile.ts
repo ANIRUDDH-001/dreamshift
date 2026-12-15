@@ -328,6 +328,12 @@ function json(res: http.ServerResponse, status: number, body: unknown) {
 export function slimEvents(list: ChatEvent[]) {
   // Rewound events (`hidden`) are gone from the conversation: the web hides them too.
   return list.filter((e) => !(e as { hidden?: boolean }).hidden).map((e) => {
+    // A visual (the agent's widget, up to 200 KB of HTML): the phone apps show its card and open its page in the
+    // preview (`url`, web/linkcard.ts), so the HTML stays on the server.
+    if (e.kind === 'activity' && e.act === 'widget' && 'html' in e) {
+      const { html: _html, ...rest } = e as typeof e & { html?: string };
+      return rest;
+    }
     if (e.kind !== 'tool') return e;
     const item = e.labelKey ? e : { ...e, ...toolItem(e) };
     const slim = {

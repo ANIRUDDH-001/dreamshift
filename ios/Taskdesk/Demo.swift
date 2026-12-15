@@ -107,6 +107,9 @@ enum Demo {
             ]
             events["t12"] = [
                 user("r1", "Renew example.com before it expires on Friday."),
+                // A page the agent opened and a visual it made: cards with Open (LinkCard.swift).
+                ["id": "r1p", "at": 2, "kind": "activity", "act": "page", "text": "Opened a page", "url": "https://registrar.example.com/checkout", "label": "Renew example.com", "where": "browser"],
+                ["id": "r1w", "at": 2, "kind": "activity", "act": "widget", "text": "Made a visual: Domain costs", "title": "Domain costs", "url": "/preview/demo/widget/r1w"],
                 said("r2", "The registrar wants **$12.00** for one more year. The checkout is open in the server browser; I'll pay with the company card once you approve."),
             ]
             // The step list's own tool calls, as the phone listener sends them (quiet: no step in the chat; Task.plan above).

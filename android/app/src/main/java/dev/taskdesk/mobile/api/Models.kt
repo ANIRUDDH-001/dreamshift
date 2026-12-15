@@ -203,6 +203,9 @@ data class ChatEvent(
     val queued: Boolean? = null,
     val act: String? = null,
     val ref: Ref? = null,
+    /** A page the agent opened (act "page") or a visual it made (act "widget", its title in `title`): its address, a
+     *  visual's page in the task's preview (`/preview/…`) (LinkCard.kt). */
+    val url: String? = null,
     val who: String? = null,
     val dir: String? = null,
     /** user rows: who wrote it (person, coordinator, system, orchestrator) and how (continue, wait) */

@@ -513,6 +513,9 @@ struct ChatEvent: Codable, Identifiable, Equatable {
     var act: String?
     var ref: TaskRef?
     var who: String?
+    /// A page the agent opened (act "page") or a visual it made (act "widget", its title in `title` below): its
+    /// address, a visual's page in the task's preview (`/preview/…`) (LinkCard.swift).
+    var url: String?
     /// A compaction of the session (kind "compact", server/runner.ts): the summary the agent keeps from now on, the
     /// size before and after it, and whether the person asked for it ("manual") or Claude Code compacted by itself.
     var before: Int?
@@ -551,7 +554,8 @@ struct ChatEvent: Codable, Identifiable, Equatable {
         var label: RowLabel?
         struct RowLabel: Codable, Equatable { var key: String; var vars: [String: String]?; var sub: LabelPart? }
     }
-    /// A decision stack (kind "stack", server/stack.ts; Stack.swift): its title and cards. `closed` says why it closed.
+    /// A decision stack (kind "stack", server/stack.ts; Stack.swift): its title and cards (a visual's title too,
+    /// LinkCard.swift). `closed` says why it closed.
     var title: String?
     var cards: [StackCard]?
     struct TaskRef: Codable, Equatable { var id: String; var title: String }

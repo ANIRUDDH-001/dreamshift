@@ -157,6 +157,9 @@ object Demo {
             )
             events["t12"] = mutableListOf(
                 user("r1", "Renew example.com before it expires on Friday."),
+                // A page the agent opened and a visual it made: cards with Open (LinkCard.kt).
+                mutableMapOf<String, Any?>("id" to "r1p", "at" to 2, "kind" to "activity", "act" to "page", "text" to "Opened a page", "url" to "https://registrar.example.com/checkout", "label" to "Renew example.com", "where" to "browser"),
+                mutableMapOf<String, Any?>("id" to "r1w", "at" to 2, "kind" to "activity", "act" to "widget", "text" to "Made a visual: Domain costs", "title" to "Domain costs", "url" to "/preview/demo/widget/r1w"),
                 said("r2", "The registrar wants **$12.00** for one more year. The checkout is open in the server browser; I'll pay with the company card once you approve."),
             )
             events["t3"] = mutableListOf(

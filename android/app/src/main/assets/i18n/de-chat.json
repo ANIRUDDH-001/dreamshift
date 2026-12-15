@@ -444,5 +444,9 @@
   "Running a subagent": "Führt einen Subagenten aus",
   "Using the {name} skill": "Nutzt den Skill {name}",
   "Using {server}: {what}": "Nutzt {server}: {what}",
-  "Using {server}": "Nutzt {server}"
+  "Using {server}": "Nutzt {server}",
+  "{host}, opened in the browser": "{host}, im Browser geöffnet",
+  "{host}, opened in the preview": "{host}, in der Vorschau geöffnet",
+  "Visual": "Grafik",
+  "Visual made by the agent": "Grafik des Agenten"
 }
