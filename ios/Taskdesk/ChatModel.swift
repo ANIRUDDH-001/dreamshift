@@ -497,13 +497,14 @@ final class ChatModel: ObservableObject {
             guard !pinned.contains(e.id) else { continue }
             // Someone else's Bot takeover offer: not even folded (the activity row says what happened).
             if e.kind == "ask", !shownToMe(e) { continue }
-            // Tool calls and the commands the person ran from a card share one step group, as on the web and Android.
-            if e.kind == "tool" || e.kind == "command", case let .tools(list)? = rows.last {
+            // Tool calls, the commands the person ran from a card and the orchestrator's notes share one step group,
+            // as on the web and Android (web/chatitems.ts).
+            if ToolSteps.isStep(e), case let .tools(list)? = rows.last {
                 rows[rows.count - 1] = .tools(list + [e])
             } else if e.kind == "ask", e.answered == true || replied.contains(e.id) || voiceAnswered.contains(e.id), (lastReply.map { $0 > i } ?? false) || !outbox.isEmpty || !myVoice.isEmpty {
                 held.append(.event(e))
             } else {
-                rows.append(e.kind == "tool" || e.kind == "command" ? .tools([e]) : .event(e))
+                rows.append(ToolSteps.isStep(e) ? .tools([e]) : .event(e))
             }
         }
         rows += held

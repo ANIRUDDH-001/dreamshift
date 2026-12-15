@@ -20,6 +20,7 @@ import { EDIT_TOOLS, gitOf } from './gitplace.ts';
 import { addPrs, prsIn } from '../web/prs.ts';
 import { toolItem, type ToolItem } from '../web/toolitem.ts';
 import { noteItem, type NoteItem } from '../web/noteitem.ts';
+import { stepNote, STEP_NOTE_FIELDS, type StepNote } from '../web/stepnote.ts';
 import { doneTodosOf, isPlanTool, nowOf, openTodosOf, planOf, type PlanItem } from './now.ts';
 
 import type { SessionCommand } from '../web/slash.ts';
@@ -328,6 +329,8 @@ export type CardField = { label: string; placeholder?: string; value?: string; k
 export type ToolItemFields = Partial<ToolItem>;
 /** The item model of a status line, an error or Taskdesk's message in the person's place (web/noteitem.ts): set by
  *  addEvent, the key filled in for old events by normalizeEvent. */
+/** web/stepnote.ts: the item of an orchestrator note, a command and a compaction (set by addEvent, filled in on read). */
+export type StepNoteFields = Partial<StepNote>;
 export type NoteFields = Partial<NoteItem>;
 
 export type ChatEvent = { id: string; at: number; hidden?: 'rewound' | 'cancelled' | 'replaced'; /** emoji reactions (web/reactions.ts) */ reactions?: Reaction[] } & (
@@ -339,14 +342,14 @@ export type ChatEvent = { id: string; at: number; hidden?: 'rewound' | 'cancelle
   | ({ kind: 'stack' } & Stack)
   | { kind: 'ask'; question: string; context?: string; options: Option[]; /** the person may tick several options and send them together (else one choice) */ multi?: boolean; /** more questions on the same card, one page each (web/multiask.ts) */ more?: { question: string; options: Option[]; multi?: boolean }[]; /** a small next-step box: one action and Not now (ask_user `offer`) */ offer?: boolean; /** the card asks for a written answer: a text field first, options below as suggestions */ input?: { placeholder?: string }; /** a small form in the card: values only the person has (ask_user `fields`) */ fields?: CardField[]; links: Link[]; commands: Command[]; media?: string[]; /** questions on the card and their answers (cardqa.ts) */ qa?: CardQuestion[]; answered?: boolean; /** the orchestrator answered it, not the person (they never saw it): the card says "Answered by Taskdesk" */ byOrchestrator?: boolean; /** server mode: a sign-in page for the live view */ browser?: string; /** a passkey OK on a page of another site, opened in-app (approval.ts) */ approval?: Approval; /** Taskdesk checks by itself whether the step worked and then answers the card (cardwatch.ts) */ watch?: CardWatch; proposal?: Proposal; /** An agent's issue text for GitHub (bugreport.ts offerDraft): Taskdesk answers its Send (the person's approval) */ report?: string; /** ask_user: the orchestrator still decides whether it answers in the person's place; not shown as waiting yet */ deciding?: boolean; /** The agent closed it because it no longer applies (close_question, a done report): why */ closed?: string; /** Mac commands approved but not done: index → queued (waits for the Mac) or running */ mac?: Record<number, { state: 'queued' | 'running'; by: string }>; /** run_on_mac's "Waits for your computer" card: its one job's result answers it, whatever the exit code */ macJob?: boolean; /** Put up by a fresh scheduled run (WorkflowJob.fresh): its session; an answer goes on there (Task.freshCards) */ freshSession?: string; /** The sign-ins Taskdesk itself started after the move from the person's computer (movedsignin.ts): the card's text field takes Claude's code, GitHub finishes by itself */ signIn?: MovedSignIn }
   | { kind: 'done'; summary: string; links: Link[]; media?: string[]; /** questions on the next steps and their answers (cardqa.ts) */ qa?: CardQuestion[]; nextSteps?: NextStep[]; todos?: Todo[]; chosen?: number; /** Remind steps (indices) already set from this card: they are not offered again and a second click makes no second reminder. */ reminded?: number[]; /** Several next steps picked at once (chosen is the first of them). */ chosenMany?: number[]; newTaskIds?: string[]; newTaskId?: string }
-  | { kind: 'orchestrator'; action: 'continue' | 'answer' | 'escalate'; text: string; reason?: string }
+  | ({ kind: 'orchestrator'; action: 'continue' | 'answer' | 'escalate'; text: string; reason?: string } & StepNoteFields)
   /** `askId`/`index`: the question card and the command on it that this run belongs to. */
-  | { kind: 'command'; label: string; command: string; exitCode: number | null; secret?: boolean; output?: string; askId?: string; index?: number; where?: 'mac'; approvedBy?: string }
+  | ({ kind: 'command'; label: string; command: string; exitCode: number | null; secret?: boolean; output?: string; askId?: string; index?: number; where?: 'mac'; approvedBy?: string } & StepNoteFields)
   | ({ kind: 'status'; text: string } & NoteFields)
   /** The session compacted (`summary`: what the agent keeps of the conversation from now on; the row is written with
    *  the boundary and the summary follows when Claude Code sends it). `manual`: the person asked for it (/compact,
    *  the Compact button); else Claude Code compacted by itself at the window. */
-  | { kind: 'compact'; summary?: string; before: number; after?: number; trigger: 'manual' | 'auto' }
+  | ({ kind: 'compact'; summary?: string; before: number; after?: number; trigger: 'manual' | 'auto' } & StepNoteFields)
   /** Something done to the task without a chat message (activity.ts): a quiet one-line row. `ref`: the other task it
    *  names (a split, a merge, the task whose agent did it); `who`: who did it, when it was not the task's own agent. */
   | { kind: 'activity'; act: Act; text: string; ref?: { id: string; title: string }; who?: string; url?: string; label?: string; where?: 'preview' | 'browser'; title?: string; html?: string; folded?: boolean; /** widget: the shape a whole page shows in (web/widget.ts) */ aspect?: '16:9' | '4:3' | '2:1' | '1:1' }
@@ -947,6 +950,7 @@ export function addEvent(taskId: string, input: EventInput): ChatEvent {
     input = { ...input, ...toolItem(input) };
   }
   if (isNoteInput(input)) input = { ...noteItem(input), ...input } as EventInput;
+  else if (isStepInput(input)) input = { ...input, ...stepNote(input as Parameters<typeof stepNote>[0]) } as EventInput;
   const ev = { id: randomUUID().slice(0, 12), at: Date.now(), ...input } as ChatEvent;
   if (deleted.has(taskId)) return ev;
   storedEvents(taskId).push(ev);
@@ -1158,6 +1162,8 @@ export function patchEvent(taskId: string, eventId: string, fields: Record<strin
     const { labelKey, labelVars, labelSubs, icon, tone } = noteItem({ kind: ev.kind, text: fields.text, by: (ev as { by?: string }).by });
     fields = { labelKey, labelVars, labelSubs, icon, tone, ...fields };
   }
+  // A compaction's sizes (the summary and the size after come later) and a command's label follow its fields.
+  if (isStepInput(ev)) fields = { ...fields, ...stepNote({ ...(ev as object), ...fields } as Parameters<typeof stepNote>[0]) };
   // A new name or input (an engine's update of a running call) gives a new label.
   if (ev.kind === 'tool' && ('name' in fields || 'input' in fields || 'file' in fields)) {
     const next = { name: typeof fields.name === 'string' ? fields.name : ev.name, input: typeof fields.input === 'string' ? fields.input : ev.input, summary: typeof fields.summary === 'string' ? fields.summary : ev.summary, file: typeof fields.file === 'string' ? fields.file : ev.file };
@@ -1271,6 +1277,19 @@ export function syncAsking(taskId: string) {
 
 const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
+const isStepInput = (e: { kind: string }) => e.kind === 'orchestrator' || e.kind === 'command' || e.kind === 'compact';
+/** The item of an orchestrator note, a command or a compaction by the current rules (web/stepnote.ts): the same object
+ *  when it already has it. */
+function withCurrentStep(ev: ChatEvent): ChatEvent {
+  const item = stepNote(ev as Parameters<typeof stepNote>[0]) as Record<string, unknown> | undefined;
+  if (!item) return ev;
+  const rec = ev as unknown as Record<string, unknown>;
+  if (STEP_NOTE_FIELDS.every((k) => sameJson(rec[k], item[k]))) return ev;
+  const out: Record<string, unknown> = { ...rec };
+  for (const k of STEP_NOTE_FIELDS) delete out[k];
+  return { ...out, ...item } as unknown as ChatEvent;
+}
+
 /** A status line, an error or a message Taskdesk sent in the person's place: it carries a note item. */
 function isNoteInput(e: { kind: string; by?: unknown }): boolean {
   return e.kind === 'status' || e.kind === 'error' || (e.kind === 'user' && e.by === 'system');
@@ -1316,6 +1335,7 @@ export function normalizeEvent(ev: ChatEvent, owner?: string): ChatEvent {
     return withCurrentNote({ ...rest, by: 'system' } as ChatEvent);
   }
   if (isNoteInput(ev)) return withCurrentNote(ev);
+  if (isStepInput(ev)) return withCurrentStep(ev);
   if (ev.kind !== 'user' || (ev.by as string) !== 'tim') return ev;
   const person = ev.person ?? owner;
   return { ...ev, by: 'person', ...(person ? { person } : {}) };

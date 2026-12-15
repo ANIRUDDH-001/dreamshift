@@ -77,6 +77,7 @@ const tipFor = (task: Task, action: OwnerAction, tip: string) => (canDo(task, ac
 import { toItems, type Ev, type Item } from "./chatitems.ts";
 import { ToolGroup } from "./ToolSteps.tsx";
 import { noteText, type NoteIcon } from "./noteitem.ts";
+import { stepNote } from "./stepnote.ts";
 import { FIRST_PAINT, MORE, countFor, firstId, grownInFront, liveCount, moreCount, openCount, rowOf, wantsMore } from "./chatwindow.ts";
 import { useOlder } from "./eventstore.ts";
 import { cachedRows, newRowCache, type RowCache } from "./chatrows.ts";
@@ -120,12 +121,10 @@ export function cardRuns(
 function CompactRow({ ev }: { ev: Ev<"compact"> }) {
   const tr = useT();
   const [open, setOpen] = useState(false);
-  const sizes = (
-    <span className="trow-sum">
-      {ev.after === undefined ? tr("{n} tokens", { n: kTok(ev.before) }) : tr("{before} → {after} tokens", { before: kTok(ev.before), after: kTok(ev.after) })}
-    </span>
-  );
-  const name = <span className="trow-name">{ev.trigger === "manual" ? tr("Compacted") : tr("Auto-compacted")}</span>;
+  // The server's item (web/stepnote.ts); an event it sent before it had one gets it here.
+  const it = ev.labelKey ? ev : { ...ev, ...stepNote(ev) };
+  const sizes = it.sizeKey ? <span className="trow-sum">{tr(it.sizeKey, it.sizeVars)}</span> : null;
+  const name = <span className="trow-name">{tr(it.labelKey ?? "Auto-compacted", it.labelVars)}</span>;
   if (!ev.summary) return <div className="trow compact"><div className="trow-line">{name}{sizes}</div></div>;
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="trow compact">
@@ -1081,38 +1080,6 @@ function NoteRow({ ev }: { ev: Ev<"status"> | Ev<"error"> | Ev<"user"> }) {
   );
 }
 
-function OrchestratorNote({ ev }: { ev: Ev<"orchestrator"> }) {
-  const tr = useT();
-  const [open, setOpen] = useState(false);
-  // One short muted step line; the reason and the text only when opened.
-  const label =
-    ev.action === "continue"
-      ? tr("Orchestrator: went on")
-      : ev.action === "answer"
-        ? tr("Orchestrator answered for you")
-        : tr("Orchestrator: needs you");
-  const more = !!(ev.reason || ev.text);
-  return (
-    <Collapsible open={open} onOpenChange={setOpen} disabled={!more} className={`orch ${ev.action}`}>
-      <CollapsibleTrigger className="orch-line">
-        <I.orchestrator />
-        <span className="orch-label">{label}</span>
-        {more && (
-          <span className={`chev ${open ? "down" : ""}`}>
-            <I.chevron />
-          </span>
-        )}
-      </CollapsibleTrigger>
-      {more && (
-        <CollapsibleContent className="orch-open">
-          {ev.reason && <span className="orch-reason">{serverText(ev.reason)}</span>}
-          {ev.text && <Md text={ev.text} />}
-        </CollapsibleContent>
-      )}
-    </Collapsible>
-  );
-}
-
 // --- Copy, rewind, fork, cancel (like Claude Code desktop) -------------------------------------------------------------
 
 const flashNote = (text: string) => window.dispatchEvent(new CustomEvent("taskdesk:flash", { detail: text }));
@@ -1640,7 +1607,7 @@ export function Chat(props: {
 
 
   // One stream: every event shows in the chat where it happened, also the person's questions and the agent's answers.
-  const items = useMemo(() => toItems(events ?? []), [events]);
+  const items = useMemo(() => toItems(events ?? [], { setupSession: props.setupSession }), [events, props.setupSession]);
   // The "New" divider (web/newmark.ts): fixed at what was new when the chat opened; the time is saved on leaving.
   const [seenAtOpen] = useState(() => readSeen(task.id));
   const markKey = useMemo(() => {
@@ -2619,7 +2586,8 @@ export function Chat(props: {
     case "done":
       return ev.id === dock.done?.id ? null : <DoneCard key={ev.id} ev={ev} answer={dones[ev.id]} />;
     case "orchestrator":
-      return props.setupSession ? null : <OrchestratorNote key={ev.id} ev={ev} />;
+      // A lone note from an older list; notes join the step groups (chatitems.ts).
+      return props.setupSession ? null : <ToolGroup key={ev.id} tools={[ev]} live={false} />;
     case "activity":
       return <ActivityRow key={ev.id} ev={ev} onOpenTask={props.onOpenTask ? stable.onOpenTask : undefined} taskId={task.id} events={events} />;
     case "compact":

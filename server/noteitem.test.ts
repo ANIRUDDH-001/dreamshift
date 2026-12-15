@@ -70,3 +70,25 @@ test('the phones get the item of status lines, errors and system messages', () =
   assert.deepEqual(slim.map((e) => [e.kind, e.tone, e.icon]), [['status', 'info', 'folder'], ['error', 'danger', 'danger']]);
   assert.ok(slim.every((e) => e.labelKey));
 });
+
+test('orchestrator notes, commands and compactions get their item (web/stepnote.ts): made, patched and read', () => {
+  const t = task();
+  type It = ChatEvent & { labelKey?: string; labelVars?: Record<string, string>; act?: string; sizeKey?: string; sizeVars?: Record<string, string> };
+  const o = store.addEvent(t.id, { kind: 'orchestrator', action: 'answer', text: 'Yes.' }) as It;
+  assert.deepEqual([o.labelKey, o.act], ['Orchestrator answered for you', 'orchestrator']);
+  const c = store.addEvent(t.id, { kind: 'command', label: 'Run the tests', command: 'pnpm test', exitCode: null, where: 'mac', approvedBy: 'Alice' }) as It;
+  assert.deepEqual([c.labelKey, c.labelVars], ['On the computer ({person}): {command}', { person: 'Alice', command: 'Run the tests' }]);
+  const k = store.addEvent(t.id, { kind: 'compact', before: 150_000, trigger: 'auto' }) as It;
+  assert.deepEqual([k.labelKey, k.sizeKey, k.sizeVars], ['Auto-compacted', '{n} tokens', { n: '150k' }]);
+  store.patchEvent(t.id, k.id, { after: 20_000, summary: 'Kept: the plan.' });
+  const k2 = store.getEvents(t.id).find((e) => e.id === k.id) as It;
+  assert.deepEqual([k2.sizeKey, k2.sizeVars], ['{before} → {after} tokens', { before: '150k', after: '20k' }], 'the size after the compaction comes later');
+  // An event stored before the item model gets it when read; one that has it stays the same object.
+  const old = { id: 'x', at: 1, kind: 'compact', before: 80_000, after: 9_000, trigger: 'manual' } as ChatEvent;
+  const n = store.normalizeEvent(old) as It;
+  assert.deepEqual([n.labelKey, n.sizeVars], ['Compacted', { before: '80k', after: '9k' }]);
+  assert.equal(store.normalizeEvent(n), n);
+  // The phones get it as it is.
+  const slim = slimEvents(store.getEvents(t.id)) as It[];
+  assert.deepEqual(slim.filter((e) => e.kind !== 'status').map((e) => e.labelKey), ['Orchestrator answered for you', 'On the computer ({person}): {command}', 'Auto-compacted']);
+});

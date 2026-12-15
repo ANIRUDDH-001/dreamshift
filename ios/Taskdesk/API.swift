@@ -525,6 +525,14 @@ struct ChatEvent: Codable, Identifiable, Equatable {
     /// (info, retry, warn, danger: a warning and an error never fold).
     var labelSubs: [String: NotePart]?
     var tone: String?
+    /// A compaction's sizes (web/stepnote.ts): "{before} → {after} tokens" with its vars, set by the server.
+    var sizeKey: String?
+    var sizeVars: [String: String]?
+    /// A command the person ran from a card: its output, and `where` "mac" when it ran on the computer (with who
+    /// approved it).
+    var output: String?
+    var `where`: String?
+    var approvedBy: String?
     var kv: [ArgRow]?
     var cmd: String?
     var running: Bool?

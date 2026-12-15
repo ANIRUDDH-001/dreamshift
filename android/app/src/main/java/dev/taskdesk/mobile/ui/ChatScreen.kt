@@ -105,7 +105,7 @@ import dev.taskdesk.mobile.Priority
 import dev.taskdesk.mobile.api.ChatEvent
 import dev.taskdesk.mobile.api.TaskItem
 
-/** The rows the phone shows; empty rows stay out. Orchestrator notes show as one short step line (OrchestratorRow). */
+/** The rows the phone shows; empty rows stay out. Orchestrator notes join the step groups (ToolGroups.runs). */
 fun shownEvents(events: List<ChatEvent>): List<ChatEvent> =
     events.filter { e ->
         when (e.kind) {
@@ -536,7 +536,7 @@ fun ChatScreen(
                     "ask" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { PastAskCard(e, answers[e.id]); MediaList(Media.of(e)) }
                     "done" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { PastDoneCard(e, doneAnswers[e.id]); MediaList(Media.of(e)) }
                     "stack" -> StackRow(e)
-                    "tool", "command" -> ToolGroup(toolRuns[e.id] ?: listOf(e), live = task != null && (task.busy || task.status == "working") && e.id == rows.lastOrNull()?.id)
+                    "tool", "command", "orchestrator" -> ToolGroup(toolRuns[e.id] ?: listOf(e), live = task != null && (task.busy || task.status == "working") && e.id == rows.lastOrNull()?.id)
                     else -> EventRow(
                         e,
                         // Shared server: the name above a message someone else typed.
@@ -733,7 +733,8 @@ private fun EventRow(e: ChatEvent, author: String? = null, onQuote: (Quote) -> U
         }
         "tool" -> ToolGroup(listOf(e))
         "command" -> Text("$ " + (e.label ?: e.command.orEmpty()) + (e.exitCode?.let { " · " + tr("exit {code}", "code" to it) } ?: ""), style = MaterialTheme.typography.bodyLarge, color = p.inkFaint)
-        "orchestrator" -> OrchestratorRow(e)
+        "orchestrator" -> ToolGroup(listOf(e))
+        "compact" -> CompactRow(e)
         else -> {
             val text = e.text ?: e.summary ?: return
             Text(text, style = MaterialTheme.typography.labelMedium, color = p.inkFaint, maxLines = 3, overflow = TextOverflow.Ellipsis)

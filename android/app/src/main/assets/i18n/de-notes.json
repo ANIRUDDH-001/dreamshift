@@ -78,5 +78,18 @@
  "you prefer your computer and it has room": "du bevorzugst deinen Computer und er hat Platz",
  "usage limit": "Nutzungslimit",
  "the code stays as it is": "der Code bleibt, wie er ist",
- "no file changed since then": "seitdem hat sich keine Datei geändert"
+ "no file changed since then": "seitdem hat sich keine Datei geändert",
+ "Orchestrator: went on": "Orchestrator: weitergemacht",
+ "Orchestrator answered for you": "Orchestrator hat für dich geantwortet",
+ "Orchestrator: needs you": "Orchestrator: braucht dich",
+ "You ran: {command}": "Von dir ausgeführt: {command}",
+ "On the computer: {command}": "Auf dem Computer: {command}",
+ "On the computer ({person}): {command}": "Auf dem Computer ({person}): {command}",
+ "Compacted": "Komprimiert",
+ "Auto-compacted": "Automatisch komprimiert",
+ "{n} tokens": "{n} Tokens",
+ "{before} → {after} tokens": "{before} → {after} Tokens",
+ "The orchestrator stepped in": "Der Orchestrator hat eingegriffen",
+ "The orchestrator stepped in {n} times": "Der Orchestrator hat {n}-mal eingegriffen",
+ "Show the summary the agent keeps": "Zusammenfassung zeigen, die der Agent behält"
 }

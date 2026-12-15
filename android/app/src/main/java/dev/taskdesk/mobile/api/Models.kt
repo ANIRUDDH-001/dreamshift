@@ -239,6 +239,11 @@ data class ChatEvent(
     /** command rows: where it ran ("mac": on the person's computer) and what it printed. */
     val where: String? = null,
     val output: String? = null,
+    val approvedBy: String? = null,
+    /** A compaction (kind "compact", web/stepnote.ts): the label is `labelKey`, its sizes `sizeKey` + `sizeVars`
+     *  ("{before} → {after} tokens"), the summary the agent keeps is `summary`. */
+    val sizeKey: String? = null,
+    val sizeVars: Map<String, String>? = null,
 )
 
 /** A part of a note (web/noteitem.ts NotePart): its key, vars and subs. */

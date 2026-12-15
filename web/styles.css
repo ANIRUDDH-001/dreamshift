@@ -271,11 +271,6 @@ button > svg, .icon-btn svg, .rowact svg { display: block; flex: none; }
 .card-actions { display: flex; align-items: center; gap: 12px; }
 
 /* Orchestrator notes */
-.orch { font-size: var(--fs-md); }
-.orch-line { display: flex; align-items: center; gap: 8px; max-width: 100%; line-height: 22px; border: 0; background: none; padding: 2px 0; color: var(--ink-faint); text-align: left; }
-.orch-line:hover { color: var(--ink); }
-.orch-line svg { flex: none; }
-.orch-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .orch-open { margin: 6px 0 0 21px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--surface-hover); line-height: 22px; display: flex; flex-direction: column; gap: 6px; }
 .orch-reason { color: var(--ink-muted); }
 .note { padding: 10px 12px; border-radius: var(--radius-sm); font-size: var(--fs-sm); }
@@ -1707,7 +1702,7 @@ label.set-row { cursor: pointer; }
 }
 /* Phone reading size: chat text one step above the desktop's, like the list titles; no key hints on buttons. */
 @media (max-width: 700px) {
-  .phone .md, .phone .msg-user, .phone .tgroup-line, .phone .trow-line, .phone .orch { font-size: var(--fs-base); }
+  .phone .md, .phone .msg-user, .phone .tgroup-line, .phone .trow-line { font-size: var(--fs-base); }
   .phone .md { line-height: 24px; }
   .btn:not(.kb-key) kbd { display: none; }
 }

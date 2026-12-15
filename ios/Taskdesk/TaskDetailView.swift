@@ -1823,8 +1823,9 @@ struct CompactRow: View {
     private var line: some View {
         HStack(spacing: 6) {
             Image(systemName: "arrow.down.right.and.arrow.up.left").font(.system(size: 10, weight: .medium))
-            Text(event.trigger == "manual" ? tr("Compacted") : tr("Auto-compacted")).font(.caption)
-            Text(event.after == nil ? tr("{n} tokens", ["n": size(event.before)]) : tr("{before} → {after} tokens", ["before": size(event.before), "after": size(event.after)])).font(.caption).foregroundStyle(Palette.inkFaint)
+            // The server's item (web/stepnote.ts); an older server's event by its fields.
+            Text(event.labelKey.map { tr($0, event.labelVars ?? [:]) } ?? (event.trigger == "manual" ? tr("Compacted") : tr("Auto-compacted"))).font(.caption)
+            Text(event.sizeKey.map { tr($0, event.sizeVars ?? [:]) } ?? (event.after == nil ? tr("{n} tokens", ["n": size(event.before)]) : tr("{before} → {after} tokens", ["before": size(event.before), "after": size(event.after)]))).font(.caption).foregroundStyle(Palette.inkFaint)
         }
     }
 
@@ -1968,7 +1969,8 @@ struct EventView: View {
         case "compact":
             CompactRow(event: event)
         case "orchestrator":
-            OrchestratorRow(event: event)
+            // Notes join the step groups (ChatModel); a lone one is a group of one.
+            ToolGroup(tools: [event])
         case "command":
             ToolGroup(tools: [event])
         case "status", "error":
