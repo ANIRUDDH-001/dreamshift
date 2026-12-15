@@ -56,7 +56,13 @@ enum Demo {
                                                                                 "openTodos": [["i": 0, "text": "Wait for the tax office's letter"]]])
             task("t3", "Translate the pricing page", "docs", 21 * 60_000, ["preview": "Which languages first?", "pending": "ask", "asking": true])
             task("t12", "Renew the domain", "infra", 15 * 60_000, ["preview": "Pay the registrar once you approve.", "pending": "ask", "asking": true])
-            task("t4", "Fix the flaky login test", "web-app", 30_000, ["status": "working", "busy": true, "now": ["text": "Running the login suite", "step": 3, "of": 5]])
+            task("t4", "Fix the flaky login test", "web-app", 30_000, ["status": "working", "busy": true, "now": ["text": "Running the login suite", "step": 3, "of": 5],
+                                                                     // The step list as the server keeps it (Task.plan): step 3 of 5 in progress.
+                                                                     "plan": [["id": "1", "content": "Reproduce the failure", "status": "completed", "at": 2],
+                                                                              ["id": "2", "content": "Find the race in the session setup", "status": "completed", "at": 4],
+                                                                              ["id": "3", "content": "Run the login suite 50 times", "activeForm": "Running the login suite", "status": "in_progress", "at": 5],
+                                                                              ["id": "4", "content": "Fix the token refresh", "status": "pending"],
+                                                                              ["id": "5", "content": "Add a regression test", "status": "pending"]]])
             task("t5", "Add rate limiting to the public API", "api", 70_000, ["status": "working", "busy": true, "now": ["text": "Writing the middleware"]])
             task("t6", "Nightly dependency check", "infra", 7 * 3_600_000, ["pins": ["": now - 86_400_000], "preview": "No updates needed tonight.", "workflow": ["jobs": [["cron": "0 3 * * *", "id": "j1"]]]])
             task("t7", "Rotate the staging keys", "infra", 3 * 3_600_000, ["preview": "Staging keys rotated. Production next week.", "pending": "done", "remindAt": at9(1)])
@@ -103,9 +109,9 @@ enum Demo {
                 user("r1", "Renew example.com before it expires on Friday."),
                 said("r2", "The registrar wants **$12.00** for one more year. The checkout is open in the server browser; I'll pay with the company card once you approve."),
             ]
-            // The agent's step list (Plan.swift): step 3 of 5 in progress, as the phone listener sends it.
+            // The step list's own tool calls, as the phone listener sends them (quiet: no step in the chat; Task.plan above).
             func step(_ id: String, _ name: String, _ args: String, _ result: String? = nil, summary: String? = nil) -> Obj {
-                var e: Obj = ["id": id, "at": 2, "kind": "tool", "name": name, "summary": summary ?? args, "args": args]
+                var e: Obj = ["id": id, "at": 2, "kind": "tool", "name": name, "summary": summary ?? args, "args": args, "quiet": true]
                 if let result { e["result"] = result }
                 return e
             }

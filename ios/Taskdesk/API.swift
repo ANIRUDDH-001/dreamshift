@@ -85,6 +85,8 @@ struct TaskItem: Codable, Identifiable, Equatable {
     var doneTodos: [DoneTodo]?
     /// While the agent works: what it does right now (server/now.ts), e.g. "Running the tests", step 4 of 6.
     var now: NowLine?
+    /// The agent's step list in work order (server/store.ts syncPlan; nil: none, or an older server).
+    var plan: [PlanItem]?
     /// A priority task (server: `priority`, ms epoch): pinned on top of its list, an amber ⚡, its cards push as
     /// time-sensitive. `until`: when it ends by itself, nil = until the person turns it off.
     var priority: Priority?
@@ -127,10 +129,20 @@ struct TaskItem: Codable, Identifiable, Equatable {
     struct PlaceWait: Codable, Equatable { var since: Double; var reason: String }
     struct OpenTodo: Codable, Equatable { var i: Int; var text: String; var due: String?; var remind: [Int]?; var group: String?; var agentTask: String? }
     struct DoneTodo: Codable, Equatable { var i: Int; var text: String; var at: Double }
+    /// `text` in English; a step's line also has its label `key` with `vars` (+ `sub`), shown in the app's language.
     struct NowLine: Codable, Equatable {
         var text: String; var step: Int?; var of: Int?
-        /// "step 4 of 6", nil without a plan.
-        var stepText: String? { if let step, let of, of > 0 { return "step \(step) of \(of)" }; return nil }
+        var key: String?; var vars: [String: String]?; var sub: ChatEvent.LabelPart?
+        /// "Step 4 of 6", nil without a plan.
+        var stepText: String? { if let step, let of, of > 0 { return tr("Step {n} of {of}", ["n": step, "of": of]) }; return nil }
+        /// The line in the app's language (web api.ts nowText): a step's key with its vars, else the text (a plan
+        /// step's words are the agent's own).
+        func shown(_ t: (String, [String: Any]) -> String = { tr($0, $1) }) -> String {
+            guard let key else { return text }
+            var v: [String: Any] = vars ?? [:]
+            if let sub { v["sub"] = t(sub.key, sub.vars ?? [:]) }
+            return t(key, v)
+        }
     }
 
     struct RemindThen: Codable, Equatable { var reply: String; var askId: String? }
@@ -507,7 +519,7 @@ struct ChatEvent: Codable, Identifiable, Equatable {
     var after: Int?
     var trigger: String?
     /// The step list's tools (TaskCreate, TaskUpdate, TodoWrite) keep their input and result (server/mobile.ts
-    /// slimEvents), so the phone builds the same steps as the web (Plan.swift).
+    /// slimEvents) for older apps; this one shows Task.plan.
     var args: String?
     var result: String?
     /// Tool events: the one item model the server sets (web/toolitem.ts): `act` (above, shared with activity rows),
@@ -527,6 +539,8 @@ struct ChatEvent: Codable, Identifiable, Equatable {
     var removed: Int?
     /// A subagent's step: its progress (StepSub.swift, web/stepsub.ts).
     var sub: StepSub?
+    /// The step list's bookkeeping and tool loading (web/toolitem.ts QUIET_TOOLS): no step in the chat.
+    var quiet: Bool?
     struct LabelPart: Codable, Equatable { var key: String; var vars: [String: String]? }
     struct ToolSource: Codable, Equatable { var name: String }
     /// One line of an opened step (web/toolitem.ts ArgRow): `d` its depth, `label` a sub-step's label (with `sub`).

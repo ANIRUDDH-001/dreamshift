@@ -15,7 +15,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Duplex } from 'node:stream';
 import { isPlanTool } from '../web/plan.ts';
 import { THINK_PHONE_MAX } from './thinking.ts';
-import { cut, isThinking, toolArgs, toolItem } from '../web/toolitem.ts';
+import { cut, isThinking, QUIET_TOOLS, toolArgs, toolItem } from '../web/toolitem.ts';
 import { DATA_DIR, eventsVersion, getEvents, getTask, listTasks, ownerOnlyTask, shownTasks, tasksVersion, type ChatEvent, type Task } from './store.ts';
 import { archivePage, archiveQuery, listOf, slimTask } from './tasklist.ts';
 import { can } from './authz.ts';
@@ -321,8 +321,10 @@ function json(res: http.ServerResponse, status: number, body: unknown) {
 
 /** Chat events for the phone: tool calls without their (large) input and output. Each keeps the item model (act,
  *  label, icon, source; web/toolitem.ts) and, for the opened step, its arguments as short `kv` lines ({k, v, d, label}: nested values indented, a step list's steps as labels), its command
- *  (`cmd`) and the start of its output (`result`); `running` while it has no result yet. The step list's tools keep
- *  their input (small) as `args`, so the phone apps build the same steps (web/plan.ts, web/plan.cases.json). */
+ *  (`cmd`) and the start of its output (`result`); `running` while it has no result yet; `quiet` for the plan's
+ *  bookkeeping and tool loading, which no app shows as a step. The phone apps show the step list from Task.plan; the
+ *  step list's tools still keep their input (small) as `args` for older phone apps, which build the steps themselves
+ *  (web/plan.ts; until 2027-06-30, then `args` goes). */
 export function slimEvents(list: ChatEvent[]) {
   // Rewound events (`hidden`) are gone from the conversation: the web hides them too.
   return list.filter((e) => !(e as { hidden?: boolean }).hidden).map((e) => {
@@ -331,6 +333,7 @@ export function slimEvents(list: ChatEvent[]) {
     const slim = {
       id: e.id, at: e.at, kind: e.kind, name: e.name, summary: e.summary, isError: e.isError,
       act: item.act, label: item.label, labelKey: item.labelKey, labelVars: item.labelVars, labelSub: item.labelSub, icon: item.icon, source: item.source,
+      ...(item.quiet || QUIET_TOOLS.has(e.name) ? { quiet: true } : {}),
       ...(e.added ? { added: e.added } : {}), ...(e.removed ? { removed: e.removed } : {}),
       ...(e.result === undefined || e.sub?.status === 'running' ? { running: true } : {}),
       // A subagent's step: its progress (web/stepsub.ts), the summary already cut.

@@ -114,8 +114,8 @@ fun shownEvents(events: List<ChatEvent>): List<ChatEvent> =
             "user" -> (!e.text.isNullOrBlank() || e.voice != null) && (e.cardQ == null || e.queued == true)
             "assistant" -> !e.text.isNullOrBlank()
             "orchestrator" -> true
-            // The step list's own tool calls: the steps line above the reply box shows them (Steps.kt).
-            "tool" -> e.name !in PlanRules.TOOLS
+            // The step list's own tool calls and tool loading (`quiet`): the steps line above the reply box shows the list.
+            "tool" -> e.quiet != true
             else -> true
         }
     }
@@ -230,7 +230,8 @@ fun ChatScreen(
     val toolRuns = remember(rowsAll) { ToolGroups.runs(rowsAll) }
     val rows = remember(rowsAll, toolRuns) { ToolGroups.collapse(rowsAll, toolRuns) }
     val archiveUnder = if (task == null) null else Cards.replyArchive(events, dock, task.busy, task.status)
-    val steps = remember(events) { PlanRules.ofChat(events) }
+    // The agent's step list as the server keeps it (Task.plan).
+    val steps = task?.plan
     // One scroll state per chat, never kept from another task or an earlier visit: a chat always opens at its bottom.
     val list = remember(task?.id) { LazyListState() }
     // The draft and its quote are kept per task on this phone (Drafts.kt): leaving the task or the app keeps them.
@@ -389,7 +390,7 @@ fun ChatScreen(
                                 when {
                                     // Waiting for room (server/placement.ts): the web's chip (its reason is in the chat's status row).
                                     waiting != null -> tr("Waiting for room")
-                                    v == View.WORKING -> task.now?.text ?: tr("Working")
+                                    v == View.WORKING -> task.now?.shown() ?: tr("Working")
                                     // A teammate's task: whose it is.
                                     else -> owner?.let { tr("{name}'s task · {folder}", "name" to it.name, "folder" to task.folderName) } ?: task.folderName
                                 },

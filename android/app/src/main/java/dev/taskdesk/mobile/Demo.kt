@@ -90,7 +90,15 @@ object Demo {
             task("t13", "Open the business bank account", "admin", 3 * 60_000L, "preview" to "The bank wants a photo of your ID.", "pending" to "ask", "asking" to true)
             task("t3", "Translate the pricing page", "docs", 21 * 60_000L, "preview" to "Which languages first?", "pending" to "ask", "asking" to true)
             task("t12", "Renew the domain", "infra", 15 * 60_000L, "preview" to "Pay the registrar once you approve.", "pending" to "ask", "asking" to true)
-            task("t4", "Fix the flaky login test", "web-app", 30_000L, "status" to "working", "busy" to true, "now" to mutableMapOf("text" to "Running the login suite", "step" to 3, "of" to 5))
+            task("t4", "Fix the flaky login test", "web-app", 30_000L, "status" to "working", "busy" to true, "now" to mutableMapOf("text" to "Running the login suite", "step" to 3, "of" to 5),
+                // The step list as the server keeps it (Task.plan): step 3 of 5 in progress.
+                "plan" to listOf(
+                    mutableMapOf("id" to "1", "content" to "Reproduce the failure", "status" to "completed", "at" to 2),
+                    mutableMapOf("id" to "2", "content" to "Find the race in the session setup", "status" to "completed", "at" to 4),
+                    mutableMapOf("id" to "3", "content" to "Run the login suite 50 times", "activeForm" to "Running the login suite", "status" to "in_progress", "at" to 5),
+                    mutableMapOf("id" to "4", "content" to "Fix the token refresh", "status" to "pending"),
+                    mutableMapOf("id" to "5", "content" to "Add a regression test", "status" to "pending"),
+                ))
             task("t5", "Add rate limiting to the public API", "api", 70_000L, "status" to "working", "busy" to true, "now" to mutableMapOf("text" to "Writing the middleware"))
             task("t6", "Nightly dependency check", "infra", 7 * 3_600_000L, "pins" to mutableMapOf("" to now - 86_400_000), "preview" to "No updates needed tonight.", "workflow" to mutableMapOf("jobs" to listOf(mutableMapOf("cron" to "0 3 * * *", "id" to "j1"))))
             task("t7", "Rotate the staging keys", "infra", 3 * 3_600_000L, "preview" to "Staging keys rotated. Production next week.", "pending" to "done", "remindAt" to at9(1))
@@ -156,9 +164,9 @@ object Demo {
                 mutableMapOf("id" to "b2", "at" to 2, "kind" to "ask", "question" to "Which languages first?", "multi" to true,
                     "options" to listOf(option("German"), option("French"), option("Spanish"), option("Japanese")), "links" to listOf<Any>(), "commands" to listOf<Any>()),
             )
-            // The agent's step list (PlanRules.kt): step 3 of 5 in progress, as the phone listener sends it.
+            // The step list's own tool calls, as the phone listener sends them (quiet: no step in the chat; Task.plan above).
             fun step(id: String, name: String, args: String, result: String? = null, summary: String = args): Obj =
-                mutableMapOf<String, Any?>("id" to id, "at" to 2, "kind" to "tool", "name" to name, "summary" to summary, "args" to args).also { if (result != null) it["result"] = result }
+                mutableMapOf<String, Any?>("id" to id, "at" to 2, "kind" to "tool", "name" to name, "summary" to summary, "args" to args, "quiet" to true).also { if (result != null) it["result"] = result }
             val plan = listOf("Reproduce the failure" to "Reproducing the failure", "Find the race in the session setup" to "Finding the race",
                 "Run the login suite 50 times" to "Running the login suite", "Fix the token refresh" to "Fixing the token refresh",
                 "Add a regression test" to "Adding a regression test")

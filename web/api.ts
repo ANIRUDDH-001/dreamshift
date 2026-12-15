@@ -1,6 +1,8 @@
 import type { DoneWindow } from './issues.ts';
-import type { ToolItem } from './toolitem.ts';
+import type { LabelPart, ToolItem } from './toolitem.ts';
 import type { StepSub } from './stepsub.ts';
+import { stepLabel } from './toolgroup.ts';
+import type { PlanItem } from './plan.ts';
 import type { Reaction } from './reactions.ts';
 import type { DevServerList, DevServerStart } from './devservers.ts';
 import type { OptionDescriptor, Traits } from './modeloptions.ts';
@@ -49,8 +51,14 @@ export type Pending = 'ask' | 'done' | 'reply' | 'stopped' | 'error' | 'limit' |
 export function nowLine(t: Pick<Task, "busy" | "now" | "heavyWait">): { text: string; step?: number; of?: number; title?: string } | null {
   if (!t.busy) return null;
   if (t.heavyWait) return { text: tr('Waiting for a heavy-job slot ({inUse} of {slots} in use)', { inUse: t.heavyWait.inUse, slots: t.heavyWait.slots }), title: tr('This server runs at most {slots} heavy commands at once (type checks, linters, tests, builds). Waiting: {label}', { slots: t.heavyWait.slots, label: t.heavyWait.label }) };
-  return t.now ? { ...t.now, text: serverText(t.now.text) } : null;
+  return t.now ? { ...t.now, text: nowText(t.now) } : null;
 }
+
+/** The Now line as the server sends it: English `text`, and for a step its label `key` with `vars` (+ `sub`). */
+export type NowInfo = { text: string; key?: string; vars?: Record<string, string>; sub?: LabelPart; step?: number; of?: number };
+/** The Now line's words in the person's language: a step's key with its vars, else the server's text (a plan step is
+ *  the agent's own words). */
+export const nowText = (n: NowInfo): string => (n.key ? stepLabel({ labelKey: n.key, labelVars: n.vars, labelSub: n.sub }, tr) : serverText(n.text));
 
 export type Task = {
   /** "whatsapp": the person's WhatsApp chat (the Personal Assistant): its own chat, never in the task lists. */
@@ -106,8 +114,10 @@ export type Task = {
   prs?: string[];
   openTodos?: { i: number; text: string; due?: string; remind?: number[]; group?: string; agentTask?: string }[];
   doneTodos?: { i: number; text: string; at: number }[];
-  /** While the agent works: what it does right now (server/now.ts). */
-  now?: { text: string; step?: number; of?: number } | null;
+  /** While the agent works: what it does right now (server/now.ts; `nowText` gives it in the person's language). */
+  now?: NowInfo | null;
+  /** The agent's step list in work order (server/store.ts syncPlan; null: none). Older servers send none. */
+  plan?: PlanItem[] | null;
   /** The turn waits for room on the server or the person's computer (server/placement.ts). */
   placeWait?: { since: number; reason: string } | null;
   /** A command of the agent waits for one of the server's heavy-job slots (server/heavy.ts). */

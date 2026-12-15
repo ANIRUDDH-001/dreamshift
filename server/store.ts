@@ -18,9 +18,9 @@ import type { Bot } from './bots.ts';
 import type { JobLast, WorkItem } from './worklist.ts';
 import { EDIT_TOOLS, gitOf } from './gitplace.ts';
 import { addPrs, prsIn } from '../web/prs.ts';
-import { toolItem, type ToolItem } from '../web/toolitem.ts';
+import { QUIET_TOOLS, toolItem, type ToolItem } from '../web/toolitem.ts';
 import type { StepSub } from '../web/stepsub.ts';
-import { doneTodosOf, isPlanTool, nowOf, openTodosOf, planOf, type PlanItem } from './now.ts';
+import { doneTodosOf, isPlanTool, nowOf, openTodosOf, planOf, type Now, type PlanItem } from './now.ts';
 
 import type { SessionCommand } from '../web/slash.ts';
 import { fromDisk, intern, keepOnly, listsKey, TaskFileCache } from './taskfile.ts';
@@ -210,7 +210,10 @@ export type Task = {
   /** The ticked to-dos of that card (`at`: when), for "Your to-dos" › Done (undo a misclick). */
   doneTodos?: { i: number; text: string; at: number }[];
   /** While the agent works: what it does right now, from its plan or its last step (now.ts, syncNow). */
-  now?: { text: string; step?: number; of?: number } | null;
+  now?: Now | null;
+  /** The agent's step list (web/plan.ts planOf: work order, null when there is none or the agent stopped following
+   *  it), kept by syncPlan from the plan tools' events, so no app parses them (older apps still do, from `args`). */
+  plan?: PlanItem[] | null;
   /** Subagents the session started (newest last), live while they run. */
   subagents?: Subagent[];
   /** Multiplayer: the person the task belongs to (people.ts id). Absent in single-user mode. */
@@ -865,6 +868,8 @@ function storedEvents(taskId: string): ChatEvent[] {
   eventsSize.set(taskId, size);
   loadedSize += size;
   trimEvents(taskId);
+  // A task from before Task.plan: its list once, after this read (not in the middle of the caller's work).
+  if (getTask(taskId) && getTask(taskId)!.plan === undefined) queueMicrotask(() => syncPlan(taskId));
   return list;
 }
 
@@ -953,7 +958,10 @@ export function addEvent(taskId: string, input: EventInput): ChatEvent {
   emit({ type: 'event', taskId, event: ev, rev: eventsVersion(taskId) });
   if (ev.kind === 'ask' || ev.kind === 'stack') syncAsking(taskId);
   if (ev.kind === 'done') syncTodos(taskId);
-  if (ev.kind === 'done' || ev.kind === 'user') plans.delete(taskId);
+  if (ev.kind === 'done' || ev.kind === 'user') {
+    plans.delete(taskId);
+    syncPlan(taskId);
+  }
   if (ev.kind === 'tool') syncNow(taskId, ev);
   syncPrs(taskId, JSON.stringify(input));
   if (AGENT_KINDS.has(ev.kind)) syncLinks(taskId, JSON.stringify(input));
@@ -1166,7 +1174,10 @@ export function patchEvent(taskId: string, eventId: string, fields: Record<strin
   emit({ type: 'event', taskId, event: ev, patch: true, rev: eventsVersion(taskId) });
   if (ev.kind === 'ask' || ev.kind === 'stack') syncAsking(taskId);
   if (ev.kind === 'done' || 'hidden' in fields) syncTodos(taskId);
-  if ((ev.kind === 'tool' && isPlanTool(ev.name)) || 'hidden' in fields) plans.delete(taskId);
+  if ((ev.kind === 'tool' && isPlanTool(ev.name)) || 'hidden' in fields) {
+    plans.delete(taskId);
+    syncPlan(taskId);
+  }
 }
 
 /** Keeps Task.openTodos in step with the newest done card (also after Archive; the issues follow the card through
@@ -1203,9 +1214,40 @@ function syncNow(taskId: string, ev: Extract<ChatEvent, { kind: 'tool' }>) {
   let plan = plans.get(taskId);
   if (plan === undefined || isPlanTool(ev.name) || plan) plan = planOf(storedEvents(taskId));
   plans.set(taskId, plan);
+  const planChanged = setPlan(task, plan);
   const now = nowOf(plan, isPlanTool(ev.name) ? null : ev) ?? task.now ?? null;
-  if (!now || (task.now && task.now.text === now.text && task.now.step === now.step && task.now.of === now.of)) return;
-  task.now = now;
+  const nowChanged = !!now && !sameJson(task.now ?? null, now);
+  if (nowChanged) task.now = now;
+  if (!planChanged && !nowChanged) return;
+  save(taskId);
+  emit({ type: 'task', task });
+}
+
+const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** The longest step list a task carries, and the longest words of a step (an agent's list is short; this only keeps a
+ *  runaway one from bloating every task list). */
+const PLAN_MAX = 60;
+const PLAN_TEXT_MAX = 300;
+
+/** Sets Task.plan to the list (cut to PLAN_MAX steps of PLAN_TEXT_MAX characters); whether it changed. */
+function setPlan(task: Task, plan: PlanItem[] | null): boolean {
+  const next = plan?.length
+    ? plan.slice(0, PLAN_MAX).map((p) => ({ ...p, content: p.content.slice(0, PLAN_TEXT_MAX), ...(p.activeForm !== undefined ? { activeForm: p.activeForm.slice(0, PLAN_TEXT_MAX) } : {}) }))
+    : null;
+  if (task.plan !== undefined && sameJson(task.plan, next)) return false;
+  task.plan = next;
+  return true;
+}
+
+/** Keeps Task.plan in step after a change that is no tool call (a done card, a message of the person, a rewind) and
+ *  fills it in once for a task from before it existed (storedEvents). */
+function syncPlan(taskId: string) {
+  const task = getTask(taskId);
+  if (!task) return;
+  const plan = planOf(storedEvents(taskId));
+  plans.set(taskId, plan);
+  if (!setPlan(task, plan)) return;
   save(taskId);
   emit({ type: 'task', task });
 }
@@ -1265,7 +1307,8 @@ export function normalizeEvent(ev: ChatEvent, owner?: string): ChatEvent {
     return { id, at, kind: 'assistant', text: `**${question}**\n\n${answer}${more ? `\n\n${more}` : ''}` };
   }
   // Tool events stored before the item model (web/toolitem.ts) get their act, label and icon when they are read.
-  if (ev.kind === 'tool') return ev.labelKey ? ev : { ...ev, ...toolItem(ev) };
+  // A plan tool stored with an item from before `quiet` gets it too, so no app shows it as a step.
+  if (ev.kind === 'tool') return ev.labelKey ? (QUIET_TOOLS.has(ev.name) && !ev.quiet ? { ...ev, quiet: true } : ev) : { ...ev, ...toolItem(ev) };
   // A note of another task's agent from an early version (`by: 'agent'`): Taskdesk's message, as such notes are now.
   if (ev.kind === 'user' && (ev.by as string) === 'agent') {
     const { fromTask: _t, fromOwner: _o, hop: _h, ...rest } = ev as typeof ev & { fromTask?: string; fromOwner?: string; hop?: number };

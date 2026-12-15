@@ -784,7 +784,7 @@ struct IssueRow: View, Equatable {
                 .font(.caption)
                 .lineLimit(1)
                 // A working agent's Now line (web: the card's `is-now`).
-                if !closed, let agent, agent.busy || agent.status == "working", let now = agent.now?.text, !now.isEmpty {
+                if !closed, let agent, agent.busy || agent.status == "working", let now = agent.now?.shown(), !now.isEmpty {
                     Text(now).font(.caption).foregroundStyle(Palette.inkFaint).lineLimit(1)
                 }
             }

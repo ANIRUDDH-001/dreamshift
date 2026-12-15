@@ -23,6 +23,8 @@ export type ToolItem = {
   labelSub?: LabelPart;
   icon: ToolIcon;
   source?: { name: string };
+  /** Not a step in the chat: the plan's bookkeeping and tool loading (QUIET_TOOLS). */
+  quiet?: true;
 };
 /** What toolItem reads of a tool event. `input` is the tool's input as stored (JSON text, maybe cut at 4000
  *  characters) or already an object. */
@@ -61,6 +63,53 @@ export const TOOL_LABEL_KEYS = [
  *  it thought, when the engine says it), its result the thinking text. Shown only opened, never on the closed line. */
 export const THINKING_TOOL = 'Thinking';
 export const isThinking = (ev: { kind?: string; name?: string }) => ev.name === THINKING_TOOL && (ev.kind === undefined || ev.kind === 'tool');
+
+/** The working line's words for a step (present tense, "Running pnpm test") by its label key; a key without one
+ *  keeps its own words. Each needs German on the web, iOS and Android (web/toolitem.test.ts). */
+export const NOW_KEYS: Record<string, string> = {
+  'Ran {command}': 'Running {command}',
+  'Ran a command': 'Running a command',
+  'Ran {command} on the computer': 'Running {command} on the computer',
+  'Read {file}': 'Reading {file}',
+  'Read a file': 'Reading a file',
+  'Listed {path}': 'Listing {path}',
+  'Listed files': 'Listing files',
+  'Edited {file}': 'Editing {file}',
+  'Created {file}': 'Creating {file}',
+  'Edited a file': 'Editing a file',
+  'Edited {n} files': 'Editing {n} files',
+  'Searched “{query}”': 'Searching “{query}”',
+  'Searched files': 'Searching files',
+  'Searched the web for “{query}”': 'Searching the web for “{query}”',
+  'Searched the web': 'Searching the web',
+  'Opened {host}': 'Opening {host}',
+  'Opened a page': 'Opening a page',
+  'Clicked “{target}”': 'Clicking “{target}”',
+  'Clicked in the page': 'Clicking in the page',
+  'Clicked in {app}': 'Clicking in {app}',
+  'Clicked in a window': 'Clicking in a window',
+  'Typed in “{target}”': 'Typing in “{target}”',
+  'Typed in the page': 'Typing in the page',
+  'Typed in a window': 'Typing in a window',
+  'Took a screenshot': 'Taking a screenshot',
+  'Read the page': 'Reading the page',
+  'Started a subagent: {what}': 'Running a subagent: {what}',
+  'Started a subagent': 'Running a subagent',
+  'Used the {name} skill': 'Using the {name} skill',
+  'Used {server}: {what}': 'Using {server}: {what}',
+  'Used {server}': 'Using {server}',
+};
+
+/** What the working line says of a step: the item's label in present tense (NOW_KEYS), its English `text` filled in. */
+export function nowItem(ev: ToolLike): { text: string; key: string; vars?: Record<string, string>; sub?: LabelPart } {
+  const it = toolItem(ev);
+  const key = NOW_KEYS[it.labelKey] ?? it.labelKey;
+  return { text: cut(one(labelText({ key, vars: it.labelVars, sub: it.labelSub })), LABEL_MAX), key, ...(it.labelVars ? { vars: it.labelVars } : {}), ...(it.labelSub ? { sub: it.labelSub } : {}) };
+}
+
+/** Steps that are no step in the chat: the plan's bookkeeping and tool loading (the plan card above the reply box shows
+ *  the plan). The server marks them `quiet` (toolItem), so the apps need no list of their own. */
+export const QUIET_TOOLS = new Set(['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet', 'ToolSearch']);
 
 // ---- small helpers ----
 
@@ -260,7 +309,8 @@ const v = (s: string, max = 80) => cut(one(s), max);
 /** act, label, icon and source of one tool call. Never throws; never JSON. */
 export function toolItem(ev: ToolLike): ToolItem {
   try {
-    return finish(draft(ev));
+    const item = finish(draft(ev));
+    return QUIET_TOOLS.has(ev.name) ? { ...item, quiet: true } : item;
   } catch {
     return finish({ act: 'tool', key: '{what}', vars: { what: cap(humanize(ev.name || 'tool')) || 'Tool' } }); // i18n-ignore: tool words, like a tool's name
   }
