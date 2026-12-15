@@ -42,6 +42,7 @@ cat > "$DATA/tasks.json" <<JSON
  {"id":"demo-multi","title":"Pick the launch channels","cwd":"$HOME/Source/taskdesk","model":"opus","status":"input","busy":false,"pending":"ask","sessionId":null,"autoTurns":0,"costUsd":0,"createdAt":$NOW,"updatedAt":$((NOW - 1000)),"queue":[],"lastMode":"wait"},
  {"id":"demo-text","title":"Name the new workspace","cwd":"$HOME/Source/taskdesk","model":"opus","status":"input","busy":false,"pending":"ask","sessionId":null,"autoTurns":0,"costUsd":0,"createdAt":$NOW,"updatedAt":$((NOW - 500)),"queue":[],"lastMode":"wait"},
  {"id":"demo-remind-done","title":"Telnyx number port","cwd":"$HOME/Source/taskdesk","model":"opus","status":"input","busy":false,"pending":"done","sessionId":null,"autoTurns":0,"costUsd":0,"createdAt":$NOW,"updatedAt":$((NOW - 3000)),"queue":[],"lastMode":"wait"},
+ {"id":"demo-remind-only","title":"Screenshot unter Legal ablegen","cwd":"$HOME/Source/taskdesk","model":"opus","status":"input","busy":false,"pending":"done","sessionId":null,"autoTurns":0,"costUsd":0,"createdAt":$NOW,"updatedAt":$((NOW - 3500)),"queue":[],"lastMode":"wait"},
  {"id":"demo-remind-ask","title":"Stripe payout question","cwd":"$HOME/Source/taskdesk","model":"opus","status":"input","busy":false,"pending":"ask","sessionId":null,"autoTurns":0,"costUsd":0,"createdAt":$NOW,"updatedAt":$((NOW - 4000)),"queue":[],"lastMode":"wait"},
  {"id":"demo-done-behind","title":"Ship the release notes","pins":{"":$((NOW - 50000))},"cwd":"$HOME/Source/taskdesk","model":"opus","status":"input","busy":false,"pending":"done","sessionId":null,"autoTurns":0,"costUsd":0,"createdAt":$NOW,"updatedAt":$((NOW - 5000)),"queue":[],"lastMode":"wait"},
  {"id":"demo-done-todo","title":"Renew the TLS certificate","cwd":"$HOME/Source/taskdesk","model":"opus","status":"input","busy":false,"pending":"done","sessionId":null,"autoTurns":0,"costUsd":0,"createdAt":$NOW,"updatedAt":$((NOW - 6000)),"queue":[],"lastMode":"wait"},
@@ -118,6 +119,13 @@ JSON
 cat > "$DATA/events/demo-remind-done.jsonl" <<JSON
 {"id":"r1","at":$((NOW - 60000)),"kind":"user","by":"person","text":"Telnyx answered the ticket. Check what they need."}
 {"id":"r2","at":$NOW,"kind":"done","summary":"Re-sent the signed LOA to Telnyx support. Their review window ends **Monday**.","links":[],"nextSteps":[{"label":"Check Telnyx again Monday","kind":"remind","at":"mon 9:00","reply":"Check the Telnyx ticket again.","description":"When their review ends, I look at the ticket and go on."},{"label":"Write to their sales contact","kind":"here","reply":"Write to the Telnyx sales contact."}]}
+JSON
+# A done card with only a remind step, a long label and a time in words ("tomorrow 9:00", the time the server read in
+# atMs): the main button says "Remind me tomorrow 9:00" and wraps under Archive on a narrow card.
+TOMORROW9=$(python3 -c 'import datetime as d; t=d.datetime.now()+d.timedelta(days=1); print(int(t.replace(hour=9,minute=0,second=0,microsecond=0).timestamp()*1000))')
+cat > "$DATA/events/demo-remind-only.jsonl" <<JSON
+{"id":"ro1","at":$((NOW - 60000)),"kind":"user","by":"person","text":"Leg den Screenshot unter Legal ab."}
+{"id":"ro2","at":$NOW,"kind":"done","summary":"Der Screenshot liegt unter **Legal/Evidence**, mit Hash-Datei und OpenTimestamps-Stempel. Die beiden Stempel warten noch auf die Bitcoin-Bestätigung.","links":[{"label":"Bericht (DOCX in Drive)","url":"https://example.com/report"},{"label":"Evidence: 2026-12-15 Taskdesk Search","url":"https://example.com/evidence"}],"todos":[{"text":"Markenanwalt den Recherchebericht prüfen lassen","done":false}],"nextSteps":[{"label":"OTS-Stempel morgen prüfen und aktualisieren","kind":"remind","at":"tomorrow 9:00","atMs":$TOMORROW9,"reply":"Prüf die OTS-Stempel."}]}
 JSON
 cat > "$DATA/events/demo-remind-ask.jsonl" <<JSON
 {"id":"s1","at":$((NOW - 60000)),"kind":"user","by":"person","text":"Why is the payout on hold?"}
@@ -549,6 +557,7 @@ fi
 if [ "${SHOTS_ONLY:-}" = remind ]; then
   shot 13-remind-done 10 -demoOpen demo-remind-done
   shot 14-remind-ask 10 -demoOpen demo-remind-ask
+  shot 15-remind-only 10 -demoOpen demo-remind-only
   kill %1 2>/dev/null || true
   exit 0
 fi
