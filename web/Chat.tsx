@@ -2597,7 +2597,8 @@ export function Chat(props: {
       // A task takeover card is only for the person it is offered to (takeover.ts); the others see its activity rows.
       if (!proposalShown(ev.proposal, myId())) return null;
       // An open card shows at the end of the chat (OpenCards); a past one stays here, whole.
-      if (live && askIsOpen(ev) && !byMsg.has(ev.id)) return null;
+      // On an archived task only a takeover offered to me is open (dock.ts).
+      if ((live || ev.id === dock.proposal?.id) && askIsOpen(ev) && !byMsg.has(ev.id)) return null;
       return <AskCard key={ev.id} ev={ev} task={task} by={isMultiplayer() ? answeredBy(events ?? [], ev.id, task) : undefined} runs={cardRuns(events ?? [], ev)} answer={answers[ev.id]} />;
     case "stack":
       return <StackRow key={ev.id} stack={ev} />;

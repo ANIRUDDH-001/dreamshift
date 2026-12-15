@@ -62,11 +62,15 @@ function answeredWalk(events: ChatEvent[]): Set<string> {
   return out;
 }
 
-/** The open cards. `live`: the task is not archived (an archived task has none). `me`: the viewer (null: single-user);
+/** The open cards. `live`: the task is not archived (an archived task has none, but a takeover card offered to me:
+ *  its owner may archive it after the offer, and it is my only way to take it). `me`: the viewer (null: single-user);
  *  a task takeover card shows only to the person it is offered to (takeover.ts). */
 export const dockOf = perList(dockWalk, (live: boolean, me: string | null = null) => `${live}|${me ?? ''}`);
 function dockWalk(events: ChatEvent[], live: boolean, me: string | null = null): Dock {
-  if (!live) return { asks: [], proposal: null, done: null };
+  if (!live) {
+    const offer = me ? (events.findLast((e): e is AskEv => isOpenAsk(e) && e.proposal?.kind === 'takeover' && proposalShown(e.proposal, me)) ?? null) : null;
+    return { asks: [], proposal: offer, done: null };
+  }
   const byMsg = answeredBelow(events);
   const open = events.filter((e): e is AskEv => isOpenAsk(e) && !byMsg.has(e.id) && proposalShown(e.proposal, me));
   const asks = open.filter((a) => !a.proposal);

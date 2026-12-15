@@ -63,10 +63,11 @@ object Cards {
      */
     fun proposalShown(p: Proposal?, me: String?): Boolean = p?.kind != "takeover" || (me != null && p.to == me)
 
-    /** The open cards. `live`: the task is not archived (an archived task has none). `me`: the viewer's person id
+    /** The open cards. `live`: the task is not archived (an archived task has none, but a takeover card offered to me,
+     *  web/dock.ts). `me`: the viewer's person id
      *  (null on a single-user Taskdesk): a takeover offer for someone else is never this person's card. */
     fun dockOf(events: List<ChatEvent>, live: Boolean, me: String? = null): Dock {
-        if (!live) return Dock()
+        if (!live) return Dock(proposal = events.lastOrNull { askIsOpen(it) && it.proposal?.kind == "takeover" && me != null && proposalShown(it.proposal, me) })
         val byVoice = voiceAnswered(events)
         val open = events.filter { askIsOpen(it) && it.id !in byVoice }
         open.lastOrNull { it.proposal == null }?.let { return Dock(ask = it) }

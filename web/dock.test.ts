@@ -29,6 +29,12 @@ test('a proposal shows only without open questions; an archived task has no dock
   assert.equal(both.proposal, null);
   assert.equal(both.asks[0].id, q.id);
   assert.deepEqual(dockOf([user('a'), q], false), { asks: [], proposal: null, done: null });
+
+  // A takeover offered to me stays: its owner may archive the task after offering it, and the card is my only way in.
+  const offer = ask('Take over X?', { proposal: { kind: 'takeover', to: 'ben', from: 'ana' } });
+  assert.equal(dockOf([user('a'), q, offer], false, 'ben').proposal?.id, offer.id);
+  assert.equal(dockOf([user('a'), q, offer], false, 'ana').proposal, null);
+  assert.equal(dockOf([user('a'), q, offer], false).proposal, null);
 });
 
 test('the done card stays through side questions and Explain, and folds on a normal reply or a chosen step', () => {
