@@ -9,6 +9,8 @@ interface PeopleTask {
     val botManager: String?
     /** Who a Bot's cards ask: "manager" (default) or "team". */
     val botNotify: String?
+    /** The person a standing, not yet taken offer of this task goes to (task.ownerOffer, server handover.ts). */
+    val offerTo: String? get() = null
 }
 
 /** Who the phone acts as (GET /api/me). Single-user Taskdesk: [SINGLE], where every task is mine. */
@@ -40,6 +42,9 @@ object TeamRule {
     /** A task a Bot started follows the Bot's manager and team: it is theirs to watch too. */
     fun follows(t: PeopleTask, person: String): Boolean = t.followers?.contains(person) == true
 
+    /** A teammate's task or Bot offered to me that I have not taken yet (web/view.ts `offeredTo`). */
+    fun offeredTo(t: PeopleTask, person: String): Boolean = t.offerTo == person
+
     /** Whose Bot this is: the owner and the people on its team. */
     fun inBotTeam(t: PeopleTask, person: String): Boolean =
         t.owner == null || t.owner == person || t.botTeam?.contains(person) == true
@@ -64,13 +69,14 @@ object TeamRule {
 
     /**
      * The list for the filter. Single-user or Everyone: all. Mine: only the tasks I own; a teammate's Bot only while it
-     * is in Needs you and asks me. A task I only follow stays out of Mine (it shows under Everyone).
+     * is in Needs you and asks me; a task offered to me until I take it. A task I only follow stays out of Mine (it shows
+     * under Everyone).
      */
     fun <T> filter(tasks: List<T>, who: Who, v: Viewer, now: Double = System.currentTimeMillis().toDouble()): List<T>
         where T : PeopleTask, T : ViewTask {
         if (!v.shared || who == Who.ALL) return tasks
         val p = v.person!!
-        return tasks.filter { if (it.isBot && ViewRule.viewOf(it, now) == View.INPUT) needsPerson(it, p) else isMine(it, v) }
+        return tasks.filter { offeredTo(it, p) || if (it.isBot && ViewRule.viewOf(it, now) == View.INPUT) needsPerson(it, p) else isMine(it, v) }
     }
 
     /** The tasks in Needs you that wait for me: the badge on the Tasks tab (server push.ts badge count). */

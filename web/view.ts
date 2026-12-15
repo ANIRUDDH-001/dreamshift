@@ -72,7 +72,15 @@ export const quietAway = (t: ViewTask & { quiet?: boolean }, view: View) =>
 export const needsYouShown = (t: ViewTask & { quiet?: boolean }, now = Date.now()) => needsYou(t) && !quietAway(t, viewOf(t, now));
 
 /** The people side of a task (multiplayer): its owner, and for a Bot its team, manager and who it asks. */
-export type PeopleTask = { owner?: string; followers?: string[]; bot?: { team?: string[]; manager?: string | null; notify?: 'manager' | 'team' } | null };
+export type PeopleTask = {
+  owner?: string;
+  followers?: string[];
+  bot?: { team?: string[]; manager?: string | null; notify?: 'manager' | 'team' } | null;
+  ownerOffer?: { to: string; taken?: boolean } | null;
+};
+
+/** A standing offer of this task (or Bot) to `person` that they have not taken yet (server handover.ts). */
+export const offeredTo = (t: PeopleTask, person: string) => !!t.ownerOffer && t.ownerOffer.to === person && !t.ownerOffer.taken;
 
 /** A task a Bot started follows the Bot's manager and team (server store.ts `followersOf`): it is theirs to watch too. */
 export const follows = (t: PeopleTask, person: string) => !!t.followers?.includes(person);

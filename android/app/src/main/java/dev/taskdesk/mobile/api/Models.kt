@@ -77,7 +77,7 @@ data class TaskItem(
     override val sideOf: String? = null,
 ) : ViewTask, PeopleTask, dev.taskdesk.mobile.ProjectChat {
     /** `to`: the person it is offered to; `from`: the owner who offered it; `at`: when (ms). */
-    @Serializable data class OwnerOffer(val to: String = "", val from: String? = null, val at: Double? = null)
+    @Serializable data class OwnerOffer(val to: String = "", val from: String? = null, val at: Double? = null, val taken: Boolean? = null)
     @Serializable data class PriorityMark(val at: Double = 0.0, val until: Double? = null)
     /** All local browser pages of this task, preferring `localBrowserPages` and falling back to legacy `previews`. */
     val effectiveLocalBrowserPages: List<PreviewRef> get() = localBrowserPages ?: previews.orEmpty()
@@ -104,6 +104,7 @@ data class TaskItem(
     override val botTeam: List<String>? get() = bot?.team
     override val botManager: String? get() = bot?.manager
     override val botNotify: String? get() = bot?.notify
+    override val offerTo: String? get() = ownerOffer?.takeIf { it.taken != true && it.to.isNotEmpty() }?.to
     /** The lists sort by it, newest on top: a task keeps its place while it stays in a list. */
     val listTime: Double get() = viewAt ?: updatedAt
     val archivedTime: Double get() = archivedAt ?: updatedAt

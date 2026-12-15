@@ -877,6 +877,8 @@ final class Store: ObservableObject {
             if b.notify == "team" { return inTeam }
             return (b.manager ?? o) == person
         }()
+        // A teammate's task or Bot offered to me, not yet taken: its takeover card is only for me (web/view.ts offeredTo).
+        if let p = person, let o = t.ownerOffer, o.to == p, o.taken != true { return true }
         // A task without an owner is the admin's (web/team.ts isMine).
         let mine = t.owner.map { $0 == person } ?? (me?.admin == true)
         return t.bot != nil && t.view == .input ? asksMe : mine
