@@ -280,6 +280,8 @@ export type Sink = {
   title?: (title: string) => void;
   commands?: (cmds: { name: string; description: string; argumentHint?: string }[]) => void;
   subagent?: (id: string, info: { description: string; type?: string; status: 'running' | 'completed' | 'failed' }) => void;
+  /** The agent's thinking (agent_thought_chunk), one piece per run of chunks, with how long it took. */
+  thought?: (text: string, ms: number) => void;
 };
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -388,6 +390,9 @@ export class Updates {
   /** Each open tool call as all its updates so far: ACP sends only what changed (Grok Build: a status and the output
    *  without the command), so a later update must not wipe the name and input of the row. */
   private calls = new Map<string, Record<string, unknown>>();
+  /** Thinking chunks since the last other update, and when the first came. */
+  private thought = '';
+  private thoughtFrom = 0;
   constructor(sink: Sink, servers: string[] = []) {
     this.sink = sink;
     this.servers = servers;
@@ -402,7 +407,17 @@ export class Updates {
     this.text = text + this.text;
   }
 
+  /** The thinking so far as one step (before the text or step that follows it). */
+  flushThought() {
+    const t = this.thought.trim();
+    const ms = this.thoughtFrom ? Date.now() - this.thoughtFrom : 0;
+    this.thought = '';
+    this.thoughtFrom = 0;
+    if (t) this.sink.thought?.(t, ms);
+  }
+
   flush() {
+    this.flushThought();
     const t = this.text.trim();
     this.text = '';
     if (!t) return;
@@ -411,7 +426,19 @@ export class Updates {
   }
 
   on(u: Record<string, unknown>) {
+    // Thinking ends where the agent writes, calls a tool or updates its plan: it shows before that.
+    if (this.thought && (u.sessionUpdate === 'agent_message_chunk' || u.sessionUpdate === 'tool_call' || u.sessionUpdate === 'tool_call_update' || u.sessionUpdate === 'plan')) this.flushThought();
     switch (u.sessionUpdate) {
+      case 'agent_thought_chunk': {
+        const c = u.content as { type?: string; text?: string } | undefined;
+        if (c?.type !== 'text' || !c.text) return;
+        // Text the agent wrote before it started thinking again shows first.
+        if (this.text.trim()) this.flush();
+        if (!this.thought) this.thoughtFrom = Date.now();
+        // A thought past the cap is cut when it becomes a step; the buffer stops growing well before memory matters.
+        if (this.thought.length < 200_000) this.thought += c.text;
+        return;
+      }
       case 'agent_message_chunk': {
         // pi-acp tags extension notifications (`ctx.ui.notify`, extension errors) with `_meta.piAcp.notify`
         // so ACP clients do not concatenate them into the assistant's reply text.

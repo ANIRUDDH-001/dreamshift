@@ -26,7 +26,8 @@ import { botChatNote, botTitle, botNote, budgetLine, familyOf, spentOf, statsOf,
 import { nonBotScheduleNote } from './straycron.ts';
 import { agentAppend, engineWords, type EngineWords, cardNudge, careNightlyNote, careRepairPrompt, claudeMemoryNote, freshRunNote, inboxManagerNote, inboxThreadNote, memoryNote, openStepsNote, orchestratorSystem, otherEngineNote, privateNote, STEP_LIST_NOTE, stepListReminder, whatsappNote } from './prompts.ts';
 import { planOf } from '../web/plan.ts';
-import { toolItem } from '../web/toolitem.ts';
+import { isThinking, toolItem } from '../web/toolitem.ts';
+import { thinkingEvent } from './thinking.ts';
 import { stepSubOf } from '../web/stepsub.ts';
 import { codexChangeStats, diffStats, toolStats } from './editstats.ts';
 export { toolStats };
@@ -1030,6 +1031,8 @@ type Run = {
    *  turn's snapshot, then the tree after the last change), and the chain that keeps them in order. */
   diffBase?: string;
   diffChain?: Promise<void>;
+  /** The main thread's thinking block being streamed: its index, its start, and how long it took once it stopped. */
+  thinking?: { index: number; from: number; ms?: number };
   /** "Send now" interrupted the turn: its end is not an error, the queued messages start the next turn at once. */
   sendNow?: boolean;
   /** The session has taken its first step (an assistant message or stream event). Claude Code loses an interrupt
@@ -3243,6 +3246,10 @@ async function runLoopTurn(task: Task, run: Run, provider: Provider, message: st
       guard: loopGuard({ cwd: task.cwd, env, sessionId, botLevel: env.TASKDESK_BOT_LEVEL, signal: run.abort.signal, rewrite: heavyOn() ? (tool, input) => (tool === 'Bash' ? heavyInput(input, undefined, undefined, task.cwd) : null) : undefined }),
       contextWindow: window,
       onText: (text) => addEvent(task.id, { kind: 'assistant', text }),
+      onThought: (text) => {
+        const step = thinkingEvent(text);
+        if (step) addEvent(task.id, step);
+      },
       onTool: (id, display, input, result) => {
         if (display.startsWith('mcp__taskdesk__')) return;
         const ev = {
@@ -3305,7 +3312,10 @@ const ENGINE_TURNS: Record<Engine, (task: Task, run: Run, provider: Provider, me
   loop: (task, run, provider, message) => runLoopTurn(task, run, provider, message),
 };
 
-function handleCodexEvent(taskId: string, provider: Provider, e: ThreadEvent, outcome: TurnOutcome, toolEvents: Map<string, string>, counts?: (evId: string, paths: string[]) => void) {
+/** When each Codex reasoning item started (item.started), until it completes. */
+const codexThoughtFrom = new Map<string, number>();
+
+export function handleCodexEvent(taskId: string, provider: Provider, e: ThreadEvent, outcome: TurnOutcome, toolEvents: Map<string, string>, counts?: (evId: string, paths: string[]) => void) {
   if (e.type === 'thread.started') {
     if (running.get(taskId)?.fresh) {
       saveSession(taskId, { sessionId: e.thread_id, sessionProvider: provider.id });
@@ -3382,6 +3392,20 @@ function handleCodexEvent(taskId: string, provider: Provider, e: ThreadEvent, ou
     case 'web_search':
       if (!known) upsert({ kind: 'tool', name: 'WebSearch', summary: item.query.slice(0, 160), input: JSON.stringify({ query: item.query }) });
       return;
+    case 'reasoning': {
+      // Codex's reasoning summary as a thinking step (thinking.ts), timed from its start when that came first.
+      if (!done) {
+        if (codexThoughtFrom.size > 200) codexThoughtFrom.clear(); // items that never completed (a stopped turn)
+        if (!codexThoughtFrom.has(item.id)) codexThoughtFrom.set(item.id, Date.now());
+        return;
+      }
+      const from = codexThoughtFrom.get(item.id);
+      codexThoughtFrom.delete(item.id);
+      if (known) return;
+      const step = thinkingEvent(item.text, from ? Date.now() - from : undefined);
+      if (step) toolEvents.set(item.id, addEvent(taskId, step).id);
+      return;
+    }
     case 'todo_list':
       upsert({
         kind: 'tool',
@@ -3559,6 +3583,10 @@ function acpUpdates(task: Task, names: string[], toolEvents: Map<string, string>
     },
     context: (used, capacity) => updateTask(task.id, { reportedContext: { provider: task.provider ?? 'antigravity', used, capacity } }),
     commands: (cmds) => updateTask(task.id, { commands: cmds }),
+    thought: (text, ms) => {
+      const step = thinkingEvent(text, ms);
+      if (step) addEvent(task.id, step);
+    },
     subagent: (id, info) => {
       const list = [...(getTask(task.id)?.subagents ?? [])];
       const idx = list.findIndex((a) => a.id === id);
@@ -4136,7 +4164,7 @@ function logStreamed(taskId: string, run: Run) {
   run.streamed = undefined;
 }
 
-function handleMessage(taskId: string, m: SDKMessage, run: Run, toolEvents: Map<string, string>, ownAccount = true, account: string | null = null) {
+export function handleMessage(taskId: string, m: SDKMessage, run: Run, toolEvents: Map<string, string>, ownAccount = true, account: string | null = null) {
   const outcome = run.outcome;
   if (m.type === 'system' && m.subtype === 'init') {
     saveSession(taskId, { sessionId: m.session_id });
@@ -4166,7 +4194,10 @@ function handleMessage(taskId: string, m: SDKMessage, run: Run, toolEvents: Map<
     const seen = (run.streamed ??= { events: 0, pieces: 0, chars: 0 });
     seen.events++;
     if (m.parent_tool_use_id) return;
-    const ev = m.event as { type: string; delta?: { type: string; text?: string } };
+    const ev = m.event as { type: string; index?: number; content_block?: { type?: string }; delta?: { type: string; text?: string } };
+    // How long the model thinks: from its thinking block's start to its stop (the block itself comes with the message).
+    if (ev.type === 'content_block_start' && ev.content_block?.type === 'thinking') run.thinking = { index: ev.index ?? -1, from: Date.now() };
+    else if (ev.type === 'content_block_stop' && run.thinking && run.thinking.index === (ev.index ?? -1) && run.thinking.ms === undefined) run.thinking.ms = Date.now() - run.thinking.from;
     if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) {
       seen.pieces++;
       seen.chars += ev.delta.text.length;
@@ -4200,6 +4231,11 @@ function handleMessage(taskId: string, m: SDKMessage, run: Run, toolEvents: Map<
         addEvent(taskId, { kind: 'assistant', text: block.text });
         outcome.lastText = block.text;
         outcome.texts = [...(outcome.texts ?? []), block.text];
+      } else if (block.type === 'thinking') {
+        // The thinking as a step of its own (thinking.ts); an empty or redacted one shows nothing.
+        const step = thinkingEvent(block.thinking, run.thinking?.ms);
+        run.thinking = undefined;
+        if (step) addEvent(taskId, step);
       } else if (block.type === 'tool_use') {
         if (block.name.startsWith('mcp__taskdesk__')) continue;
         const input = (block.input ?? {}) as Record<string, unknown>;
@@ -5043,7 +5079,7 @@ export function transcript(taskId: string, maxChars = 14000, since = 0, skip?: S
       lines.push(`[${isPersonMessage(ev) ? (ev.person ? personName(ev.person) : n) : ev.by}] ${ev.text}`);
     }
     else if (ev.kind === 'assistant') lines.push(`[agent] ${ev.text}`);
-    else if (ev.kind === 'tool') lines.push(`[agent tool] ${ev.name}: ${ev.summary}${ev.isError ? ' (failed)' : ''}`);
+    else if (ev.kind === 'tool' && !isThinking(ev)) lines.push(`[agent tool] ${ev.name}: ${ev.summary}${ev.isError ? ' (failed)' : ''}`);
     else if (ev.kind === 'ask')
       lines.push(
         `[agent asks ${n}] ${ev.question}${ev.context ? `\nContext: ${ev.context}` : ''}${ev.input ? '\n(asks for a written answer)' : ''}${ev.options.length ? `\nOptions: ${ev.options.map((o) => o.label).join(' | ')}` : ''}${ev.commands.length ? `\nCommands for ${n}: ${ev.commands.map((c) => c.command).join(' ; ')}` : ''}`,

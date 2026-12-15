@@ -10,6 +10,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -126,6 +131,16 @@ fun ToolStepRow(e: ChatEvent, live: Boolean = false) {
 @Composable
 private fun StepDetail(e: ChatEvent, modifier: Modifier) {
     val p = LocalPalette.current
+    if (e.act == "think") {
+        // The agent's thinking: its text as written, no arguments (web/toolitem.ts THINKING_TOOL).
+        SelectionContainer(modifier) {
+            Row(Modifier.height(IntrinsicSize.Min)) {
+                Box(Modifier.width(2.dp).fillMaxHeight().background(p.line))
+                Text(e.result?.takeIf { it.isNotEmpty() } ?: tr("(no output)"), style = MaterialTheme.typography.bodyMedium, color = p.inkMuted, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+        return
+    }
     val block = Modifier.fillMaxWidth().background(p.surfaceStrong.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(8.dp)
     SelectionContainer(modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

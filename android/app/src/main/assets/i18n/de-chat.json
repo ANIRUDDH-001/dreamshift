@@ -410,5 +410,8 @@
   "Failed": "Fehlgeschlagen",
   "1 tool use": "1 Werkzeugaufruf",
   "{n} tool uses": "{n} Werkzeugaufrufe",
-  "Subagent result": "Ergebnis des Subagenten"
+  "Subagent result": "Ergebnis des Subagenten",
+  "Thought for {time}": "{time} nachgedacht",
+  "Thought": "Nachgedacht",
+  "Thought {n} times": "{n}-mal nachgedacht"
 }

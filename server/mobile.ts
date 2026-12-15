@@ -14,7 +14,8 @@ import { execFile, execFileSync } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Duplex } from 'node:stream';
 import { isPlanTool } from '../web/plan.ts';
-import { cut, toolArgs, toolItem } from '../web/toolitem.ts';
+import { THINK_PHONE_MAX } from './thinking.ts';
+import { cut, isThinking, toolArgs, toolItem } from '../web/toolitem.ts';
 import { DATA_DIR, eventsVersion, getEvents, getTask, listTasks, ownerOnlyTask, shownTasks, tasksVersion, type ChatEvent, type Task } from './store.ts';
 import { archivePage, archiveQuery, listOf, slimTask } from './tasklist.ts';
 import { can } from './authz.ts';
@@ -341,7 +342,7 @@ export function slimEvents(list: ChatEvent[]) {
       ...slim,
       kv: a.args.slice(0, KV_MAX).map((r) => ({ ...r, v: cut(r.v, KV_VALUE_MAX) })),
       ...(a.command ? { cmd: cut(a.command, 1000) } : {}),
-      ...(typeof e.result === 'string' ? { result: cut(e.result, RESULT_MAX) } : {}),
+      ...(typeof e.result === 'string' ? { result: cut(e.result, isThinking(e) ? THINK_PHONE_MAX : RESULT_MAX) } : {}),
     };
   });
 }

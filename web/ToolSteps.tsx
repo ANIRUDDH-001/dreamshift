@@ -9,7 +9,7 @@ import { getLang, useT } from "./i18n.ts";
 import { IconButton } from "./ui.tsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/ui/collapsible.tsx";
 import { argLineText, groupText, stepLabel, type GroupStep } from "./toolgroup.ts";
-import { toolArgs, toolItem, type ToolIcon } from "./toolitem.ts";
+import { isThinking, toolArgs, toolItem, type ToolIcon } from "./toolitem.ts";
 import { subMetaText, type StepSub } from "./stepsub.ts";
 
 /** The icon of each name the server gives (toolitem.ts ToolIcon). */
@@ -101,6 +101,8 @@ function StepDetail({ t }: { t: Tool }) {
       </>
     );
   }
+  // The agent's thinking: its text, as written (no arguments, no copy of an input).
+  if (isThinking(t)) return <div className="tstep-think">{t.result || tr("(no output)")}</div>;
   const a = toolArgs(t);
   return (
     <>

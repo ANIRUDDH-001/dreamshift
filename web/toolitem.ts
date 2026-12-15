@@ -8,8 +8,9 @@
 // label inside a label, for cua_mac's run_steps). Every key is in TOOL_LABEL_KEYS and has German on every platform
 // (web/toolitem.test.ts checks the web, iOS and Android dictionaries).
 // Tests: web/toolitem.test.ts.
+import { stepTime } from './stepsub.ts';
 
-export type ToolAct = 'command' | 'read' | 'edit' | 'search' | 'web' | 'browser' | 'computer' | 'agent' | 'skill' | 'plan' | 'tool';
+export type ToolAct = 'command' | 'read' | 'edit' | 'search' | 'web' | 'browser' | 'computer' | 'agent' | 'skill' | 'plan' | 'think' | 'tool';
 export type ToolIcon = 'terminal' | 'file' | 'pencil' | 'search' | 'globe' | 'cursor' | 'monitor' | 'robot' | 'sparkle' | 'list' | 'plug' | 'wrench';
 export type LabelPart = { key: string; vars?: Record<string, string> };
 export type ToolItem = {
@@ -31,7 +32,7 @@ export const LABEL_MAX = 120;
 
 export const ACT_ICON: Record<ToolAct, ToolIcon> = {
   command: 'terminal', read: 'file', edit: 'pencil', search: 'search', web: 'globe', browser: 'cursor',
-  computer: 'monitor', agent: 'robot', skill: 'sparkle', plan: 'list', tool: 'wrench',
+  computer: 'monitor', agent: 'robot', skill: 'sparkle', plan: 'list', think: 'sparkle', tool: 'wrench',
 };
 
 /** Every label key toolItem can give (each needs German on the web, iOS and Android). */
@@ -53,8 +54,13 @@ export const TOOL_LABEL_KEYS = [
   'Reported done', 'Saved a memory', 'Searched memory', 'Read a memory', 'Forgot a memory', 'Renamed the task', 'Scheduled a run',
   'Shared port {port}', 'Filled a login', 'Listed logins', 'Got a sign-in code', 'Got an SMS code', 'Reacted', 'Showed a widget',
   'Closed a card', 'Listed tasks', 'Read a chat', 'Switched the account', 'Switched the model', 'Called Taskdesk: {what}',
-  'Used Taskdesk: {what}',
+  'Used Taskdesk: {what}', 'Thought for {time}', 'Thought',
 ] as const;
+
+/** The agent's thinking as a step (every engine; server/thinking.ts makes it): this tool name, its input `{ms}` (how long
+ *  it thought, when the engine says it), its result the thinking text. Shown only opened, never on the closed line. */
+export const THINKING_TOOL = 'Thinking';
+export const isThinking = (ev: { kind?: string; name?: string }) => ev.name === THINKING_TOOL && (ev.kind === undefined || ev.kind === 'tool');
 
 // ---- small helpers ----
 
@@ -279,6 +285,10 @@ function draft(ev: ToolLike): Draft {
 function builtin(name: string, o: Record<string, unknown>, parsed: Record<string, unknown> | unknown[], ev: ToolLike): Draft | null {
   const file = () => sfield(o, 'file_path', 'notebook_path', 'path', 'target_file', 'absolute_path', 'AbsolutePath', 'TargetFile', 'filename') || ev.file || '';
   switch (name) {
+    case THINKING_TOOL: {
+      const ms = o.ms;
+      return typeof ms === 'number' && Number.isFinite(ms) && ms >= 500 ? { act: 'think', key: 'Thought for {time}', vars: { time: stepTime(ms) } } : { act: 'think', key: 'Thought' };
+    }
     case 'Bash':
     case 'shell':
     case 'local_shell':
@@ -647,6 +657,8 @@ function argRows(parent: string, k: string, val: unknown, d: number, out: ArgRow
 /** What an opened step shows: its command (in a shell block) and the other arguments as `key  value` lines, nested
  *  values indented, never JSON. */
 export function toolArgs(ev: { name: string; input?: unknown }): ToolArgs {
+  // Thinking has no arguments to show: its text is the opened step.
+  if (ev.name === THINKING_TOOL) return { args: [] };
   const parsed = parseInput(ev.input);
   const name = ev.name || '';
   if (Array.isArray(parsed)) {

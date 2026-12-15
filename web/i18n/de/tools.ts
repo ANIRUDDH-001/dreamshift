@@ -108,4 +108,8 @@ export const DE_TOOLS: Record<string, string> = {
   "1 tool use": "1 Werkzeugaufruf",
   "{n} tool uses": "{n} Werkzeugaufrufe",
   "Subagent result": "Ergebnis des Subagenten",
+  // The agent's thinking as a step (web/toolitem.ts THINKING_TOOL).
+  "Thought for {time}": "{time} nachgedacht",
+  "Thought": "Nachgedacht",
+  "Thought {n} times": "{n}-mal nachgedacht",
 };

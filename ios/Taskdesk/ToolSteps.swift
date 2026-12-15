@@ -7,7 +7,7 @@ import SwiftUI
 /// The group line's rule is web/toolgroup.ts; ToolStepsTests runs web/toolgroup.cases.json.
 enum ToolSteps {
     /// Which kind the line names first when two have as many steps.
-    static let order = ["edit", "create", "command", "read", "search", "websearch", "open", "click", "type", "screenshot", "browser", "computer", "agent", "skill", "plan", "src", "tool", "you", "mac"]
+    static let order = ["edit", "create", "command", "read", "search", "websearch", "open", "click", "type", "screenshot", "browser", "computer", "agent", "skill", "plan", "think", "src", "tool", "you", "mac"]
     /// One and many of each kind.
     static let words: [String: (String, String)] = [
         "edit": ("Edited a file", "Edited {n} files"),
@@ -25,6 +25,7 @@ enum ToolSteps {
         "agent": ("Started a subagent", "Started {n} subagents"),
         "skill": ("Used a skill", "Used {n} skills"),
         "plan": ("Updated the plan", "Updated the plan {n} times"),
+        "think": ("Thought", "Thought {n} times"),
         "tool": ("Used a tool", "Used {n} tools"),
         "you": ("You ran a command", "You ran {n} commands"),
         "mac": ("Ran a command on the computer", "Ran {n} commands on the computer"),
@@ -56,7 +57,7 @@ enum ToolSteps {
             if key.hasPrefix("Took a screenshot") { return "screenshot" }
             if s.act == "browser", key.hasPrefix("Opened") { return "open" }
             return s.act!
-        case "command", "read", "search", "agent", "skill", "plan": return s.act!
+        case "command", "read", "search", "agent", "skill", "plan", "think": return s.act!
         default:
             if let name = s.source, !name.isEmpty { return "src:" + name }
             return "tool"
@@ -74,7 +75,8 @@ enum ToolSteps {
             if counts[k] == nil { seen.append(k) }
             counts[k, default: 0] += 1
         }
-        let kinds = seen.sorted { a, b in counts[a]! != counts[b]! ? counts[a]! > counts[b]! : rank(a) < rank(b) }
+        // Thinking never leads the line while the run did other work too (web/toolgroup.ts).
+        let kinds = seen.sorted { a, b in (a == "think") != (b == "think") ? b == "think" : counts[a]! != counts[b]! ? counts[a]! > counts[b]! : rank(a) < rank(b) }
         let parts: [(String, [String: Any])] = kinds.prefix(2).map { k in
             if k.hasPrefix("src:") { return ("Used {name}", ["name": String(k.dropFirst(4))]) }
             let n = counts[k]!
@@ -203,6 +205,18 @@ struct ToolStepRow: View {
     }
 
     @ViewBuilder private var detail: some View {
+        if event.act == "think" {
+            // The agent's thinking: its text as written, no arguments (web/toolitem.ts THINKING_TOOL).
+            Text(event.result.flatMap { $0.isEmpty ? nil : $0 } ?? tr("(no output)"))
+                .font(.callout).foregroundStyle(Palette.inkMuted).textSelection(.enabled)
+                .padding(.leading, 8)
+                .overlay(alignment: .leading) { Rectangle().fill(Palette.line).frame(width: 2) }
+        } else {
+            steps
+        }
+    }
+
+    @ViewBuilder private var steps: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array((event.kv ?? []).enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
