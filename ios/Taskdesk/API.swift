@@ -525,6 +525,8 @@ struct ChatEvent: Codable, Identifiable, Equatable {
     var running: Bool?
     var added: Int?
     var removed: Int?
+    /// A subagent's step: its progress (StepSub.swift, web/stepsub.ts).
+    var sub: StepSub?
     struct LabelPart: Codable, Equatable { var key: String; var vars: [String: String]? }
     struct ToolSource: Codable, Equatable { var name: String }
     /// One line of an opened step (web/toolitem.ts ArgRow): `d` its depth, `label` a sub-step's label (with `sub`).

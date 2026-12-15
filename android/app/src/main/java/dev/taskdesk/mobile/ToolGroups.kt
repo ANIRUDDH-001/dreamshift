@@ -121,7 +121,7 @@ object ToolGroups {
         return "  ".repeat(r.d ?: 0) + r.k + (if (text.isEmpty()) "" else "  $text")
     }
 
-    fun failed(e: ChatEvent): Boolean = if (e.kind == "command") (e.exitCode ?: 0) != 0 else e.isError == true
+    fun failed(e: ChatEvent): Boolean = if (e.kind == "command") (e.exitCode ?: 0) != 0 else e.isError == true || e.sub?.status == "failed"
     fun running(e: ChatEvent): Boolean = if (e.kind == "command") e.exitCode == null else e.running == true
 
     /** Runs of tool calls and commands in a row: each run's first row id → the run. The chat shows the first row as the

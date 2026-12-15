@@ -331,7 +331,9 @@ export function slimEvents(list: ChatEvent[]) {
       id: e.id, at: e.at, kind: e.kind, name: e.name, summary: e.summary, isError: e.isError,
       act: item.act, label: item.label, labelKey: item.labelKey, labelVars: item.labelVars, labelSub: item.labelSub, icon: item.icon, source: item.source,
       ...(e.added ? { added: e.added } : {}), ...(e.removed ? { removed: e.removed } : {}),
-      ...(e.result === undefined ? { running: true } : {}),
+      ...(e.result === undefined || e.sub?.status === 'running' ? { running: true } : {}),
+      // A subagent's step: its progress (web/stepsub.ts), the summary already cut.
+      ...(e.sub ? { sub: e.sub } : {}),
     };
     if (isPlanTool(e.name)) return { ...slim, args: e.input.slice(0, 4000), ...(typeof e.result === 'string' ? { result: e.result.slice(0, 300) } : {}) };
     const a = toolArgs(e);

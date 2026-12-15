@@ -104,4 +104,8 @@ export const DE_TOOLS: Record<string, string> = {
   'Used {name}': '{name} genutzt',
   'Copy the input as JSON': 'Eingabe als JSON kopieren',
   'Running…': 'Läuft…',
+  // A subagent's progress on its step (web/stepsub.ts).
+  "1 tool use": "1 Werkzeugaufruf",
+  "{n} tool uses": "{n} Werkzeugaufrufe",
+  "Subagent result": "Ergebnis des Subagenten",
 };

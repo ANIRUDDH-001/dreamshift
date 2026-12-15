@@ -93,6 +93,7 @@ export function bridgeServer(node: string, url: string, token: string | null, na
 }
 
 import { lineCount } from './agentloop.ts';
+import { diffStats, editStats } from './editstats.ts';
 import { splitMcpTool } from './enginemcp.ts';
 import { toolItem } from '../web/toolitem.ts';
 
@@ -271,7 +272,7 @@ export function rejectPermission(params: Record<string, unknown>) {
 // ---- Updates → chat events ----
 
 /** What the runner does with an update (pure, tested): events to add or patch, the text so far, the context size. */
-export type ToolEv = { kind: 'tool'; name: string; summary: string; input: string; result?: string; isError?: boolean; file?: string };
+export type ToolEv = { kind: 'tool'; name: string; summary: string; input: string; result?: string; isError?: boolean; file?: string; added?: number; removed?: number };
 export type Sink = {
   text: (text: string) => void;
   tool: (callId: string, ev: ToolEv, done: boolean) => void;
@@ -300,6 +301,21 @@ function resultText(u: Record<string, unknown>): string {
     .map((c) => (c.type === 'content' ? str(c.content?.text) : c.type === 'diff' ? `${c.path ?? ''}: ${lineCount(c.oldText)} → ${lineCount(c.newText)} lines` : ''))
     .filter(Boolean)
     .join('\n');
+}
+
+/** Lines an ACP edit adds and removes: from its diffs (the standard), else from the text it sends (agy's write_file
+ *  `Content`, an edit's old and new text); nothing when neither says it. */
+function acpEditStats(u: Record<string, unknown>, input: Record<string, unknown>, write: boolean): { added?: number; removed?: number } {
+  const d = diffStats(u.content);
+  if (d) return d;
+  const text = (...keys: string[]) => keys.map((k) => input[k]).find((v) => typeof v === 'string') as string | undefined;
+  if (write) {
+    const content = text('Content', 'content', 'CodeContent');
+    return content === undefined ? {} : { added: lineCount(content), removed: 0 };
+  }
+  const before = text('old_string', 'oldText', 'Target', 'TargetContent');
+  const after = text('new_string', 'newText', 'Replacement', 'ReplacementContent');
+  return before === undefined || after === undefined ? {} : editStats(before, after);
 }
 
 /** One tool call as a Taskdesk tool event; null for the taskdesk tools themselves (they show as their own cards). */
@@ -337,6 +353,12 @@ export function toolEvent(u: Record<string, unknown>, servers: string[] = []): T
     const full = cut > 0 ? `mcp__${tool.slice(0, cut)}__${tool.slice(cut + 2)}` : tool;
     return finish({ kind: 'tool', name: full, summary: toolItem({ name: full, input: args }).label, input: json(args) });
   }
+  // agy's subagent: the same step as Claude Code's Agent tool ("Started a subagent: <role>").
+  if (name === 'invoke_subagent') {
+    const description = oneLine(str(input.Role) || str(input.Prompt) || str(u.title));
+    const args = { ...(description ? { description } : {}), ...(str(input.Prompt) ? { prompt: str(input.Prompt) } : {}), ...(str(input.TypeName) ? { subagent_type: str(input.TypeName) } : {}) };
+    return finish({ kind: 'tool', name: 'Agent', summary: description, input: json(args) });
+  }
   if (name === 'update_steps') return { kind: 'tool', name: 'TodoWrite', summary: `${todos(input).filter((t) => t.status === 'completed').length}/${todos(input).length} done`, input: json({ todos: todos(input) }, 20000) };
   if (kind === 'execute' || name === 'run_command') {
     const command = str(input.CommandLine) || str(input.command) || str(u.title);
@@ -345,7 +367,7 @@ export function toolEvent(u: Record<string, unknown>, servers: string[] = []): T
   if (kind === 'edit' || name === 'write_file' || name === 'edit_file') {
     const loc = (Array.isArray(u.locations) ? u.locations : []) as { path?: string }[];
     const file = str(input.Path) || str(input.path) || str(input.file_path) || str(loc[0]?.path);
-    return finish({ kind: 'tool', name: name === 'write_file' ? 'Write' : 'Edit', summary: file, input: json(input), ...(file ? { file } : {}) });
+    return finish({ kind: 'tool', name: name === 'write_file' ? 'Write' : 'Edit', summary: file, input: json(input), ...(file ? { file } : {}), ...acpEditStats(u, input, name === 'write_file') });
   }
   const mcp = splitMcpTool(name, servers);
   if (mcp) return finish({ kind: 'tool', name: `mcp__${mcp.server}__${mcp.tool}`, summary: oneLine(str(input.toolSummary)) || toolItem({ name: `mcp__${mcp.server}__${mcp.tool}`, input }).label, input: json(input) });
@@ -417,6 +439,13 @@ export class Updates {
           else this.calls.set(id, u);
         }
         const name = str(u.name);
+        const ev = toolEvent(u, this.servers);
+        if (ev) {
+          this.flush();
+          const status = str(u.status);
+          this.sink.tool(str(u.toolCallId), ev, status === 'completed' || status === 'failed');
+        }
+        // After its step: the subagent's state goes onto that step (runner.ts syncSubStep).
         if (name === 'invoke_subagent' && this.sink.subagent) {
           const input = ((u.rawInput ?? u.args ?? {}) as Record<string, unknown>) || {};
           const status = str(u.status);
@@ -425,11 +454,6 @@ export class Updates {
           const type = str(input.TypeName) || undefined;
           this.sink.subagent(str(u.toolCallId) || `sub-${Date.now()}`, { description: desc, type, status: state });
         }
-        const ev = toolEvent(u, this.servers);
-        if (!ev) return;
-        this.flush();
-        const status = str(u.status);
-        this.sink.tool(str(u.toolCallId), ev, status === 'completed' || status === 'failed');
         return;
       }
       case 'plan': {

@@ -231,6 +231,8 @@ data class ChatEvent(
     /** Lines an edit added and removed. */
     val added: Int? = null,
     val removed: Int? = null,
+    /** A subagent's step: its progress (StepSub.kt, web/stepsub.ts). */
+    val sub: dev.taskdesk.mobile.StepSub? = null,
     /** command rows: where it ran ("mac": on the person's computer) and what it printed. */
     val where: String? = null,
     val output: String? = null,

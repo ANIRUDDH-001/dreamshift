@@ -405,5 +405,10 @@
   "Write instructions": "Anweisungen schreiben",
   "Send instructions or pick an option to attach them": "Anweisungen senden oder mit einer Auswahl anhängen",
   "Send instructions": "Anweisungen senden",
-  "{label} + instructions": "{label} + Anweisungen"
+  "{label} + instructions": "{label} + Anweisungen",
+  "Running": "Läuft",
+  "Failed": "Fehlgeschlagen",
+  "1 tool use": "1 Werkzeugaufruf",
+  "{n} tool uses": "{n} Werkzeugaufrufe",
+  "Subagent result": "Ergebnis des Subagenten"
 }

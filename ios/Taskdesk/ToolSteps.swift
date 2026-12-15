@@ -140,7 +140,7 @@ enum ToolSteps {
         return String(repeating: "  ", count: r.d ?? 0) + r.k + (text.isEmpty ? "" : "  " + text)
     }
 
-    static func failed(_ e: ChatEvent) -> Bool { e.kind == "command" ? (e.exitCode ?? 0) != 0 : e.isError == true }
+    static func failed(_ e: ChatEvent) -> Bool { e.kind == "command" ? (e.exitCode ?? 0) != 0 : e.isError == true || e.sub?.status == "failed" }
     static func running(_ e: ChatEvent) -> Bool { e.kind == "command" ? e.exitCode == nil : e.running == true }
 }
 
@@ -154,6 +154,23 @@ private struct DiffStat: View {
             if removed > 0 { Text("−\(removed)").foregroundStyle(Palette.danger) }
         }
         .font(.caption.monospacedDigit())
+    }
+}
+
+/// A subagent's progress after its step's label; its time goes on each second while it runs.
+private struct SubMeta: View {
+    let sub: StepSub
+    @ObservedObject private var l10n = L10n.shared
+    var body: some View {
+        if sub.status == "running" {
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in line(ctx.date) }
+        } else {
+            line(Date())
+        }
+    }
+    @ViewBuilder private func line(_ date: Date) -> some View {
+        let text = StepSub.meta(sub, now: date.timeIntervalSince1970 * 1000) { tr($0, $1) }
+        if !text.isEmpty { Text(text).font(.caption.monospacedDigit()).foregroundStyle(Palette.inkFaint).lineLimit(1).fixedSize() }
     }
 }
 
@@ -174,6 +191,7 @@ struct ToolStepRow: View {
                     Text(ToolSteps.label(event)).font(.callout).lineLimit(1)
                         .modifier(LiveShimmer(on: live && ToolSteps.running(event)))
                     DiffStat(added: event.added ?? 0, removed: event.removed ?? 0)
+                    if let sub = event.sub { SubMeta(sub: sub) }
                     if failed { Dot(tone: .bad, size: .sm) }
                 }
                 .foregroundStyle(Palette.inkMuted)
@@ -197,6 +215,12 @@ struct ToolStepRow: View {
                 Text("$ " + cmd).font(.caption.monospaced()).textSelection(.enabled)
                     .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Palette.surfaceHover, in: RoundedRectangle(cornerRadius: 6))
+            }
+            if let summary = event.sub?.summary, !summary.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tr("Subagent result")).font(.caption).foregroundStyle(Palette.inkFaint)
+                    Text(summary).font(.caption).foregroundStyle(Palette.inkMuted).textSelection(.enabled)
+                }
             }
             if ToolSteps.running(event) {
                 Text(tr("Running…")).font(.caption).foregroundStyle(Palette.inkFaint)
