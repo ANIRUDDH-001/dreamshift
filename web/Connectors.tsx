@@ -1,4 +1,4 @@
-// ⇧M: which connectors (MCP servers) the chats in a folder get. Each session starts its own copy of every local
+// ⇧⌘L: which connectors (MCP servers) the chats in a folder get. Each session starts its own copy of every local
 // connector, so a folder that gets only what it needs saves memory.
 import { useEffect, useId, useState } from 'react';
 import { api, type ConnectorSettings, type McpRule } from './api.ts';
@@ -42,7 +42,7 @@ function Chips({ all, on, onToggle }: { all: ConnectorSettings['servers']; on: s
 
 const toggle = (list: string[], name: string) => (list.includes(name) ? list.filter((n) => n !== name) : [...list, name]);
 
-/** Server mode: connectors that need a browser sign-in. The Connectors page (⇧M) signs in with one click; else
+/** Server mode: connectors that need a browser sign-in. The Connectors page (⇧⌘L) signs in with one click; else
  * `taskdesk login <name>` runs in a terminal on the server, the browser (on the person's computer or phone) ends on a
  * localhost page that does not load there, and its address finishes the sign-in here. */
 function ServerSignIn({ onTerminal }: { onTerminal: (terminalId: string, label: string) => void }) {
@@ -71,7 +71,7 @@ function ServerSignIn({ onTerminal }: { onTerminal: (terminalId: string, label: 
       </div>
       {isMultiplayer() && (
         <p className="acct-note">
-          {tn('Easiest: the Connectors page ({key}), then Sign in or Sign in again on the connector. Or in a terminal:', { key: <Kbd>⇧M</Kbd> })}
+          {tn('Easiest: the Connectors page ({key}), then Sign in or Sign in again on the connector. Or in a terminal:', { key: <Kbd>⇧⌘L</Kbd> })}
         </p>
       )}
       <ol className="mcp-steps">
@@ -86,7 +86,7 @@ function ServerSignIn({ onTerminal }: { onTerminal: (terminalId: string, label: 
                 setOpening(true);
                 api
                   .openTerminal('~')
-                  .then((r) => onTerminal(r.terminalId, tr('taskdesk login <name>. Keep it open; ⇧M again to paste the address')))
+                  .then((r) => onTerminal(r.terminalId, tr('taskdesk login <name>. Keep it open; ⇧⌘L again to paste the address')))
                   .catch((e) => setNote({ ok: false, text: (e as Error).message }))
                   .finally(() => setOpening(false));
               }}
@@ -100,7 +100,7 @@ function ServerSignIn({ onTerminal }: { onTerminal: (terminalId: string, label: 
         </li>
         <li>{tr('Open the link it shows on this device and sign in.')}</li>
         <li>
-          {tn('The browser ends on a {host} page that does not load. Keep the terminal open, press {key} again and paste that address:', { host: <code>localhost</code>, key: <Kbd>⇧M</Kbd> })}
+          {tn('The browser ends on a {host} page that does not load. Keep the terminal open, press {key} again and paste that address:', { host: <code>localhost</code>, key: <Kbd>⇧⌘L</Kbd> })}
           <span className="mcp-callback">
             <Input
               value={url}

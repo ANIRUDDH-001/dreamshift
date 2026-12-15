@@ -63,7 +63,7 @@ export function AgentBrowserPage({ onOpenLive, onSites, onSignOut }: { onOpenLiv
       <SetTitle title={tr("Agent browser")} sub={tr("The Chrome on this server that agents use for websites. Sign-ins made there stay for later tasks.")} />
       <SetGroup>
         <SetRow label={tr("Live view")} sub={tr("Watch the agents, sign in to a site yourself, paste a key")}>
-          <Button variant="primary" size="sm" onClick={onOpenLive} tip={tr("Open the live view · ⇧B")} kbd="⇧B">
+          <Button variant="primary" size="sm" onClick={onOpenLive} tip={tr("Open the live view · ⇧⌘B")} kbd="⇧⌘B">
             {tr("Open")}
           </Button>
         </SetRow>

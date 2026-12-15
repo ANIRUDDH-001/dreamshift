@@ -1,4 +1,4 @@
-// Which tab of the server browser shows an address (a card's sign-in page, ui open_browser, ⇧B on a task). Shared by
+// Which tab of the server browser shows an address (a card's sign-in page, ui open_browser, ⇧⌘B on a task). Shared by
 // the live view in the web app and the server (server/browser.ts). Opening the browser never piles up tabs: it shows
 // the task's own tab for that site (the agent's tab with the captcha, not a fresh sign-up page), else a tab already on
 // that address, else reuses an empty tab, and only then opens a new one.

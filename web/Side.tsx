@@ -1,5 +1,5 @@
 // To-dos beside a task (web/side.ts): the whole To-dos page right of the chat, with a head to open the page on its
-// own or hide it (⇧J), and a divider to drag.
+// own or hide it (⌘J), and a divider to drag.
 import { useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { I } from "./icons.tsx";
 import { clampShare } from "./side.ts";
@@ -50,7 +50,7 @@ export function SidePane({
         <IconButton onClick={onPage} label={tr("Open the whole page")} tip={tr("Open the whole page · G T")}>
           <I.expand />
         </IconButton>
-        <IconButton onClick={onClose} label={tr("Hide")} tip={tr("Hide · ⇧J")}>
+        <IconButton onClick={onClose} label={tr("Hide")} tip={tr("Hide · ⌘J")}>
           <I.close />
         </IconButton>
       </div>

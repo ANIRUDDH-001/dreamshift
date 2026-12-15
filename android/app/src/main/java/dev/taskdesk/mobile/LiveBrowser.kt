@@ -20,7 +20,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /**
- * The connection of the server browser's live view (the same as ⇧B on the web, web/Browser.tsx, and the iPhone's
+ * The connection of the server browser's live view (the same as ⇧⌘B on the web, web/Browser.tsx, and the iPhone's
  * LiveBrowserView.swift): a one-time ticket (POST /api/browser/ticket), then the WebSocket /browser/<profile>?ticket=…
  * through the phone listener with the pairing token (server/mobile.ts mobileUpgrade). Pictures come as JPEG frames, or
  * as video (WebRTC, `LiveVideo`) once that plays. What is typed or pasted goes straight into the page; nothing of it is

@@ -71,7 +71,7 @@ export const UNDO_TABLE: Record<string, Entry> = {
   compact: { what: () => t("Compacted the chat"), why: () => t("The summary already replaced the conversation.") },
   rewind: { what: () => t("Rewound the task"), why: () => t("The later messages and file changes are gone from the chat.") },
   startNow: { what: () => t("Started a waiting task now"), why: () => t("Its turn already started; stop it with X.") },
-  setPlace: { what: () => t("Moved a task to another place"), why: () => t("It moved with a handover; move it back with ⇧P.") },
+  setPlace: { what: () => t("Moved a task to another place"), why: () => t("It moved with a handover; move it back with ⇧⌘P.") },
   brief: { what: () => t("Asked for a brief"), why: MESSAGE },
   replyBugCard: { what: () => t("Answered the bug report card"), why: () => t("The answer is already sent.") },
   bugSend: { what: () => t("Sent a bug report"), why: () => t("The report is already sent.") },
@@ -85,7 +85,7 @@ export const UNDO_TABLE: Record<string, Entry> = {
   },
   // Bots and workflows
   takeBot: { what: () => t("Answered the Bot offer"), why: () => t("The answer is already sent.") },
-  endBot: { what: () => t("Ended a Bot"), why: () => t("Make it a Bot again in Hire a Bot (⇧N).") },
+  endBot: { what: () => t("Ended a Bot"), why: () => t("Make it a Bot again in Hire a Bot (G H).") },
   unscheduleJob: { what: () => t("Ended a workflow job"), why: () => t("Ask the task's agent to schedule it again.") },
   pauseJob: { what: () => t("Paused a workflow job"), inverse: (api, a) => () => api.resumeJob(...([a[0], a[1]] as never[])) },
   resumeJob: { what: () => t("Resumed a workflow job"), inverse: (api, a) => () => api.pauseJob(...([a[0], a[1]] as never[])) },
@@ -110,7 +110,7 @@ export const UNDO_TABLE: Record<string, Entry> = {
       return id ? () => api.removePlace(...([id] as never[])) : null;
     },
   },
-  removePlace: { what: () => t("Removed a place"), why: () => t("Add it again in Places (⇧P).") },
+  removePlace: { what: () => t("Removed a place"), why: () => t("Add it again in Places (⇧⌘P).") },
   addProvider: {
     what: () => t("Added a provider"),
     inverse: (api, _a, p) => {
@@ -130,7 +130,7 @@ export const UNDO_TABLE: Record<string, Entry> = {
   claudeFromComputerCode: { what: () => t("Sent the sign-in code"), why: SECRET },
   claudeFromComputerCancel: { what: () => t("Cancelled the Claude key on your computer"), why: () => t("Start it again on the AI account screen.") },
   signInOnComputer: { what: () => t("Opened a sign-in page on your computer"), why: () => t("Close the page there; nothing was signed in yet.") },
-  accountRemove: { what: () => t("Removed a Claude account"), why: () => t("Add it again with ⇧A.") },
+  accountRemove: { what: () => t("Removed a Claude account"), why: () => t("Add it again with ⇧⌘A.") },
   providerAccountOrder: { what: () => t("Changed the account order"), why: () => t("Change it again in Models.") },
   providerAccountSharing: { what: () => t("Changed who may use an account"), why: () => t("Change it again on the account.") },
   accountSharing: { what: () => t("Changed who may use an account"), why: () => t("Change it again on the account.") },
@@ -177,9 +177,9 @@ export const UNDO_TABLE: Record<string, Entry> = {
   // Your computer and the phone
   macPairing: { what: () => t("Paired a computer"), why: SECURITY },
   macUnpair: { what: () => t("Unpaired a computer"), why: SECURITY },
-  macPrimary: { what: () => t("Changed the default computer"), why: () => t("Pick it again in ⇧D.") },
+  macPrimary: { what: () => t("Changed the default computer"), why: () => t("Pick it again in ⇧⌘D.") },
   macAuto: { what: () => t("Changed “Run without asking”"), why: SECURITY },
-  macClosing: { what: () => t("Moved tasks off your computer"), why: () => t("They go on on the server; move one back with ⇧P.") },
+  macClosing: { what: () => t("Moved tasks off your computer"), why: () => t("They go on on the server; move one back with ⇧⌘P.") },
   macGuard: { what: () => t("Changed the Mac guard"), why: SECURITY },
   macGuardForget: { what: () => t("Forgot the phone"), why: SECURITY },
   macGuardWindow: { what: () => t("Changed how long an approval lasts"), why: SECURITY },
@@ -191,7 +191,7 @@ export const UNDO_TABLE: Record<string, Entry> = {
   publish: { what: () => t("Published a page"), why: () => t("It was public at once; Unpublish it in its full screen.") },
   unpublish: { what: () => t("Unpublished a page"), why: () => t("Its link is gone; Publish it again for a new link.") },
   // Connectors and keys
-  saveConnectors: { what: () => t("Changed the connectors"), why: () => t("Change them again in ⇧M.") },
+  saveConnectors: { what: () => t("Changed the connectors"), why: () => t("Change them again in ⇧⌘L.") },
   kitAdd: { what: () => t("Added a connector"), why: () => t("Remove it in Connectors.") },
   kitRemove: { what: () => t("Removed a connector"), why: () => t("Add it again in Connectors.") },
   kitLogin: { what: () => t("Signed in a connector"), why: SECRET },
@@ -246,7 +246,7 @@ export const UNDO_TABLE: Record<string, Entry> = {
   channelUnlink: { what: () => t("Unlinked a messenger"), why: () => t("Link it again with a new code.") },
   // Sign-ins, approvals and the browser connection
   authorizeOpenRouter: { what: () => t("Signed in to OpenRouter"), why: SECRET },
-  addAccountCancel: { what: () => t("Cancelled adding an account"), why: () => t("Add it again with ⇧A.") },
+  addAccountCancel: { what: () => t("Cancelled adding an account"), why: () => t("Add it again with ⇧⌘A.") },
   siteLoginsAskMac: { what: () => t("Asked your computer for an approval"), why: () => t("The request is out; deny it there.") },
   siteLoginsAskPhone: { what: () => t("Asked your phone for an approval"), why: () => t("The request is out; deny it there.") },
   siteLoginsDeny: { what: () => t("Denied a login request"), why: SECURITY },

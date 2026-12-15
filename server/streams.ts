@@ -373,7 +373,7 @@ export function proposeMacMove(task: Task, macName: string): { ok: boolean; text
     context: `The agent wants to go on on ${macName}: its session then runs there, with that ${cw}'s files, apps, Chrome and your Claude setup. Uncommitted work on the server stays behind.\n\n**Move**: from the next step on it runs on your ${cw} (while Taskdesk there is connected). **Stay here**: it goes on on the server.`,
     options: [
       { label: `Move to my ${cw}`, reply: 'move' },
-      { label: `Always run on my ${cw}`, reply: 'move-always', description: `Move it, and from now on your agents' commands for your ${cw} and moves to it run without asking (⇧D to switch off)` },
+      { label: `Always run on my ${cw}`, reply: 'move-always', description: `Move it, and from now on your agents' commands for your ${cw} and moves to it run without asking (⇧⌘D to switch off)` },
       { label: 'Stay here', reply: 'stay' },
     ],
     links: [],

@@ -32,7 +32,7 @@ data class Pairing(val host: String, val port: Int, val token: String, val mesh:
         const val DEFAULT_PORT = 5272
         val demo = Pairing(Demo.HOST, DEFAULT_PORT, "demo")
 
-        /** taskdesk://pair?host=100.x.y.z&port=5272&token=… (⇧I in the web UI). Only tailnet hosts. */
+        /** taskdesk://pair?host=100.x.y.z&port=5272&token=… (⌘Y in the web UI). Only tailnet hosts. */
         fun parse(link: String): Pairing? {
             val u = runCatching { URI(link.trim()) }.getOrNull() ?: return null
             if (u.scheme != "taskdesk" || u.host != "pair") return null

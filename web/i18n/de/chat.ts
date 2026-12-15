@@ -187,7 +187,7 @@ export const DE_CHAT: Record<string, string> = {
   'Send now': 'Jetzt senden',
   "Reply to this message (A quotes the agent's last)": 'Auf diese Nachricht antworten (A zitiert die letzte des Agenten)',
   'Reply to this message': 'Auf diese Nachricht antworten',
-  'Rewind to before this message (⇧R)': 'Zu vor dieser Nachricht zurückspulen (⇧R)',
+  'Rewind to before this message (⌘U)': 'Zu vor dieser Nachricht zurückspulen (⌘U)',
   'Fork: a new task with the conversation before this message': 'Abzweigen: eine neue Aufgabe mit der Unterhaltung vor dieser Nachricht',
   'Fork': 'Abzweigen',
   'Archive this task · E': 'Diese Aufgabe archivieren · E',
@@ -217,7 +217,7 @@ export const DE_CHAT: Record<string, string> = {
   'Next task · {n} more need you': 'Nächste Aufgabe · {n} weitere brauchen dich',
   'Later: hide until a time · H': 'Später: bis zu einer Uhrzeit ausblenden · H',
   'Unarchive · E': 'Wiederherstellen · E',
-  'Server browser · ⇧B': 'Server-Browser · ⇧B',
+  'Server browser · ⇧⌘B': 'Server-Browser · ⇧⌘B',
   'Details panel · ⌘\\': 'Detailbereich · ⌘\\',
   'Details panel': 'Detailbereich',
   'Later…': 'Später…',
@@ -231,10 +231,10 @@ export const DE_CHAT: Record<string, string> = {
     'Die Claude-Anmeldung ist abgelaufen. Melde dich wieder an (oder wechsle das Konto) und antworte dann, um weiterzumachen.',
   'Usage limit reached on all resetting providers. Continue with a credit-based provider or switch account.':
     'Nutzungslimit bei allen sich zurücksetzenden Anbietern erreicht. Mach mit einem Anbieter mit Guthaben weiter oder wechsle das Konto.',
-  '{provider} needs an API key in an incognito task: its sign-in stays out of the box. Add a key (⇧A → {provider} → API key) or start the task without incognito.':
-    '{provider} braucht in einer Inkognito-Aufgabe einen API-Schlüssel: Die Anmeldung bleibt außerhalb der Box. Füge einen Schlüssel hinzu (⇧A → {provider} → API key) oder starte die Aufgabe ohne Inkognito.',
-  '{provider} is not signed in here. Sign in (⇧A → {provider}) or switch the provider, then reply to go on.':
-    '{provider} ist hier nicht angemeldet. Melde dich an (⇧A → {provider}) oder wechsle den Anbieter, dann antworte, um weiterzumachen.',
+  '{provider} needs an API key in an incognito task: its sign-in stays out of the box. Add a key (⇧⌘A → {provider} → API key) or start the task without incognito.':
+    '{provider} braucht in einer Inkognito-Aufgabe einen API-Schlüssel: Die Anmeldung bleibt außerhalb der Box. Füge einen Schlüssel hinzu (⇧⌘A → {provider} → API key) oder starte die Aufgabe ohne Inkognito.',
+  '{provider} is not signed in here. Sign in (⇧⌘A → {provider}) or switch the provider, then reply to go on.':
+    '{provider} ist hier nicht angemeldet. Melde dich an (⇧⌘A → {provider}) oder wechsle den Anbieter, dann antworte, um weiterzumachen.',
   '{provider} hit its usage limit. Switch the account or provider and the task goes on.':
     '{provider} hat sein Nutzungslimit erreicht. Wechsle Konto oder Anbieter, dann geht die Aufgabe weiter.',
   'The Claude account hit its usage limit. Switch the account and the task goes on.':
@@ -292,7 +292,7 @@ export const DE_CHAT: Record<string, string> = {
   'tap Approved below when you are done': 'tippe unten auf „Freigegeben“, wenn du fertig bist',
   'The request on {host} expired at {time}. Pick New request below for a fresh one.': 'Die Anfrage auf {host} ist um {time} abgelaufen. Wähle unten „New request“ für eine neue.',
   'valid until {time}': 'gültig bis {time}',
-  'Sign in in the server browser · ⇧B': 'Im Server-Browser anmelden · ⇧B',
+  'Sign in in the server browser · ⇧⌘B': 'Im Server-Browser anmelden · ⇧⌘B',
   'Open the server browser': 'Server-Browser öffnen',
   'Sends this option with your text from the reply box as a note': 'Sendet diese Option mit deinem Text aus dem Antwortfeld als Notiz',
   'Recommended': 'Empfohlen',
@@ -474,7 +474,7 @@ export const DE_CHAT: Record<string, string> = {
   'Private': 'Privat',
   'Only on this computer · ⇧⌘I': 'Nur auf diesem Computer · ⇧⌘I',
   'Hire a Bot': 'Bot einstellen',
-  'A teammate with a job and its own schedule · ⇧N': 'Ein Teammitglied mit einer Aufgabe und eigenem Zeitplan · ⇧N',
+  'A teammate with a job and its own schedule · G H': 'Ein Teammitglied mit einer Aufgabe und eigenem Zeitplan · G H',
   'Model': 'Modell',
   'Repeat: run this task again on a schedule · ⇧⌘E': 'Wiederholen: diese Aufgabe nach Zeitplan erneut ausführen · ⇧⌘E',
   'Repeats: the first run is now · ⇧⌘E': 'Wiederholt sich: der erste Lauf ist jetzt · ⇧⌘E',

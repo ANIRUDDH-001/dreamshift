@@ -186,12 +186,12 @@ export const DE_SERVER: Record<string, string> = {
   'Codex compacted the conversation in its own way: it takes no instructions for what to keep, so the text after /compact was not used. Send it as a message if it still matters.': 'Codex hat die Unterhaltung auf eigene Art komprimiert: es nimmt keine Anweisungen, was bleiben soll, deshalb wurde der Text nach /compact nicht verwendet. Schick ihn als Nachricht, wenn er noch wichtig ist.',
   'Stopped after {n} model calls in one turn.': 'Nach {n} Modellaufrufen in einem Durchgang gestoppt.',
   'Claude Code could not go on from the rewind point; the next turn goes on from the end of the session.': 'Claude Code konnte nicht ab dem Zurückspulpunkt weitermachen; der nächste Durchgang macht am Ende der Sitzung weiter.',
-  '{text} Switch the account or provider (⇧A) to go on.': '{text} Wechsle Konto oder Anbieter (⇧A), um weiterzumachen.',
+  '{text} Switch the account or provider (⇧⌘A) to go on.': '{text} Wechsle Konto oder Anbieter (⇧⌘A), um weiterzumachen.',
   '{why} Trying again in {s} s ({tries}/{max}).': '{why} Neuer Versuch in {s} s ({tries}/{max}).',
   'The folder {dir} does not exist any more, so the agent cannot start there. Start a new task in another folder, or make the folder again and reply.': 'Den Ordner {dir} gibt es nicht mehr, deshalb kann der Agent dort nicht starten. Starte eine neue Aufgabe in einem anderen Ordner, oder leg den Ordner wieder an und antworte.',
   // A model Claude Code cannot run (server/providers.ts cannotRunText, #1600)
   'Claude Code cannot run the model {model} on Claude: it runs Claude models only. Pick a Claude model, or the same model on {provider}: ⌘⇧M (⌘K → Model…).': 'Claude Code kann das Modell {model} nicht mit Claude ausführen: Claude führt nur Claude-Modelle aus. Wähle ein Claude-Modell oder dasselbe Modell bei {provider}: ⌘⇧M (⌘K → Modell…).',
-  'Claude Code cannot run the model {model} on Claude: it runs Claude models only. Pick a Claude model: ⌘⇧M (⌘K → Model…). A local model needs Ollama or LM Studio first (⇧A).': 'Claude Code kann das Modell {model} nicht mit Claude ausführen: Claude führt nur Claude-Modelle aus. Wähle ein Claude-Modell: ⌘⇧M (⌘K → Modell…). Für ein lokales Modell richte zuerst Ollama oder LM Studio ein (⇧A).',
+  'Claude Code cannot run the model {model} on Claude: it runs Claude models only. Pick a Claude model: ⌘⇧M (⌘K → Model…). A local model needs Ollama or LM Studio first (⇧⌘A).': 'Claude Code kann das Modell {model} nicht mit Claude ausführen: Claude führt nur Claude-Modelle aus. Wähle ein Claude-Modell: ⌘⇧M (⌘K → Modell…). Für ein lokales Modell richte zuerst Ollama oder LM Studio ein (⇧⌘A).',
   'Claude Code cannot run the model {model}: {provider} does not have it. Download it (ollama pull {model}) or pick another model: ⌘⇧M (⌘K → Model…).': 'Claude Code kann das Modell {model} nicht ausführen: {provider} hat es nicht. Lade es herunter (ollama pull {model}) oder wähle ein anderes Modell: ⌘⇧M (⌘K → Modell…).',
   'Claude Code cannot run the model {model}: {provider} does not know it. Pick another model: ⌘⇧M (⌘K → Model…).': 'Claude Code kann das Modell {model} nicht ausführen: {provider} kennt es nicht. Wähle ein anderes Modell: ⌘⇧M (⌘K → Modell…).',
   'The {engine} session of this task is gone; Taskdesk starts a new one with the conversation so far.': 'Die {engine}-Sitzung dieser Aufgabe ist weg; Taskdesk startet eine neue mit der bisherigen Unterhaltung.',
@@ -373,8 +373,8 @@ export const DE_SERVER: Record<string, string> = {
   'Sign in again: no linked device opens its sign-in': 'Erneut anmelden: Kein verknüpftes Gerät öffnet seine Anmeldung',
   'The last check failed': 'Die letzte Prüfung ist fehlgeschlagen',
   // The app's note of a login that broke (web/App.tsx, the `logins` message): the same reasons, translated again
-  'Login needs you: {name}: {reason} · ⇧M': 'Login braucht dich: {name}: {reason} · ⇧M',
-  'Login needs you: {name}: {reason} (and {n} more) · ⇧M': 'Login braucht dich: {name}: {reason} (und {n} weitere) · ⇧M',
+  'Login needs you: {name}: {reason} · ⇧⌘L': 'Login braucht dich: {name}: {reason} · ⇧⌘L',
+  'Login needs you: {name}: {reason} (and {n} more) · ⇧⌘L': 'Login braucht dich: {name}: {reason} (und {n} weitere) · ⇧⌘L',
   '{name} to Fills at once?': '{name} zurück auf „Füllt sofort aus“?',
   'Its sign-in goes back to the server, readable by it. Approve with Face ID or Touch ID.': 'Seine Anmeldung geht zurück an den Server, für ihn lesbar. Gib sie mit Face ID oder Touch ID frei.',
 

@@ -21,7 +21,7 @@ function flagged(text) {
   if (/^[\w./-]+\.(ts|tsx|md|json|sh|mjs|cjs|png|svg)$/.test(s)) return false; // file names
   if (/^(https?:|mailto:|taskdesk:|#\/|\/api\/|\.\/|~\/|\/)/.test(s)) return false; // addresses, paths
   if (/^[a-z0-9_.:-]+$/.test(s)) return false; // code tokens, ids, class names
-  if (/^[⌘⇧⌥⌃↵←→↑↓\w +·]{1,6}$/.test(s) && !/[a-z]{3}/.test(s)) return false; // key caps like "⇧A"
+  if (/^[⌘⇧⌥⌃↵←→↑↓\w +·]{1,6}$/.test(s) && !/[a-z]{3}/.test(s)) return false; // key caps like "⇧⌘A"
   return true;
 }
 

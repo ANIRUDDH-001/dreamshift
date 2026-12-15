@@ -10,7 +10,7 @@
 //
 // Notation (the Mac's, as everywhere in the app; keys.ts shows it as Ctrl+… outside the Mac): modifiers ⌃ ⌥ ⇧ ⌘ in
 // that order, then one key: A–Z, 0–9, a symbol (/ ? , . ; [ ] \ ` - + = # '), or ↵ esc Tab ⌫ ⌦ ↑ ↓ ← → Space.
-// A sequence is its steps with a space between ("G T", "⇧D C"). An action's `keys` lists its default sequences.
+// A sequence is its steps with a space between ("G T", "⇧⌘D C"). An action's `keys` lists its default sequences.
 
 import { isMacLike } from './keys.ts';
 import { inOverlay, inField } from './typing.ts';

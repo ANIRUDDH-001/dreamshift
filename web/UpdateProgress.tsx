@@ -26,7 +26,7 @@ export function UpdatePanel({ feed, startedAt, onClose, onRetry }: { feed: Updat
         <Dot tone={v.tone === "done" ? "ok" : v.tone === "failed" ? "bad" : "info"} pulse={v.tone === "busy"} />
         <strong>{v.title}</strong>
         {v.tone === "busy" && <span className="up-clock">{clock(now - startedAt)}</span>}
-        <CloseX label={tr("Close")} tip={v.tone === "busy" ? tr("Hide · it goes on, ⇧U shows it again") : tr("Close")} onClick={onClose} />
+        <CloseX label={tr("Close")} tip={v.tone === "busy" ? tr("Hide · it goes on, ⇧⌘U shows it again") : tr("Close")} onClick={onClose} />
       </div>
       <ol className="up-steps">
         {v.steps.map((s) => (
@@ -41,7 +41,7 @@ export function UpdatePanel({ feed, startedAt, onClose, onRetry }: { feed: Updat
         {v.detail && <span className="up-detail">{v.detail}</span>}
       </div>
       {v.tone === "failed" && onRetry && (
-        <Button size="sm" onClick={onRetry} data-tip={tr("Try again · ⇧U")} kbd="⇧U">
+        <Button size="sm" onClick={onRetry} data-tip={tr("Try again · ⇧⌘U")} kbd="⇧⌘U">
           {tr("Try again")}
         </Button>
       )}

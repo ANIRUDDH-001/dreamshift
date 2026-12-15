@@ -1,5 +1,5 @@
 // The Mac channel in the web UI (server mode, server/macchannel.ts): a Mac command on a question card ("Run on computer",
-// or "Approve for later" while the Mac is away), the person's Mac state, and ⇧D: pair the Mac, the log of what ran.
+// or "Approve for later" while the Mac is away), the person's Mac state, and ⇧⌘D: pair the Mac, the log of what ran.
 // An agent's run_on_mac asks on a card (Run on my computer / Always run on my computer / Don't run) unless the person switched on
 // "Run on my computer without asking" here (or with "Always run on my computer" on a card).
 import { ariaKeys } from "./keys.ts";
@@ -316,7 +316,7 @@ function ChromeBridgeRow({ online }: { online: boolean }) {
   );
 }
 
-/** ⇧D's part for website logins: whether this Mac approves on-request logins with Touch ID. No step of its own: pairing
+/** ⇧⌘D's part for website logins: whether this Mac approves on-request logins with Touch ID. No step of its own: pairing
  *  the iPhone with the Mac (iPhone → Settings › Your Mac) adds it. */
 export function MacLogins() {
   const tr = useT();
@@ -363,7 +363,7 @@ export function MacLogins() {
 const HIDDEN_PENDING = "macPendingHidden";
 
 /**
- * The sidebar's "<computer> waits for your OK": Allow and Not mine right there, × hides it (⇧D still lists it). A
+ * The sidebar's "<computer> waits for your OK": Allow and Not mine right there, × hides it (⇧⌘D still lists it). A
  * computer that joined with the person's own code never shows it (macchannel.ts pairs it at once); this is for one
  * that joined some other way.
  */
@@ -407,7 +407,7 @@ export function PendingComputerNotice({ onOpen }: { onOpen: () => void }) {
       <div className="login-request">
         <span className="login-request-head">
           <b>{tr("{name} waits for your OK to run your tasks", { name })}</b>
-          <IconButton size="sm" className="login-request-x" label={tr("Hide")} tip={tr("Hide this notice (Your computer, ⇧D, still lists it)")} onClick={hide}>
+          <IconButton size="sm" className="login-request-x" label={tr("Hide")} tip={tr("Hide this notice (Your computer, ⇧⌘D, still lists it)")} onClick={hide}>
             <I.close />
           </IconButton>
         </span>
@@ -418,7 +418,7 @@ export function PendingComputerNotice({ onOpen }: { onOpen: () => void }) {
           <Button size="sm" disabled={busy} tip={tr("Not yours: it stops asking (you can still allow it in Your computer)")} onClick={() => void answer(false)}>
             {tr("Not mine")}
           </Button>
-          <Button size="sm" tip={tr("Your computer · ⇧D")} kbd="⇧D" onClick={onOpen}>
+          <Button size="sm" tip={tr("Your computer · ⇧⌘D")} kbd="⇧⌘D" onClick={onOpen}>
             {tr("Details")}
           </Button>
         </span>
@@ -635,7 +635,7 @@ function MacGuard({ guard, online }: { guard: MacGuardState | null; online: bool
 let logWish = false;
 export const openMacLog = () => void (logWish = true);
 
-/** ⇧D: the Mac channel. */
+/** ⇧⌘D: the Mac channel. */
 export function MacDialog({ onClose, onImport, top, thisComputer }: { onClose: () => void; onImport?: () => void; /** right under the paired computers: Computer use */ top?: ReactNode; /** this computer's own rows (the desktop app's private side) */ thisComputer?: ReactNode }) {
   const tr = useT();
   const tn = useTN();

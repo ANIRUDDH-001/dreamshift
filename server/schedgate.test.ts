@@ -197,7 +197,7 @@ test('sessions compact at 400k by default; TASKDESK_COMPACT_WINDOW changes or tu
   assert.deepEqual(compactEnv('0'), {});
 });
 
-test("a task's own context window (⇧K) beats the default; none falls back to it", async () => {
+test("a task's own context window (⇧⌘K) beats the default; none falls back to it", async () => {
   const { taskCompactEnv, FULL_WINDOW } = await import('./env.ts');
   assert.deepEqual(taskCompactEnv(FULL_WINDOW, ''), { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '1000000' });
   assert.deepEqual(taskCompactEnv(undefined, ''), { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '400000' });

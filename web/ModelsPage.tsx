@@ -1,6 +1,6 @@
 import { ProviderEmailForm } from './ProviderEmail.tsx';
 import { useAntigravitySignIn } from './AntigravitySignIn.tsx';
-// ⇧A on a shared server: Models. The head (Refresh, Add provider · A), then one short card with the general options:
+// ⇧⌘A on a shared server: Models. The head (Refresh, Add provider · A), then one short card with the general options:
 // the preferred model, how Automatic leans, and the priority of usage of the subscriptions (Your order or Most room
 // left, with the subscriptions as logo chips in that order, dragged to change it, SubChips.tsx). Below, every vendor in
 // one list (Claude accounts, Google, OpenAI, open source; vendors.ts): the ranked vendors first, in the order Automatic

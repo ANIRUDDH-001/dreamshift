@@ -292,7 +292,7 @@ export function register(router: Router) {
       // account near a limit must not move new tasks off OpenRouter & co.). Only tasks on Claude go on.
       const resumed = resumeLimited({ provider: 'claude', model: 'opus' });
       const use = getSettings().use;
-      const message = use && use.provider !== 'claude' ? `${r.message} New tasks still run on ${getProvider(use.provider).name}; pick Claude in ⇧A to change that.` : r.message;
+      const message = use && use.provider !== 'claude' ? `${r.message} New tasks still run on ${getProvider(use.provider).name}; pick Claude in ⇧⌘A to change that.` : r.message;
       return json(res, 200, { ok: true, message, resumed });
     }
     if (parts[1] === 'models') return json(res, 200, await allModels(ctx.person));
@@ -520,7 +520,7 @@ export function register(router: Router) {
       if (isMultiplayer() && !ctx.person) return json(res, 403, { error: 'Only a signed-in person can change this.' });
       // A Claude model picked here is kept as such (an empty default means Automatic).
       saveSettings({ use: { provider: p.id, model } }, ctx.person);
-      // The person picked it in ⇧A: limited tasks of other providers move to it too. Agents (use_provider) send move: false.
+      // The person picked it in ⇧⌘A: limited tasks of other providers move to it too. Agents (use_provider) send move: false.
       return json(res, 200, { ok: true, use: shownUse(getSettings(ctx.person).use), resumed: asPerson(ctx.person, () => resumeLimited({ provider: p.id, model }, body.move !== false)) });
     }
     return false;

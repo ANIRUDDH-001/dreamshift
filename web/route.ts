@@ -10,8 +10,8 @@
 //   #/later                  Later: tasks put away until a time (G R)
 //   #/scheduled              Scheduled: tasks that run again on a schedule (G F); the old #/workflows still opens it
 //   #/bots                   All Bots (G B)
-//   #/bots/new[/<template>]  Hire a Bot (⇧N)
-//   #/bots/<task id>         a Bot's settings (⇧G)
+//   #/bots/new[/<template>]  Hire a Bot (G H)
+//   #/bots/<task id>         a Bot's settings (⇧⌘G)
 //   #/design                 the design system: tokens and shared parts (G D, docs/design-system.md)
 //
 // Old links (#settings=iphone) still open their section; renamed sections (iphone → phone, github → connector-github)

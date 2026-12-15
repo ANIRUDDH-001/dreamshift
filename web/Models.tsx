@@ -59,7 +59,7 @@ function persistUse(use: Pick) {
   writeSaved(saved);
 }
 
-/** Update the cached default model immediately (when changed in ⇧A) so NewSession never flashes the old default. */
+/** Update the cached default model immediately (when changed in ⇧⌘A) so NewSession never flashes the old default. */
 export function setCachedUse(use: Pick) {
   useRev++;
   cache = { ...cache, use };

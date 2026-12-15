@@ -1,7 +1,7 @@
-// Bottom left of the sidebar: the one "Set up" item. Its head opens the setup chat (⇧S) with the number of open
+// Bottom left of the sidebar: the one "Set up" item. Its head opens the setup chat (⌘G) with the number of open
 // setup items; below it a row per Taskdesk app the person does not use yet (the desktop app, the phone app), from the
 // setup checklist's own checks (`desktop`: Taskdesk saw the Mac app; `iphone`: a phone is paired). Install starts a setup
-// session that installs and opens the Mac app, Connect shows the phone app's QR code (⇧I). × hides the item for good
+// session that installs and opens the Mac app, Connect shows the phone app's QR code (⌘Y). × hides the item for good
 // (`appsBoxClosed` in the person's settings); it also hides by itself 14 days after the first start (`setupBoxShown`
 // in setupItems.ts). ⌘K "Show Set up in the sidebar" brings it back.
 import type { SetupChecklist } from './api.ts';
@@ -32,7 +32,7 @@ export function AppsBox({ head, onOpen, rows, onClose, onPair, onInstall }: Prop
     <div className="apps-box">
       <div className="apps-head">
         {head ? (
-          <Button variant="ghost" className="apps-open" onClick={onOpen} data-tip={tr("Open the setup chat · ⇧S")} kbd="⇧S">
+          <Button variant="ghost" className="apps-open" onClick={onOpen} data-tip={tr("Open the setup chat · ⌘G")} kbd="⌘G">
             <span className="team-state" />
             <strong>{head}</strong>
           </Button>
@@ -50,7 +50,7 @@ export function AppsBox({ head, onOpen, rows, onClose, onPair, onInstall }: Prop
               {tr("Install")}
             </Button>
           ) : (
-            <Button variant="ghost" size="sm" className="apps-act" onClick={onPair} data-tip={tr("Shows the QR code for the phone · ⇧I")} kbd="⇧I">
+            <Button variant="ghost" size="sm" className="apps-act" onClick={onPair} data-tip={tr("Shows the QR code for the phone · ⌘Y")} kbd="⌘Y">
               {tr("Connect")}
             </Button>
           )}

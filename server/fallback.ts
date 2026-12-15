@@ -31,7 +31,7 @@ export function isSubscription(p: { kind: Kind; baseUrl?: string; agent?: string
 }
 
 /**
- * The person's order of their subscriptions: the saved order first, then their default provider (⇧A), then the rest by
+ * The person's order of their subscriptions: the saved order first, then their default provider (⇧⌘A), then the rest by
  * name. Never a fixed vendor ranking.
  */
 export function orderSubscriptions<T extends { id: string; name: string }>(subs: T[], saved: string[], first?: string | null): T[] {

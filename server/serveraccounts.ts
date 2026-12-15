@@ -241,7 +241,7 @@ export type RegAccount = {
    * skipped until a turn on it works again or someone checks it again. `reason` is what Claude said. */
   problem?: { reason: string; at: number } | null;
   usage?: RegUsage | null;
-  /** Stop using it at this much use (%) of its 5-hour or weekly window, to keep a reserve; set in ⇧A by its owner or an admin. */
+  /** Stop using it at this much use (%) of its 5-hour or weekly window, to keep a reserve; set in ⇧⌘A by its owner or an admin. */
   cap?: UsageCap | null;
   /** The token came from TASKDESK_ACCOUNT_<LABEL>_TOKEN; the env line stays a fallback until an admin confirms it is removed. */
   importedFromEnv?: boolean;
@@ -339,7 +339,7 @@ export function findAccount(reg: Registry, key: string): RegAccount | undefined 
 
 /** The accounts a person's tasks try, in order: their order first (names they may use), then every other account they
  * may use, their own first. The order only sets the priority; it never leaves out an account. (It did: an order with
- * two limited accounts gave "no Claude account Taskdesk can use" while two more had room, and the ⇧A dialog showed
+ * two limited accounts gave "no Claude account Taskdesk can use" while two more had room, and the ⇧⌘A dialog showed
  * them as 3 and 4.) */
 export function orderFor(reg: Registry, person: string, order: string[]): RegAccount[] {
   return orderedAccounts(reg.accounts, person, order, (key) => findAccount(reg, key));

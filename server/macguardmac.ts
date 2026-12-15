@@ -262,7 +262,7 @@ export const _grants = () => live();
 //
 // Besides the iPhone, the person can approve a request right here: the server sends the open request ("guard-ask"),
 // the helper native/macguard.swift (built by install.sh into ~/.taskdesk/bin/taskdesk-guard) asks for Touch ID at once
-// (macOS's own sheet), for as long as this computer's setting says (2 hours at first; ⇧D › Approve commands first). The grant is made here and kept like a signed
+// (macOS's own sheet), for as long as this computer's setting says (2 hours at first; ⇧⌘D › Approve commands first). The grant is made here and kept like a signed
 // one; the server only hears the answer. One dialog at a time; a request the iPhone answered first closes it.
 
 export const helperPath = () => process.env.TASKDESK_GUARD_HELPER || path.join(os.homedir(), '.taskdesk', 'bin', 'taskdesk-guard');
@@ -273,7 +273,7 @@ export const macWindow = () => {
   return typeof w === 'number' && WINDOWS.includes(w) ? w : 120;
 };
 /**
- * How long one approval here lasts (0 = this step only): the computer's own setting, picked in the app (⇧D › Approve
+ * How long one approval here lasts (0 = this step only): the computer's own setting, picked in the app (⇧⌘D › Approve
  * commands first). The Touch ID sheet names it, so a longer one set from the server is never approved unseen.
  */
 export function setWindowHere(minutes: unknown): { ok: boolean; error?: string } {

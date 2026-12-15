@@ -158,7 +158,7 @@ enum RootLinks {
 }
 
 /// The setup wizard's "Scan the QR code" (J1, SetupWizardView): pair with Taskdesk (a computer or a shared server). Every Taskdesk code works:
-/// a server's setup code or a computer's join code (Store.join asks for the phone's token), a phone code, ⇧I's
+/// a server's setup code or a computer's join code (Store.join asks for the phone's token), a phone code, ⌘Y's
 /// taskdesk://pair?… link (a Tailscale pairing, until the Tailscale code goes, TAS-298; the screen no longer offers
 /// typing one in); this screen scans it with the camera right away. Pasting the code is the fallback below
 /// (opened by itself when the camera is off or denied). Pushed in SetupWizardView's NavigationStack, or shown as a sheet

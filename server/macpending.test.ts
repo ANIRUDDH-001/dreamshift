@@ -1,5 +1,5 @@
 // Pairing requests that no longer wait: another computer that asked once and went offline is dropped after the grace,
-// instead of staying in ⇧D's list until a new pairing (issue #879). One that is connected right now always stays.
+// instead of staying in ⇧⌘D's list until a new pairing (issue #879). One that is connected right now always stays.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

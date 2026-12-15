@@ -1,4 +1,4 @@
-/* Settings › AI providers (⇧A, AccountSwitch in dialogs.tsx): one card per provider like T3 Code's provider settings
+/* Settings › AI providers (⇧⌘A, AccountSwitch in dialogs.tsx): one card per provider like T3 Code's provider settings
    (MIT; Taskdesk's look). The head has the page's actions on the right (Add provider · A); each card has a pick
    area (a click or ↵ uses it) and a ⋯ menu in its corner with every action and its key. */
 .pcards-page .mpage-head { flex-wrap: wrap; row-gap: 12px; }

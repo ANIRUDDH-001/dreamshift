@@ -16,7 +16,7 @@
   "Connect to your new server?": "Mit deinem neuen Server verbinden?",
   "Taskdesk at {control} ({ip}). Connect only to your own server.": "Taskdesk unter {control} ({ip}). Verbinde dich nur mit deinem eigenen Server.",
   "Cannot join: {error}": "Beitreten geht nicht: {error}",
-  "Scan any Taskdesk code: your server's setup code, a computer code or a phone code from Settings › Environments › Taskdesk network. Server in your tailnet instead? Press **⇧I** on your computer and scan that code with Tailscale on.": "Scanne einen beliebigen Taskdesk-Code: den Einrichtungscode deines Servers, einen Computer-Code oder einen Handy-Code aus Einstellungen › Umgebungen › Taskdesk-Netzwerk. Server stattdessen in deinem Tailnet? Drück **⇧I** auf deinem Computer und scanne diesen Code mit Tailscale an.",
+  "Scan any Taskdesk code: your server's setup code, a computer code or a phone code from Settings › Environments › Taskdesk network. Server in your tailnet instead? Press **⌘Y** on your computer and scan that code with Tailscale on.": "Scanne einen beliebigen Taskdesk-Code: den Einrichtungscode deines Servers, einen Computer-Code oder einen Handy-Code aus Einstellungen › Umgebungen › Taskdesk-Netzwerk. Server stattdessen in deinem Tailnet? Drück **⌘Y** auf deinem Computer und scanne diesen Code mit Tailscale an.",
   "Create my server": "Meinen Server erstellen",
   "One moment…": "Einen Moment…",
   "Taskdesk creates it for you": "Taskdesk erstellt ihn für dich",

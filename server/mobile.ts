@@ -271,7 +271,7 @@ export function phoneTokenReply(ctx: Ctx, mobileTarget: string | null): { status
   if (ctx.actor.kind === 'agent' || ctx.via) return { status: 403, body: { error: 'Only the person\'s own phone asks for its token.' } };
   const r = phoneToken(ctx);
   if (!r.ok) return { status: r.status, body: { error: r.error } };
-  if (!mobileTarget) return { status: 409, body: { error: 'This server is not on the Taskdesk network: pair with the QR code of Settings › Environments › Taskdesk network › Add a phone (⇧I) instead.' } };
+  if (!mobileTarget) return { status: 409, body: { error: 'This server is not on the Taskdesk network: pair with the QR code of Settings › Environments › Taskdesk network › Add a phone (⌘Y) instead.' } };
   return { status: 200, body: { token: r.token, target: mobileTarget } };
 }
 
@@ -292,7 +292,7 @@ export function pairLink(ctx: Ctx, host: string | null = tailscaleIp()): PairRes
 }
 
 /** What GET /api/mobile/pair answers (pure). A server on the Taskdesk network (docs/mesh.md) pairs a phone with the
- *  phone invite link instead (⇧I makes it with POST /api/mesh/join, the person's own click), so a missing Tailscale is
+ *  phone invite link instead (⌘Y makes it with POST /api/mesh/join, the person's own click), so a missing Tailscale is
  *  no error there: `mesh: true`, plus the Tailscale link when Tailscale runs too (offered as the other way). Refusals
  *  (an agent, another person, the listener off) stay refusals. */
 export function pairReply(r: PairResult, mesh: boolean): { status: number; body: Record<string, unknown> } {
@@ -926,7 +926,7 @@ export function mobileUpgrade(liveView: LiveViewUpgrade, whois: Whois = tailscal
 /** The Tailscale address the iPhone listener is bound to now (null: off, no Tailscale, or failed). */
 let bound: string | null = null;
 /** The Tailscale listener is up: the pairing QR code (`pairLink`) needs its address. A server only on the Taskdesk
- *  network pairs phones with the network's phone invite link instead (Settings › Environments › Taskdesk network › Add a phone, ⇧I;
+ *  network pairs phones with the network's phone invite link instead (Settings › Environments › Taskdesk network › Add a phone, ⌘Y;
  *  caps.ts `has('iphone')`, `phoneItemFor`). */
 export const mobileListening = () => bound !== null;
 

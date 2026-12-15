@@ -45,7 +45,7 @@ export const compactEnv = (v?: string): Record<string, string> => {
 /** The WhatsApp chat's window (whatsapp.ts): smaller, since its whole chat is in its log (chatlog.ts) and a new chat
  *  day starts a new session; a long booking or browser session still fits without a compaction in the middle. */
 export const CHAT_WINDOW = 300_000;
-/** The large window a person can turn on for one task (Task.contextWindow, ⇧K): the model's full 1M context. */
+/** The large window a person can turn on for one task (Task.contextWindow, ⇧⌘K): the model's full 1M context. */
 export const FULL_WINDOW = 1_000_000;
 /** A task's compaction: its own window when the person set one, else the default (compactEnv). */
 export const taskCompactEnv = (own?: number | null, v?: string): Record<string, string> =>

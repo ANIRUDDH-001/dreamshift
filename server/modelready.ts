@@ -112,7 +112,7 @@ export function autoStart(person: string | null, providers: Provider[] = listPro
 }
 
 /**
- * The provider a new task starts on when none was picked: the one the person made default (⇧A), else their first ready
+ * The provider a new task starts on when none was picked: the one the person made default (⇧⌘A), else their first ready
  * subscription (their order), else the first other provider that has what it needs. No vendor comes first by itself.
  * The first provider when nothing fits (the task then says what is missing).
  */

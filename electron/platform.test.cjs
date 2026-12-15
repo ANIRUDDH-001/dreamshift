@@ -72,6 +72,10 @@ test('keyLabel: symbols on the Mac, words elsewhere', () => {
   const { keyLabel } = require('./platform.cjs');
   assert.equal(keyLabel('Shift+A', 'darwin'), '⇧A');
   assert.equal(keyLabel('Shift+D, C', 'darwin'), '⇧D, C');
+  assert.equal(keyLabel('Cmd+Shift+A', 'darwin'), '⇧⌘A');
+  assert.equal(keyLabel('Cmd+Shift+D, C', 'darwin'), '⇧⌘D, C');
+  assert.equal(keyLabel('Cmd+.', 'darwin'), '⌘.');
+  assert.equal(keyLabel('Cmd+Shift+A', 'win32'), 'Ctrl+Shift+A');
   assert.equal(keyLabel('Enter', 'darwin'), '↵');
   assert.equal(keyLabel('Cmd+K', 'win32'), 'Ctrl+K');
   assert.equal(keyLabel('Shift+A', 'linux'), 'Shift+A');

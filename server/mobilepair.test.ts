@@ -255,7 +255,7 @@ describe('POST /api/mobile/token (a phone that joined with a computer code)', as
   test('no Taskdesk network here: refused with the QR code way', () => {
     const r = phoneTokenReply(LOCAL_CTX, null);
     assert.equal(r.status, 409);
-    assert.match(String(r.body.error), /⇧I/);
+    assert.match(String(r.body.error), /⌘Y/);
   });
   test('the route: POST only, no-store, never on the phone listener', async () => {
     setPeople(false);

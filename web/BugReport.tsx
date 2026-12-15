@@ -1,4 +1,4 @@
-// Report a bug (docs/bug-reports.md): the web's and the desktop app's report dialog. ⇧Q, ⌘K "Report a bug", Help ›
+// Report a bug (docs/bug-reports.md): the web's and the desktop app's report dialog. ⌘., ⌘K "Report a bug", Help ›
 // Report a Bug…, a task's "See it first" on an offer card, and the error screen. The picture is taken before the dialog
 // shows (App passes it in); "See what is sent" shows the exact report the server would send.
 import { useEffect, useId, useMemo, useRef, useState } from "react";

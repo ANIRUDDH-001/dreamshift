@@ -678,7 +678,7 @@ function Ready({ first, ready, launching, onStart, onLater }: { first: string; r
         {ready ? (
           <p className="tour-lede">{tr('Finish setting up and customizing Taskdesk with your agent, in a chat: it asks what you work on and walks you through each step. Every step can be skipped.')}</p>
         ) : (
-          <p className="tour-lede">{tr('Connect a model first: then your agent finishes the setup with you. The checklist (⇧S) has every step until then.')}</p>
+          <p className="tour-lede">{tr('Connect a model first: then your agent finishes the setup with you. The checklist (⌘G) has every step until then.')}</p>
         )}
         <div className="tour-cta">
           <Button variant="primary" className="ready-go" kbd="↵" onClick={onStart} disabled={launching}>

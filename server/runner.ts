@@ -1022,7 +1022,7 @@ type Run = {
   fresh?: boolean;
   /** The fresh run goes on later by itself (a retry, a limit): its session stays the task's fresh run. */
   keepFresh?: boolean;
-  /** The session compacted (Claude Code): the boundary it wrote. `manual`: the person asked for it (/compact, ⇧C), so
+  /** The session compacted (Claude Code): the boundary it wrote. `manual`: the person asked for it (/compact, ⌘⌫), so
    *  the turn is only that command and the orchestrator stays out; `auto`: Claude Code compacted at the window.
    *  `row`: the chat row (the sizes); `summary` is patched into it when Claude Code sends the summary. */
   compact?: { before: number; after?: number; manual: boolean; summary?: string; row: string };
@@ -1207,7 +1207,7 @@ function toolResultText(content: unknown): string {
   return '';
 }
 
-// TASKDESK_SESSION: taskdesk's awake hooks skip these sessions; Taskdesk's own keep awake (awake.ts, ⇧W) decides.
+// TASKDESK_SESSION: taskdesk's awake hooks skip these sessions; Taskdesk's own keep awake (awake.ts, ⌘S) decides.
 // CLAUDE_CODE_AUTO_COMPACT_WINDOW: sessions compact at this context size (compactWindow in env.ts), not near 1M tokens.
 /** A Bot's session knows its autonomy level, so the kit's merge guard can hold a merge (below 2) or a deploy (below 3). */
 const botLevelEnv = (t: { bot?: { level?: number } | null }): Record<string, string> => (t.bot ? { TASKDESK_BOT_LEVEL: String(t.bot.level ?? 1) } : {});
@@ -1971,7 +1971,7 @@ function taskOwner(task: Pick<Task, 'id' | 'owner'>): Person {
 
 
 /** The error of a turn that found no usable Claude account: the task waits like at a usage limit (afterTurn). */
-const NO_ACCOUNT = 'has no Claude account Taskdesk can use (⇧A).';
+const NO_ACCOUNT = 'has no Claude account Taskdesk can use (⇧⌘A).';
 
 /** The turn ended before any session started because no account was usable: the agent read none of its messages. */
 const unreadTurn = (outcome: TurnOutcome) => !outcome.aborted && !!outcome.error?.endsWith(NO_ACCOUNT);
@@ -2528,7 +2528,7 @@ function codexClient(task: Task, p: Provider, extra: Record<string, unknown> = {
   if (owner && task.incognito) {
     // Incognito (incognito.ts): Codex in the task's box with only the provider's API key; its ChatGPT sign-in is never
     // copied into a box (a refresh there would end the person's own). No connectors, so no token.
-    if (!key) throw new Error(`${p.name} runs in an incognito task only with an OpenAI API key (⇧A → ${p.name} → API key). Its ChatGPT sign-in stays out of the box.`);
+    if (!key) throw new Error(`${p.name} runs in an incognito task only with an OpenAI API key (⇧⌘A → ${p.name} → API key). Its ChatGPT sign-in stays out of the box.`);
     Object.assign(env, { TASKDESK_CODEX_USER: owner.linuxUser, TASKDESK_CODEX_UNIT: unit, TASKDESK_CODEX_CWD: INCOGNITO_HOME, TASKDESK_CODEX_BOX: boxFor(task.id) });
   } else if (owner) {
     if (!codexCli()) throw new Error('Codex is not installed on this server (scripts/install-codex.sh).');
@@ -2556,7 +2556,7 @@ function codexClient(task: Task, p: Provider, extra: Record<string, unknown> = {
 /** Codex without a ChatGPT sign-in or key: OpenAI answers 401 (its exec prints the raw transport errors). */
 export const CODEX_SIGNED_OUT = /401 Unauthorized|Missing bearer or basic authentication|Not logged in/i;
 export const codexSignedOut = (p: Provider, name: string) =>
-  `${p.name} is not signed in for ${name}. Sign in with ChatGPT once (⇧A → ${p.name} → S, or Settings › AI providers), or add an OpenAI API key; then send the message again.`;
+  `${p.name} is not signed in for ${name}. Sign in with ChatGPT once (⇧⌘A → ${p.name} → S, or Settings › AI providers), or add an OpenAI API key; then send the message again.`;
 
 /** Codex reports provider failures in JSONL. Its process can then exit 1 with only its stdin banner on stderr. */
 export function codexStreamFailure(outcome: Pick<TurnOutcome, 'error' | 'limit'>, text: string) {
@@ -2608,7 +2608,7 @@ function formatCodexExit(exit: string, details: ReturnType<typeof codexExitDetai
 
 /** Antigravity without a Google sign-in for the task's owner (the turn runs as the owner, so it is their sign-in). */
 export const agySignedOut = (p: Provider, name: string) =>
-  `${p.name} is not signed in for ${name}: ${name} signs in once (⇧A → ${p.name} → Sign in), then send the message again.`;
+  `${p.name} is not signed in for ${name}: ${name} signs in once (⇧⌘A → ${p.name} → Sign in), then send the message again.`;
 
 /** The launcher that runs the Codex CLI as the task's owner (shared server). */
 const CODEX_AS = path.join(path.dirname(fileURLToPath(import.meta.url)), 'codexas.ts');
@@ -3460,7 +3460,7 @@ async function acpTurnEnd(task: Task, run: Run, provider: Provider, flavor: AcpF
     } else if (signedOut) {
       // An incognito box holds no sign-in of the person (only Antigravity's copy): an agent there needs its API key.
       const keyOnly = task.incognito && flavor.spec?.keyEnv;
-      run.outcome.error = keyOnly ? `${provider.name} is not signed in for this incognito task: its sign-in stays out of the box, so it runs there only with an API key (⇧A → ${provider.name} → API key).` : agySignedOut(provider, ownerName(task));
+      run.outcome.error = keyOnly ? `${provider.name} is not signed in for this incognito task: its sign-in stays out of the box, so it runs there only with an API key (⇧⌘A → ${provider.name} → API key).` : agySignedOut(provider, ownerName(task));
     }
     else if (LIMIT_TEXT.test(text) || LIMIT_ERROR.test(text) || quotaText(text) || /quota|limit (reached|exceeded)|RESOURCE_EXHAUSTED/i.test(text)) {
       const ms = resetsIn(text);
@@ -3933,7 +3933,7 @@ function handleMessage(taskId: string, m: SDKMessage, run: Run, toolEvents: Map<
     return;
   }
   // The session compacted (Claude Code): the conversation is replaced by a summary, which arrives as the next message.
-  // `trigger: 'manual'` = the person asked for it (/compact, the Compact button, ⇧C); a long session compacts by itself.
+  // `trigger: 'manual'` = the person asked for it (/compact, the Compact button, ⌘⌫); a long session compacts by itself.
   if (m.type === 'system' && m.subtype === 'compact_boundary') {
     const md = m.compact_metadata;
     const row = addEvent(taskId, { kind: 'compact', before: md.pre_tokens, after: md.post_tokens, trigger: md.trigger === 'manual' ? 'manual' : 'auto' });
@@ -4397,7 +4397,7 @@ async function settleTurn(taskId: string, run: Run) {
       }
     }
     const noModel = noAccount || !!failure?.noModel;
-    addEvent(taskId, { kind: 'status', text: noModel ? outcome.limit.text : `${outcome.limit.text} Switch the account or provider (⇧A) to go on.` });
+    addEvent(taskId, { kind: 'status', text: noModel ? outcome.limit.text : `${outcome.limit.text} Switch the account or provider (⇧⌘A) to go on.` });
     updateTask(taskId, { status: 'input', pending: 'limit', limitResetsAt: outcome.limit.resetsAt, limitLogin: loginFailed && !noModel, limitNoModel: noModel, limitSignedOut: !!outcome.limit.signedOut && !noModel });
     run.keepFresh = true;
     goOn();
@@ -4574,7 +4574,7 @@ async function settleTurn(taskId: string, run: Run) {
     updateTask(taskId, { status: 'input', pending: outcome.done && !paused ? 'done' : 'ask' });
     return;
   }
-  // The person asked for a compact (the Compact button, ⇧C, /compact): the session summarized itself and the agent has
+  // The person asked for a compact (the Compact button, ⌘⌫, /compact): the session summarized itself and the agent has
   // nothing to say about it. The chat shows the summary row; the task goes back to where it was, with no orchestrator.
   if (run.compact && !outcome.lastText && !outcome.ask && !outcome.done) {
     const back = run.before ? stateBefore(run.before) : { status: 'input' as const, pending: 'reply' as const };
@@ -6139,7 +6139,7 @@ export function whileWorked(t: Pick<Task, 'workflow' | 'owner'>, queued: string[
 
 /**
  * After a switch: tasks stopped by a usage limit go on. A Claude account switch only resumes the tasks on Claude;
- * a provider the person picks in ⇧A (move: true) also takes over the limited tasks of other providers.
+ * a provider the person picks in ⇧⌘A (move: true) also takes over the limited tasks of other providers.
  */
 export function resumeLimited(to: { provider: string; model: string }, move = false, note?: string, auto = false): number {
   let n = 0;

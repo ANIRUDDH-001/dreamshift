@@ -181,7 +181,7 @@ export function NewSession({ onCancel, onStart, waiting, onTake, developer = tru
       el?.setSelectionRange(r.caret, r.caret);
     });
   };
-  // The default for new tasks (⇧A, "New tasks use"; Automatic unless the person picked another). A model picked here is
+  // The default for new tasks (⇧⌘A, "New tasks use"; Automatic unless the person picked another). A model picked here is
   // for this task only: a pick of OpenRouter at a usage limit must not stay the default after the limit is over.
   const { models, providers, use: defaultModel, label: modelLabelOf } = useModels();
   // The set-up providers in the app's order (Claude first): where an incognito task goes when its pick cannot run there.
@@ -196,7 +196,7 @@ export function NewSession({ onCancel, onStart, waiting, onTake, developer = tru
   const [repeat, setRepeat] = useState<Repeat>(REPEAT_OFF);
   const tr = useT();
   const { places } = usePlaces();
-  // The place of the last task; else the default for new tasks (⇧P).
+  // The place of the last task; else the default for new tasks (⇧⌘P).
   const [place, setPlace] = useState<string | null>(() => read('last-place'));
   const placeId = place && places?.some((p) => p.id === place) ? place : (places?.find((p) => p.default)?.id ?? 'mac');
   const [privateOn, setPrivateOn] = useState(false);
@@ -447,7 +447,7 @@ export function NewSession({ onCancel, onStart, waiting, onTake, developer = tru
       : []),
     ...(canIncognito ? [{ id: 'incognito', icon: I.incognito, title: tr('Incognito'), sub: tr('An agent that knows nothing of you · ⇧⌘U'), on: incognito, run: toggleIncognito }] : []),
     ...(canPrivate() ? [{ id: 'private', icon: I.eyeOff, title: tr('Private'), sub: tr('Only on this computer · ⇧⌘I'), on: privateOn, run: togglePrivate }] : []),
-    ...(getCaps().bots && !incognito && !privateOn ? [{ id: 'bot', icon: I.user, title: tr('Hire a Bot'), sub: tr('A teammate with a job and its own schedule · ⇧N'), run: () => { location.hash = '#/bots/new'; } }] : []),
+    ...(getCaps().bots && !incognito && !privateOn ? [{ id: 'bot', icon: I.user, title: tr('Hire a Bot'), sub: tr('A teammate with a job and its own schedule · G H'), run: () => { location.hash = '#/bots/new'; } }] : []),
   ];
 
   const shownModel = resolveSessionModel(picked, defaultModel, incognito, incognitoOk, readyOrder);

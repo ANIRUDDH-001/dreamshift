@@ -1,5 +1,5 @@
 // Two chats can be on screen at once on a wide screen: the main chat and a side chat in the side panel's Side chat tab
-// (App.tsx, web/sidechats.ts). The app's chat keys and events (1–9, ⇧1–9, ⌥1–9, Q, A, ⇧R, ⌘F, ⌘↓, ⌃⌥R, quotes, …)
+// (App.tsx, web/sidechats.ts). The app's chat keys and events (1–9, ⇧1–9, ⌥1–9, Q, A, ⌘U, ⌘F, ⌘↓, ⌃⌥R, quotes, …)
 // reach only one of them, decided when the key or event comes: the side chat while the person works in it (their last
 // click or focus was inside it), else the main chat. Every chat listener asks `owns(embedded)`.
 import { createContext, useContext } from "react";

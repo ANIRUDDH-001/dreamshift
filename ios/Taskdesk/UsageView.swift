@@ -206,7 +206,7 @@ struct ProviderUsage: Codable, Identifiable {
 /// Settings › AI providers: every AI provider the person's tasks may use, all as equals (Claude accounts, Google
 /// Antigravity, OpenAI Codex, OpenRouter, …): where each stands at its usage limits, when they reset, and whether tasks
 /// can use it now. On top, in the spec's order (SettingsTree.Accounts, web/settings.cases.json): Add provider, Preferred
-/// AI model (POST /api/use, as the web's ⇧A), Automatic choice prefers (while Automatic is the default) and Priority of
+/// AI model (POST /api/use, as the web's ⇧⌘A), Automatic choice prefers (while Automatic is the default) and Priority of
 /// usage of subscriptions (web/SubscriptionOrder.tsx; with 2 or more ready subscriptions), the last two saved through
 /// /api/settings/personal; at the end Advanced (Compact long chats at, `fullContext`). What the work cost is Settings ›
 /// AI cost (UsageReportView).

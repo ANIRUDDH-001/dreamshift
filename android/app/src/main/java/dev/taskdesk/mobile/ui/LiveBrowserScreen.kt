@@ -116,7 +116,7 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
- * The server browser's live view (the iPhone's LiveBrowserView.swift, ⇧B on the web): the pictures of my browser on the
+ * The server browser's live view (the iPhone's LiveBrowserView.swift, ⇧⌘B on the web): the pictures of my browser on the
  * server, with touch (taps, scrolling, swipes, sliders), pinch zoom, a long-press menu, typing, the address bar and tabs.
  * Fit (the default) lays the mobile site out for this screen; the ⋮ menu asks for the desktop site and back.
  * `url`: the page to open in a new tab (a card's sign-in page); null shows what is open.

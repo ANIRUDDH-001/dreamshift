@@ -1,6 +1,6 @@
 // Keep awake: while at least one task is in Working (not Needs input, Workflows or Reminders), the Mac
 // does not sleep, also with the lid closed and on battery (`pmset disablesleep 1`). With no working task
-// sleep is allowed again. Off in the settings (⇧W) = Taskdesk never holds the Mac awake.
+// sleep is allowed again. Off in the settings (⌘S) = Taskdesk never holds the Mac awake.
 //
 // It shares taskdesk's awake markers (~/.claude/awake, hooks/lid-awake.sh): Taskdesk keeps one marker
 // `taskdesk-<port>.busy` with its own PID and start time, and lets the kit script decide, so the two never fight.

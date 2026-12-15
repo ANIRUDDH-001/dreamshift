@@ -121,7 +121,7 @@ is then the provider's account, so it is the one to keep in a vault:
 - When no item fits a site, `login_fill` and `login_list` tell the agent to look for the "Sign in with …" button and
   call `login_fill` again on the provider's page; on that page, an account already signed in in the server browser
   needs only a click in the account chooser.
-- Without a password manager: the person signs in to the provider once in the server browser (⇧B). Its session then
+- Without a password manager: the person signs in to the provider once in the server browser (⇧⌘B). Its session then
   covers every "Sign in with …" button there. Sensitive sites are wiped after a turn, but the providers' sign-in
   pages are not on that list.
 - 1Password's own "Sign in with" records (saved by its browser extension) hold no password and are not shown to the
@@ -243,7 +243,7 @@ alone, and linking gives each the other's vaults, so there is one set of vaults 
 - **The phone alone:** as before (On-request vaults, docs/passwords.md "On the phone").
 - **Linked:** the pairing's one code covers the phone's key and the computer's logins key (below). Linking (the
   phone's "Link with your computer") does not turn the Computer guard on: the guard is a switch of its own on the
-  computer (⇧D, Touch ID there), and it stays as it was. The phone's half:
+  computer (⇧⌘D, Touch ID there), and it stays as it was. The phone's half:
   right after it, the phone seals its copies of each vault to the computer key itself (`setMacKey` with `sealed` for
   release and `keep` for reading, `macKeep` in the phone's logins page lists what the computer lacks). The computer's
   half (`shareToPhone`): the vaults only the computer holds go to the phone. The computer seals them to the phone key
@@ -251,7 +251,7 @@ alone, and linking gives each the other's vaults, so there is one set of vaults 
   helper's `open` with purpose `keep`); the server only stores the boxes (`setKeepPhone`). It runs when the computer
   connects and after either half; at most one dialog an hour for the same list, and the person's "Give phone n vaults"
   asks at once. A vault made while both keys are known is sealed to both at once. With several computers the phone links
-  with each through its own pairing (the phone pairs with the default computer, ⇧D); `macKeep` lists what the computer
+  with each through its own pairing (the phone pairs with the default computer, ⇧⌘D); `macKeep` lists what the computer
   of the last pairing lacks, and each computer gives the phone its own vaults on its own (`shareToPhone` per computer).
 - A `keep` box never opens as a `release` box (the AAD names the purpose), so an approval cannot hand the server a
   device's own reading copy.
@@ -395,7 +395,7 @@ There is no step of its own: the one pairing covers both (the older "Add this Ma
   iPhone and Mac must both be updated (a Mac refuses the old pairing, an old Mac tells the phone to update it). A Mac
   paired with an older version (that code covered only the phone key) needs **Pair again** once (Settings → Your computer)
   for Touch ID approvals. A new pairing that covers another logins key drops the old Mac key and its copies. Remove
-  (⇧D, or on the phone) drops the Mac's copies; only a new pairing adds them back.
+  (⇧⌘D, or on the phone) drops the Mac's copies; only a new pairing adds them back.
 - Left open: the logins key is what the helper `~/.taskdesk/bin/taskdesk-logins` on the Mac reports. Something that
   ran on the Mac as the person before the pairing (when no guard stops it) could have swapped that helper, or the
   Taskdesk service itself, which would defeat the Mac guard as well. Pair only a Mac you trust.
@@ -637,7 +637,7 @@ which the extension in the person's own Chrome does not reach as targets of thei
   user (`~/.taskdesk/bin`), and nothing proves to the iPhone that the key it signs is in a Secure Enclave: a program
   that ran on the Mac before the pairing (or under a Mac guard grant) could swap the helper, so that the pairing
   covers its plain key, and later open tokens without Touch ID. That is why the Mac guard is required; pair only a
-  Mac you trust, and Remove it (⇧D or the iPhone) or turn the guard off when in doubt. Remove closes the Mac's open dialogs and a dialog shown before
+  Mac you trust, and Remove it (⇧⌘D or the iPhone) or turn the guard off when in doubt. Remove closes the Mac's open dialogs and a dialog shown before
   approves nothing.
 - Backups: a server backup that covers `/srv/taskdesk/secrets` holds the free tokens too (encrypted like the rest).
 - Metadata: the server keeps the item titles and website hosts of each vault (usernames only for free vaults), so it

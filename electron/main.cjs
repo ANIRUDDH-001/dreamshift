@@ -1938,7 +1938,7 @@ function updateLabel() {
   const s = upd?.state();
   // The name a person reads ("0.3.3 (build 195)", updater.cjs shownOf), not the updaters' number.
   const v = upd?.shown?.() || upd?.version();
-  const key = platform.keyLabel('Shift+U');
+  const key = platform.keyLabel('Cmd+Shift+U');
   if (s === 'ready') return v ? L('Restart to Update to {version} ({key})', { version: v, key }) : L('Restart to Update ({key})', { key });
   if (s === 'checking') return L('Checking for Updates…');
   if (s === 'downloading') return v ? L('Downloading {version}…', { version: v }) : L('Downloading…');
@@ -1950,11 +1950,11 @@ function menu() {
   // Windows, Linux: no app menu; its items go into File and Help (Exit, About), as Windows apps have them.
   const appItems = [
     item('Settings…', 'settings', 'Cmd+,'),
-    item('AI Providers…', 'account', 'Shift+A', true),
-    item('Connectors…', 'connectors', 'Shift+M', true),
+    item('AI Providers…', 'account', 'Cmd+Shift+A', true),
+    item('Connectors…', 'connectors', 'Cmd+Shift+L', true),
     // The computer's own page and "I'm closing my computer" (server/closing.ts) only while the window shows a server:
-    // a Mac's own local service has no server to run on or tasks elsewhere to move. The page's keys are ⇧D and ⇧D, then C.
-    ...(MAC && !PRIVATE_URL ? [] : [item('Your Computer…', 'mac', 'Shift+D', true), item("I'm Closing My Computer…", 'closing-computer', 'Shift+D, C', true)]),
+    // a Mac's own local service has no server to run on or tasks elsewhere to move. The page's keys are ⇧⌘D and ⇧⌘D, then C.
+    ...(MAC && !PRIVATE_URL ? [] : [item('Your Computer…', 'mac', 'Cmd+Shift+D', true), item("I'm Closing My Computer…", 'closing-computer', 'Cmd+Shift+D, C', true)]),
   ];
   const template = [
     ...(MAC ? [] : [{
@@ -1978,7 +1978,7 @@ function menu() {
       label: 'Taskdesk',
       submenu: [
         role('about', 'About Taskdesk'),
-        { label: L('Update Now ({key})', { key: platform.keyLabel('Shift+U') }), click: () => updateNow() },
+        { label: L('Update Now ({key})', { key: platform.keyLabel('Cmd+Shift+U') }), click: () => updateNow() },
         { type: 'separator' },
         ...appItems,
         { type: 'separator' },
@@ -2028,11 +2028,11 @@ function menu() {
         item('Undo', 'undo', 'Z', true),
         { type: 'separator' },
         item('Stop Agent', 'stop', 'X', true),
-        item('Rewind…', 'rewind', 'Shift+R', true),
+        item('Rewind…', 'rewind', 'Cmd+U', true),
         item('End Workflow', 'unschedule'),
         { type: 'separator' },
         item('Model…', 'model'),
-        item('Run On…', 'place', 'Shift+P', true),
+        item('Run On…', 'place', 'Cmd+Shift+P', true),
         { type: 'separator' },
         item('Open a Link…', 'links', 'L', true),
         item('Terminal in Task Folder', 'terminal', 'T', true),
@@ -2084,10 +2084,10 @@ function menu() {
         ...(MAC ? [{ type: 'separator' }, role('front', 'Bring All to Front')] : []),
       ],
     },
-    // Report a Bug (⇧Q, ⌘K): the page's report dialog (web/BugReport.tsx), with a picture of the window (window:capture).
+    // Report a Bug (⌘., ⌘K): the page's report dialog (web/BugReport.tsx), with a picture of the window (window:capture).
     MAC
-      ? { label: L('Help'), role: 'help', submenu: [item('Report a Bug…', 'report-bug', 'Shift+Q', true), item('Keyboard Shortcuts', 'help', '?', true)] }
-      : { label: L('Help'), submenu: [item('Report a Bug…', 'report-bug', 'Shift+Q', true), item('Keyboard Shortcuts', 'help', '?', true), { type: 'separator' }, role('about', 'About Taskdesk')] },
+      ? { label: L('Help'), role: 'help', submenu: [item('Report a Bug…', 'report-bug', 'Cmd+.', true), item('Keyboard Shortcuts', 'help', '?', true)] }
+      : { label: L('Help'), submenu: [item('Report a Bug…', 'report-bug', 'Cmd+.', true), item('Keyboard Shortcuts', 'help', '?', true), { type: 'separator' }, role('about', 'About Taskdesk')] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }

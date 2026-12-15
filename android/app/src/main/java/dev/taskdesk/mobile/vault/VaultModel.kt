@@ -447,7 +447,7 @@ class VaultModel(private val app: Application, private val scope: CoroutineScope
                     signed == null -> Note(true, tr("Stopped here."))
                     else -> {
                         val why = o["error"]?.jsonPrimitive?.contentOrNull ?: tr("no answer")
-                        Note(false, if (ComputerCheck.hasGuard(computerPlatform)) tr("Stopped here, but your computer did not take it ({error}). On the computer: Taskdesk ⇧D › Computer guard › Forget the phone. Turning it on again here also replaces it.", "error" to why) else tr("Stopped here, but your computer did not take it ({error}). Linking this phone again replaces it.", "error" to why))
+                        Note(false, if (ComputerCheck.hasGuard(computerPlatform)) tr("Stopped here, but your computer did not take it ({error}). On the computer: Taskdesk ⇧⌘D › Computer guard › Forget the phone. Turning it on again here also replaces it.", "error" to why) else tr("Stopped here, but your computer did not take it ({error}). Linking this phone again replaces it.", "error" to why))
                     }
                 }
             } catch (_: Cancelled) {

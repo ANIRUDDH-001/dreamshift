@@ -1,5 +1,5 @@
 // The setup checklist: the coded setup items (server/setupitems.ts) with their states, on the right of the setup
-// session (SetupRail, in the details panel's column). The sidebar entry, ⇧S and ⌘K open that session. Each item opens
+// session (SetupRail, in the details panel's column). The sidebar entry, ⌘G and ⌘K open that session. Each item opens
 // to its manual path (the Settings section that does it, and short steps), I did it, Later and No; the setup agent
 // in the session ticks items with the API, so the list updates live (WebSocket + a short poll).
 import { useCallback, useEffect, useRef, useState } from "react";

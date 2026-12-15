@@ -35,10 +35,10 @@ const tools = (taskId: string) => {
 const card = (taskId: string, id: string) => store.askEvents(taskId).find((e) => e.id === id) as Ask & { closed?: string; hidden?: string };
 
 test('matchAsks: exact question, or the start of one (also cut with …)', () => {
-  const open = [{ question: 'Run on your Mac: End-to-end test of Run on Mac' }, { question: 'Your Mac is waiting for your OK. Press **⇧D**' }];
+  const open = [{ question: 'Run on your Mac: End-to-end test of Run on Mac' }, { question: 'Your Mac is waiting for your OK. Press **⇧⌘D**' }];
   assert.equal(matchAsks(open, 'run on your mac: end-to-end test of run on mac').length, 1);
   assert.equal(matchAsks(open, 'Your Mac is waiting for your OK…')[0], open[1]);
-  assert.equal(matchAsks(open, 'Your Mac is waiting for your OK. Press ⇧D').length, 1, 'markdown is ignored');
+  assert.equal(matchAsks(open, 'Your Mac is waiting for your OK. Press ⇧⌘D').length, 1, 'markdown is ignored');
   assert.equal(matchAsks(open, 'Something else').length, 0);
 });
 
@@ -62,7 +62,7 @@ test('close_question closes the named card with its reason; the task leaves "Que
 
 test('report_done closes the cards that are still open and says so', async () => {
   const t = newTask();
-  const a = ask(t.id, 'Allow the Mac in ⇧D');
+  const a = ask(t.id, 'Allow the Mac in ⇧⌘D');
   const { tool, outcome } = tools(t.id);
   const r = await tool('report_done').handler({ summary: 'Works end to end.' });
   assert.match(r.content[0].text, /Closed 1 open question card/);

@@ -1,4 +1,4 @@
-/* Settings › AI cost (⇧Y, web/Usage.tsx): the total, one row per provider, a day chart stacked by provider, per person
+/* Settings › AI cost (⇧⌘Y, web/Usage.tsx): the total, one row per provider, a day chart stacked by provider, per person
    and per task. Rows carry no second line of grey text: the numbers, a badge and a thin share bar say it. */
 
 /* Each provider keeps one colour on the share bars and the day chart (the colour follows the provider, never its

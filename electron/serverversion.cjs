@@ -30,14 +30,14 @@ function oldServiceNotice(url, status, body) {
   if (isLocal(url)) {
     return {
       message: L('The Taskdesk service on this computer runs an older version than this app.'),
-      detail: L('Its automatic update did not run. Taskdesk › Update Now (⇧U) fetches the newest version.'),
+      detail: L('Its automatic update did not run. Taskdesk › Update Now (⇧⌘U) fetches the newest version.'),
       command: null,
     };
   }
   return {
     message: L('This server runs an older Taskdesk than this app.'),
     detail:
-      L('The app shows what the server runs, so new features and texts appear only after the server is updated. Admins: Settings › Maintenance › Server updates › Update now (⇧U). A server without that section updates once with this command as root (it also sets up automatic updates):') +
+      L('The app shows what the server runs, so new features and texts appear only after the server is updated. Admins: Settings › Maintenance › Server updates › Update now (⇧⌘U). A server without that section updates once with this command as root (it also sets up automatic updates):') +
       '\n\n' +
       UPDATE_COMMAND,
     command: UPDATE_COMMAND,

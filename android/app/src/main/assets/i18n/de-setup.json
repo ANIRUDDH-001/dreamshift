@@ -66,7 +66,7 @@
   "Scan the QR code or paste the link": "Scanne den QR-Code oder füge den Link ein",
   "Taskdesk Cloud": "Taskdesk Cloud",
   "Coming soon": "Kommt bald",
-  "Scan any Taskdesk code: your server's setup code, a computer code or a phone code from Settings › Environments › Taskdesk network. Server in your tailnet instead? Press ⇧I on your computer and scan that code with Tailscale on.": "Scanne einen beliebigen Taskdesk-Code: den Einrichtungscode deines Servers, einen Computer-Code oder einen Telefon-Code aus Einstellungen › Umgebungen › Taskdesk-Netzwerk. Server stattdessen in deinem Tailnet? Drück ⇧I auf deinem Computer und scanne diesen Code mit eingeschaltetem Tailscale.",
+  "Scan any Taskdesk code: your server's setup code, a computer code or a phone code from Settings › Environments › Taskdesk network. Server in your tailnet instead? Press ⌘Y on your computer and scan that code with Tailscale on.": "Scanne einen beliebigen Taskdesk-Code: den Einrichtungscode deines Servers, einen Computer-Code oder einen Telefon-Code aus Einstellungen › Umgebungen › Taskdesk-Netzwerk. Server stattdessen in deinem Tailnet? Drück ⌘Y auf deinem Computer und scanne diesen Code mit eingeschaltetem Tailscale.",
   "This can take up to a minute.": "Das kann bis zu einer Minute dauern.",
   "Scan any Taskdesk code: your server's setup code, a computer code or a phone code from Settings › Environments › Taskdesk network.": "Scanne einen beliebigen Taskdesk-Code: den Einrichtungscode deines Servers, einen Computer-Code oder einen Handy-Code aus Einstellungen › Umgebungen › Taskdesk-Netzwerk.",
   "Paste the code instead": "Code stattdessen einfügen",

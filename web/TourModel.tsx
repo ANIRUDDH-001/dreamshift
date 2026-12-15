@@ -59,7 +59,7 @@ async function ensure(kind: ProviderKind): Promise<ProviderStatus> {
   return api.addProvider({ kind, baseUrl: info?.baseUrl || undefined, key: info?.key });
 }
 
-/** `admin`: on a shared server, may add a Claude account here (Claude's sign-in page and its code, like ⇧A). */
+/** `admin`: on a shared server, may add a Claude account here (Claude's sign-in page and its code, like ⇧⌘A). */
 export function ConnectModel({ server, shared, admin = false, claudeInstalled, onKeys, onConnected, bindFoot }: { server: boolean; shared: boolean; admin?: boolean; claudeInstalled: boolean; onKeys: (on: boolean) => void; onConnected: () => void; bindFoot: (f: ModelFoot) => void }) {
   // `sel`: the card marked on the list (Claude to start with); `pick`: the one that was confirmed with Next and now shows its sign-in.
   const tr = useT();

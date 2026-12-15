@@ -1,4 +1,4 @@
-// ⇧I: pair the Taskdesk phone app (iPhone and Android) with this Taskdesk, without a Mac or SSH. A QR code of my own
+// ⌘Y: pair the Taskdesk phone app (iPhone and Android) with this Taskdesk, without a Mac or SSH. A QR code of my own
 // pairing link (taskdesk://pair from GET /api/mobile/pair: this machine's Tailscale address and my token) to scan on the
 // app's pairing screen (on the iPhone the Camera app opens it too), and "Open in the app" for when this page is open in
 // the phone's own browser. The token text never shows. Beside it the app's download (TestFlight) as a QR code too
@@ -42,7 +42,7 @@ export function PairPhone({ onClose, serverHost }: { onClose: () => void; server
       const r = await api.mobilePair();
       const ts = r.url && r.host && r.port ? { url: r.url, host: r.host, port: r.port } : null;
       if (r.mesh && !useTailscale) {
-        // The person's own click (⇧I) makes the code; the server refuses an agent.
+        // The person's own click (⌘Y) makes the code; the server refuses an agent.
         const j = await api.meshJoin('phone');
         const img = await QRCode.toDataURL(j.code, { errorCorrectionLevel: 'M', margin: 2, width: 240 });
         if (!live) return;

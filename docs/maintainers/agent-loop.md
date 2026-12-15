@@ -28,7 +28,7 @@ and its caps, so the UI hides what the engine cannot do.
 | --- | --- | --- |
 | rewind | yes | conversation only (no file checkpoints): the next turn starts a new session with a handover of the chat before that message |
 | forkSession | yes | the fork copies the session file, cut before the chosen message (`forkAt` in `runner.ts`) |
-| compact | yes | `/compact` and ⇧C summarize the session |
+| compact | yes | `/compact` and ⌘⌫ summarize the session |
 | liveMessages | no | messages that come while it works start the next turn |
 | incognito | no | |
 | elsewhere | no | runs in the service's process, only on this computer or server |

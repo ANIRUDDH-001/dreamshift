@@ -1,4 +1,4 @@
-// ⇧M (multiplayer): Connectors, my logins on the server, from any device, listed by state (Direction 1 of
+// ⇧⌘L (multiplayer): Connectors, my logins on the server, from any device, listed by state (Direction 1 of
 // Settings › Passwords and keys and Secrets): what needs me on top, then every connector that works, by name; each row names its
 // access (a sign-in, or the key it uses as a link to Settings › Passwords and keys › Keys with that key's level) and its level, the same
 // three as passwords and secrets (Fills at once, Asks you, Never for agents; server/logins.ts `levelOf` says which it can
@@ -381,7 +381,7 @@ export function Logins({
       localStorage.setItem('loginsReturn', name);
       localStorage.removeItem(SIGNIN_POPUP);
     } catch {
-      // storage blocked: it comes back to ⇧M instead
+      // storage blocked: it comes back to ⇧⌘L instead
     }
     window.location.assign(r.url);
   };

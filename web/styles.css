@@ -725,7 +725,7 @@ textarea.polishing, input.polishing { color: var(--ink-faint); transition: color
 body.pane-dragging { cursor: col-resize; user-select: none; }
 /* Pages in the panes would swallow the pointer while it crosses them. */
 body.pane-dragging iframe, body.pane-dragging webview, body.pane-dragging .bp-stage { pointer-events: none; }
-/* A pane in full screen (its expand button, ⇧V): over the whole window until Esc or the button again. */
+/* A pane in full screen (its expand button, ⇧⌘V): over the whole window until Esc or the button again. */
 .preview.full { position: fixed; inset: 0; z-index: 40; border-left: 0; }
 @media (pointer: fine) { .hide-fine { display: none; } }
 /* Very narrow: the preview takes the chat's place until it is closed (V). */
@@ -845,13 +845,13 @@ button.media-tile:focus-visible { outline: 2px solid var(--ink); outline-offset:
 .tour-ai { margin: 14px 0 0; font-size: var(--fs-xs); line-height: 19px; color: var(--ink-muted); }
 .tour-ai code { font-family: 'Geist Mono', ui-monospace, monospace; font-size: var(--fs-xs); background: var(--surface-hover); padding: 2px 6px; border-radius: 5px; color: var(--ink); user-select: all; }
 
-/* AI providers (⇧A) */
+/* AI providers (⇧⌘A) */
 .acct-section { padding: 6px 2px 0; font-size: var(--fs-2xs); font-weight: 600; color: var(--ink-faint); }
-/* Models page (⇧A on a shared server, ModelsPage.tsx): one quiet list; details sit in each row's ⋯ menu. */
+/* Models page (⇧⌘A on a shared server, ModelsPage.tsx): one quiet list; details sit in each row's ⋯ menu. */
 .models-page { gap: 14px; container-type: inline-size; container-name: mpage; }
 .mpage-head { display: flex; align-items: center; gap: 8px; }
 .mrow-fill { flex: 1; }
-/* "What ran" in Your computer (⇧D): folded by default, the head opens it (W). */
+/* "What ran" in Your computer (⇧⌘D): folded by default, the head opens it (W). */
 .mac-log-head { display: flex; align-items: center; gap: 6px; width: 100%; background: none; border: 0; text-align: left; cursor: pointer; font-family: inherit; }
 .mac-log-head.open { border-bottom: 1px solid var(--line); }
 .mac-log-head:hover { color: var(--ink); }
@@ -924,7 +924,7 @@ button.media-tile:focus-visible { outline: 2px solid var(--ink); outline-offset:
 .pick-section .logo-claude { color: #d97757; }
 .acct-row:disabled .logo { opacity: 0.7; }
 
-/* Connectors per folder (⇧M) */
+/* Connectors per folder (⇧⌘L) */
 .dialog.mcp-dialog { width: min(760px, calc(100vw - 32px)); }
 .mcp-rules { display: flex; flex-direction: column; gap: 10px; max-height: 58vh; overflow: auto; padding: 2px; }
 .mcp-rule { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--radius-sm); box-shadow: 0 0 0 1px var(--line); }
@@ -974,7 +974,7 @@ div.out-row { cursor: default; }
 .run-card h3 { display: flex; align-items: center; gap: 6px; color: var(--ink); }
 .muted.small { font-size: var(--fs-xs); }
 
-/* Places (⇧P): where an agent runs */
+/* Places (⇧⌘P): where an agent runs */
 .places-dialog { outline: none; }
 .places-dialog .acct-row > kbd { grid-row: span 3; }
 .places-dialog .dialog-bar { justify-content: space-between; align-items: center; }
@@ -1008,10 +1008,10 @@ div.out-row { cursor: default; }
 .disk-warn-fix:hover:not(:disabled) { background: var(--danger); color: var(--surface); }
 .disk-warn-fix:disabled { opacity: 0.6; cursor: default; }
 
-/* ⇧B: the server browser (live view) and the Mac's Taskdesk Chrome dialog */
+/* ⇧⌘B: the server browser (live view) and the Mac's Taskdesk Chrome dialog */
 .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .browser-pane { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--bg); padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
-/* Closed (parked, kept connected for an instant ⇧B): its display: flex must not undo the hidden attribute. */
+/* Closed (parked, kept connected for an instant ⇧⌘B): its display: flex must not undo the hidden attribute. */
 .browser-pane[hidden] { display: none; }
 .bp-bar { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .bp-bar .icon-btn { min-width: 32px; height: var(--control-h-sm); font-size: var(--fs-base); }
@@ -1117,7 +1117,7 @@ div.out-row { cursor: default; }
 .team-add .muted.small { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
 .team-dialog .composer-hint, .places-dialog .composer-hint { padding: 0; }
 
-/* Logins (Connectors, ⇧M): broken logins and keys stand out; the sidebar warning when one needs the person. */
+/* Logins (Connectors, ⇧⌘L): broken logins and keys stand out; the sidebar warning when one needs the person. */
 .team-state.bad { background: var(--danger); }
 .acct-keyform { margin-top: 10px; }
 .logins-warn:hover { filter: brightness(0.97); }
@@ -1139,7 +1139,7 @@ div.out-row { cursor: default; }
 .logins-warn .team-state { background: var(--danger); }
 .logins-warn kbd { margin-left: auto; }
 
-/* ⇧I: pair the phone app (web/PairPhone.tsx) */
+/* ⌘Y: pair the phone app (web/PairPhone.tsx) */
 .pair-dialog { max-width: 400px; }
 .pair-qr { display: flex; justify-content: center; align-items: center; min-height: 240px; padding: 16px; }
 .pair-qr img { border-radius: var(--radius-sm); background: #fff; image-rendering: pixelated; }
@@ -1223,7 +1223,7 @@ div.out-row { cursor: default; }
 @media (pointer: coarse) { .opt-explain { width: 40px; min-height: 44px; } }
 .picks-bar { display: flex; align-items: center; gap: 8px; padding-top: 2px; }
 
-/* The Mac channel (web/Mac.tsx): a Mac command on a card, ⇧D */
+/* The Mac channel (web/Mac.tsx): a Mac command on a card, ⇧⌘D */
 .badge.mac-badge { gap: 4px; background: var(--action); color: var(--on-action); }
 .badge.mac-badge svg { width: 11px; height: 11px; }
 .mac-foot { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: var(--fs-xs); color: var(--ink-muted); }
@@ -1244,7 +1244,7 @@ div.out-row { cursor: default; }
 .ask-closed { font-size: var(--fs-xs); color: var(--ink-muted); margin-top: -2px; }
 
 
-/* A new version: a small banner top right; a click (or ⇧U) loads it, else it loads after 15 s without input. */
+/* A new version: a small banner top right; a click (or ⇧⌘U) loads it, else it loads after 15 s without input. */
 .update-banner { all: unset; box-sizing: border-box; position: fixed; top: 54px; right: 14px; z-index: 80; display: flex; align-items: center; gap: 12px; max-width: 420px; padding: 8px 8px 8px 12px; border-radius: var(--radius-sm); background: var(--surface); box-shadow: 0 0 0 1px var(--line), 0 6px 20px rgba(0, 0, 0, 0.14); cursor: pointer; font-size: var(--fs-xs); color: var(--ink); animation: td-enter var(--dur-slow) var(--ease) both; }
 .update-banner:hover { box-shadow: 0 0 0 1px var(--action), 0 6px 20px rgba(0, 0, 0, 0.18); }
 .update-banner:focus-visible { box-shadow: 0 0 0 2px var(--action); }
@@ -1939,7 +1939,7 @@ button.mrow.team-more { border-top: 1px solid var(--line); }
   .phone .new textarea { font-size: var(--fs-lg); }
   .phone .new .composer-hint { display: none; }
 }
-/* Places (⇧P): one quiet list; a click (or 1–9) picks a place. */
+/* Places (⇧⌘P): one quiet list; a click (or 1–9) picks a place. */
 .place-item { cursor: pointer; outline: none; }
 .place-item.on { background: var(--surface-hover); }
 .place-item:last-child { border-radius: 0 0 var(--radius-md) var(--radius-md); }
@@ -1977,7 +1977,7 @@ button.mrow.team-more { border-top: 1px solid var(--line); }
 .umonth b { min-width: 9em; text-align: center; font-weight: 600; }
 .umonth button:disabled { opacity: 0.3; pointer-events: none; }
 
-/* WhatsApp (⇧H, WhatsApp.tsx): the sidebar pill when linked, the page's text, QR code and pairing code. */
+/* WhatsApp (⇧⌘H, WhatsApp.tsx): the sidebar pill when linked, the page's text, QR code and pairing code. */
 .pa-note { margin: 0 0 12px; }
 .wa-intro { margin: 0; padding: 10px 14px 4px; font-size: var(--fs-sm); line-height: 1.5; color: var(--ink); }
 .wa-points { margin: 4px 0 10px; padding: 0 14px 0 32px; font-size: var(--fs-sm); line-height: 1.55; color: var(--ink-muted); }
@@ -2162,7 +2162,7 @@ button.mrow.team-more { border-top: 1px solid var(--line); }
 .bots-side.folded .bots-fold { opacity: 0; }
 .bots-head:hover .bots-fold, .bots-fold:focus-visible { opacity: 1; }
 .todos-head-row:hover .count, .bots-head:hover .count { visibility: hidden; }
-/* Also while the button is shown by keyboard focus (⇧N, Tab), not only on hover: else the count shows through it. */
+/* Also while the button is shown by keyboard focus (G H, Tab), not only on hover: else the count shows through it. */
 .todos-head-row:has(.todos-add:focus-visible) .count, .bots-head:has(.bots-fold:focus-visible, .bots-hire:focus-visible) .count { visibility: hidden; }
 /* Above the hovered row button (a hovered tooltip owner is lifted to z-index 80). */
 .bots-head .bots-fold, .bots-head .bots-hire, .todos-head-row .todos-add { z-index: 81; }
@@ -2238,7 +2238,7 @@ button.mrow.team-more { border-top: 1px solid var(--line); }
 @container chathead (max-width: 640px) { .head-quick { display: none; } .head-compact { display: inline-grid; } }
 .phone .head-quick { display: none; }
 
-/* Claude usage of the account new tasks use, under the CPU/RAM line; a click opens the accounts (⇧A). */
+/* Claude usage of the account new tasks use, under the CPU/RAM line; a click opens the accounts (⇧⌘A). */
 
 :root { --netbar-h: 30px; --bar-h: 44px; --foot-h: 49px; --mac-buttons: 0px; --frame-inset: calc(var(--mac-buttons) + 108px); --bot-tint: #8a8f98; }
 /* A Bot's task in the lists: its face in a small tile before the title, its name in the second line. */
@@ -2690,7 +2690,7 @@ button.mrow.team-more { border-top: 1px solid var(--line); }
 .side-split-body > .page { flex: 1; min-height: 0; }
 .issues-pg.beside .is-top { padding-top: 12px; }
 /* Half a laptop screen: the sidebar steps aside, like next to a preview. Very narrow: the side takes the chat's place
-   until it is hidden (⇧J). */
+   until it is hidden (⌘J). */
 @media (max-width: 1180px) {
   .app.with-split { grid-template-columns: 0 minmax(320px, var(--chat-col, 1fr)) minmax(360px, var(--side-col, 1fr)); }
   .app.with-split > .side { visibility: hidden; overflow: hidden; }

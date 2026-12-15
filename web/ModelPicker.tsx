@@ -1,7 +1,7 @@
 // The model picker, built like T3 Code's (MIT; spec in docs) in Taskdesk's look: a bar of provider icons on top with ♥ Favorites, search over every
 // model, ⌘1–⌘9, "Show more", and, docked under the reply box or in New task, the Reasoning column for the picked model
 // and a bottom bar with Speed and Ultracode). One picker for every place that picks a model: the reply box's trigger
-// (ModelTrigger), New task, ⌘K › Model, ⇧A and the Models page. The options per model come from the service
+// (ModelTrigger), New task, ⌘K › Model, ⇧⌘A and the Models page. The options per model come from the service
 // (`Model.options`, web/modeloptions.ts); a task keeps its picks in `Task.traits`; the last picks per model are kept
 // on this device (like T3's sticky options) and go with the next pick of that model. Pure rules in modelpicker.ts.
 import { ariaKeys } from './keys.ts';
@@ -207,7 +207,7 @@ export function ModelPicker({
   let n = 0;
   const notReady = tabProvider && tabProvider.ready === false ? tabProvider : null;
   return (
-    // The frame around it is the caller's: a Popover (the reply box, New task), a Dialog (⌘K › Model) or a list in ⇧A.
+    // The frame around it is the caller's: a Popover (the reply box, New task), a Dialog (⌘K › Model) or a list in ⇧⌘A.
     <div className={`${className} mp${docked ? ' mp-docked' : ''}`} role="group" aria-label={tr('Choose a model')} onMouseDown={(e) => e.stopPropagation()}>
       {!only && (
         <div className="mp-rail" ref={rail} role="toolbar" aria-orientation="horizontal" aria-label={tr('Providers')}>

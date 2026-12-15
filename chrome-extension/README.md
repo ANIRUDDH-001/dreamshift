@@ -10,7 +10,7 @@ agent (browser_mac) -> chrome-devtools-mcp -> Taskdesk server (/chromebridge, WS
 
 ## Install from the Chrome Web Store (recommended)
 
-1. Open Taskdesk **Settings › Your computer (`⇧D`)** and click **Add to Chrome** in the **Your Chrome** row (or install
+1. Open Taskdesk **Settings › Your computer (`⇧⌘D`)** and click **Add to Chrome** in the **Your Chrome** row (or install
    "Taskdesk" from the Chrome Web Store).
 2. Click **Connect** in the same row. Chrome opens the extension's confirm page: "Allow agents on <your Taskdesk> to see
    and control your Chrome tabs?". Click **Connect** there.
@@ -35,7 +35,7 @@ servers (`ws://` only on localhost). Store listing text, permission justificatio
 
 For a local build or a fork, without the store:
 
-1. Open Taskdesk **Settings › Your computer (`⇧D`)**, open the row's menu (**⋯**) and click **Developer install on your
+1. Open Taskdesk **Settings › Your computer (`⇧⌘D`)**, open the row's menu (**⋯**) and click **Developer install on your
    computer**.
    - Taskdesk writes the extension with a preconfigured `config.js` (your server and a per-person `0600` token) to
      `~/.taskdesk/chrome-extension/` on your computer, opens `chrome://extensions` and reveals the folder in Finder.

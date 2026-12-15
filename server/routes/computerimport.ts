@@ -117,7 +117,7 @@ async function hereState(ctx: Ctx, person: string | null, platform: ComputerPlat
 
 async function scan(ctx: Ctx, person: string | null, mac?: unknown, passwords = false): Promise<Scanned> {
   const computer = computerOf(person, mac);
-  if (!computer) throw new Error('No computer is paired yet. Open the desktop app on it (Mac, Windows or Linux), then trust it in Settings › Your computer (⇧D).');
+  if (!computer) throw new Error('No computer is paired yet. Open the desktop app on it (Mac, Windows or Linux), then trust it in Settings › Your computer (⇧⌘D).');
   if (!computer.online) throw new Error(`${computer.name} is not connected: open the desktop app on it.`);
   // A Mac's Downloads, Desktop and Documents: only after the person's "Look for an export file" (or a look before).
   const before = scans.get(keyOf(person));

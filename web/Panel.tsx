@@ -142,7 +142,7 @@ function LinearRows({ issues }: { issues: LinearIssue[] }) {
   );
 }
 
-/** The connectors (MCP servers) the session has: their count (a click opens ⇧M, the tip says which folder rule chose
+/** The connectors (MCP servers) the session has: their count (a click opens ⇧⌘L, the tip says which folder rule chose
  *  them) and, below, only the ones that failed. */
 function Connectors({ task, onEdit }: { task: Task; onEdit: () => void }) {
   const tr = useT();
@@ -162,7 +162,7 @@ function Connectors({ task, onEdit }: { task: Task; onEdit: () => void }) {
     <>
       <dt>{tr('Connectors')}</dt>
       <dd>
-        <Button variant="ghost" size="sm" className="link-btn model-btn warn-text" data-tip={`${broken.map((s) => `${s.name}: ${s.status}`).join(', ')} · ${why} · ⇧M`} onClick={onEdit}>
+        <Button variant="ghost" size="sm" className="link-btn model-btn warn-text" data-tip={`${broken.map((s) => `${s.name}: ${s.status}`).join(', ')} · ${why} · ⇧⌘L`} onClick={onEdit}>
           <span className="model-text">{broken.length === 1 ? tr('{n} needs attention', { n: 1 }) : tr('{n} need attention', { n: broken.length })}</span>
         </Button>
       </dd>
@@ -344,7 +344,7 @@ function Env({ task, info, onConnectors }: Omit<PanelProps, 'events'>) {
   );
 }
 
-/** How full the session's context is. Where it compacts is a setting (Settings › AI providers › Compact long chats at; ⇧K for one
+/** How full the session's context is. Where it compacts is a setting (Settings › AI providers › Compact long chats at; ⇧⌘K for one
  *  task), not a control here. Other engines can report their own capacity. */
 function ContextSection({ task, fullContext }: { task: Task; fullContext: boolean }) {
   const tr = useT();
@@ -663,13 +663,13 @@ function Scheduled({ task }: { task: Task }) {
   );
 }
 
-/** Where the task's agent runs; a click opens ⇧P. */
+/** Where the task's agent runs; a click opens ⇧⌘P. */
 function PlaceLabel({ task }: { task: Task }) {
   const tr = useT();
   const { places } = usePlaces();
   const name = placeName(places, task.place);
   return (
-    <Button variant="ghost" size="sm" className="link-btn model-btn" data-tip={`${name} · ${tr('Where the agent runs · ⇧P')}`} onClick={() => window.dispatchEvent(new CustomEvent('taskdesk:cmd', { detail: 'place' }))}>
+    <Button variant="ghost" size="sm" className="link-btn model-btn" data-tip={`${name} · ${tr('Where the agent runs · ⇧⌘P')}`} onClick={() => window.dispatchEvent(new CustomEvent('taskdesk:cmd', { detail: 'place' }))}>
       <span className="model-text">{name}</span>
     </Button>
   );

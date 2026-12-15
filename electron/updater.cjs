@@ -8,7 +8,7 @@
 // the betas and releases vX.Y.Z; below) carries RELEASES and the full .nupkg. The app asks GitHub's API for the newest
 // such release of its channel, points Electron's autoUpdater (Squirrel) at that release's download folder
 // and lets it download in the background; the new version starts at the next start of the app, or at once with
-// Update Now (File › Update Now, ⇧U, ⌘K). Pure parts are tested in updater.test.cjs.
+// Update Now (File › Update Now, ⇧⌘U, ⌘K). Pure parts are tested in updater.test.cjs.
 
 const path = require('node:path');
 const fs = require('node:fs');
@@ -778,7 +778,7 @@ function setup({ app, autoUpdater, net, log = () => {}, onChange = () => {}, onP
 // packages under fixed names (linuxAsset) and SHA256SUMS. The AppImage checks every 5 min like Windows: it downloads
 // the new AppImage next to the running one, checks its SHA-256 (SHA256SUMS of the release, and GitHub's own digest of
 // the asset when the API gives one), and swaps it in with one rename. The running app keeps its old file open (the
-// rename only replaces the name), so nothing breaks; Update Now (⇧U) restarts into the new file, else the next start
+// rename only replaces the name), so nothing breaks; Update Now (⇧⌘U) restarts into the new file, else the next start
 // runs it. A .deb or .rpm install belongs to the package manager: the app only says a new version is out, with a link.
 
 /** The release asset this Linux install updates from: the AppImage, or the package for a .deb/.rpm install. */

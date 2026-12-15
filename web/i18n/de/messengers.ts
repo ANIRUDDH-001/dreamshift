@@ -1,5 +1,5 @@
 // German for the messengers area of the UI (see web/i18n/de.ts). Keys are the English source strings.
-// Covers web/dialogs.tsx (keyboard help, ⇧A accounts and providers, model of a task, ⌘K, remind), web/Messenger.tsx,
+// Covers web/dialogs.tsx (keyboard help, ⇧⌘A accounts and providers, model of a task, ⌘K, remind), web/Messenger.tsx,
 // web/WhatsApp.tsx, web/Bots.tsx, web/HireBot.tsx and web/BotFace.tsx.
 export const DE_MESSENGERS: Record<string, string> = {
   // Keyboard help (web/dialogs.tsx Help): group headings
@@ -13,8 +13,8 @@ export const DE_MESSENGERS: Record<string, string> = {
   // Keyboard help: the key column (words around the keys)
   "or": "oder",
   "then": "dann",
-  "⇧G  (on a Bot)": "⇧G  (auf einem Bot)",
-  "⇧E  (on a Bot)": "⇧E  (auf einem Bot)",
+  "⇧⌘G  (on a Bot)": "⇧⌘G  (auf einem Bot)",
+  "⌘E  (on a Bot)": "⌘E  (auf einem Bot)",
   "R   or   ↵  (focus outside the text)": "R   oder   ↵  (Fokus außerhalb des Texts)",
   "↵  (in reply)": "↵  (in der Antwort)",
   "/ in the reply box": "/ im Antwortfeld",
@@ -25,7 +25,7 @@ export const DE_MESSENGERS: Record<string, string> = {
   "Drag a divider": "Trenner ziehen",
   "Click an image": "Klick auf ein Bild",
   "⌘K → Model": "⌘K → Modell",
-  "⇧J  (Memory, on a phone)": "⇧J  (Gedächtnis, am Handy)",
+  "⌘J  (Memory, on a phone)": "⌘J  (Gedächtnis, am Handy)",
   "D  (Usage)": "D  (Nutzung)",
   "M  (Usage)": "M  (Nutzung)",
   "← / →  (Usage, month)": "← / →  (Nutzung, Monat)",
@@ -214,7 +214,7 @@ export const DE_MESSENGERS: Record<string, string> = {
   "Filter the keys": "Tasten filtern",
   "No key matches “{q}”.": "Keine Taste passt zu „{q}“.",
 
-  // Usage bars and the ⇧A dialog (web/dialogs.tsx)
+  // Usage bars and the ⇧⌘A dialog (web/dialogs.tsx)
   "resets now": "wird jetzt zurückgesetzt",
   "resets in {time}": "wird in {time} zurückgesetzt",
   "resets in {time} · {at}": "wird in {time} zurückgesetzt · {at} Uhr",
@@ -238,7 +238,7 @@ export const DE_MESSENGERS: Record<string, string> = {
   "Any Anthropic-compatible API: a LiteLLM proxy, a gateway, the Anthropic API.": "Jede Anthropic-kompatible API: ein LiteLLM-Proxy, ein Gateway, die Anthropic-API.",
   "New tasks back on Claude": "Neue Aufgaben wieder auf Claude",
   "Switched to {email}": "Gewechselt zu {email}",
-  "The account before it is not known here; switch with ⇧A.": "Das Konto davor ist hier nicht bekannt; wechsle mit ⇧A.",
+  "The account before it is not known here; switch with ⇧⌘A.": "Das Konto davor ist hier nicht bekannt; wechsle mit ⇧⌘A.",
   "New tasks run on Claude again, Automatic ({email}).": "Neue Aufgaben laufen wieder auf Claude, Automatisch ({email}).",
   "Switching new tasks back to Claude…": "Neue Aufgaben wechseln zurück zu Claude…",
   "Switching to {email}…": "Wechsel zu {email}…",
@@ -247,7 +247,7 @@ export const DE_MESSENGERS: Record<string, string> = {
   "Could not switch: {error}": "Wechsel fehlgeschlagen: {error}",
   "{name}: enter the key {key}": "{name}: Schlüssel {key} eingeben",
   "{name}: sign in": "{name}: anmelden",
-  "Add {email}: sign in in the browser, then ⇧A again": "{email} hinzufügen: im Browser anmelden, dann wieder ⇧A",
+  "Add {email}: sign in in the browser, then ⇧⌘A again": "{email} hinzufügen: im Browser anmelden, dann wieder ⇧⌘A",
   "{email}: sign in again": "{email}: erneut anmelden",
   "Removed {email}.": "{email} entfernt.",
   "New tasks run on {model}.": "Neue Aufgaben laufen auf {model}.",
@@ -587,7 +587,7 @@ export const DE_MESSENGERS: Record<string, string> = {
   "Fold Bots": "Bots einklappen",
   "Show the Bots": "Bots zeigen",
   "Fold": "Einklappen",
-  "Hire a Bot · ⇧N": "Bot einstellen · ⇧N",
+  "Hire a Bot · G H": "Bot einstellen · G H",
   "In WhatsApp · {state}": "In WhatsApp · {state}",
   "connected": "verbunden",
   "not linked": "nicht verbunden",
@@ -595,7 +595,7 @@ export const DE_MESSENGERS: Record<string, string> = {
   "no messages yet": "noch keine Nachrichten",
   "Claude use this week": "Claude-Nutzung diese Woche",
   "{money} this week": "{money} diese Woche",
-  "WhatsApp settings · ⇧H": "WhatsApp-Einstellungen · ⇧H",
+  "WhatsApp settings · ⇧⌘H": "WhatsApp-Einstellungen · ⇧⌘H",
   "Changed the face of {name}": "Gesicht von {name} geändert",
   "working now": "arbeitet gerade",
   "wakes {when}": "wacht {when} auf",
@@ -656,7 +656,7 @@ export const DE_MESSENGERS: Record<string, string> = {
   "none planned": "keine geplant",
   "{checks} checks · {runs} runs · {quiet} quiet": "{checks} Prüfungen · {runs} Läufe · {quiet} ruhig",
   "level {n} {name}": "Stufe {n} {name}",
-  "Bot settings · ⇧G": "Bot-Einstellungen · ⇧G",
+  "Bot settings · ⇧⌘G": "Bot-Einstellungen · ⇧⌘G",
   "Bot settings": "Bot-Einstellungen",
   "Owner": "Inhaber",
   "Save offers it to {name}. Once {name} takes it over, it runs as {name} with their accounts and logins, its cards, approvals and to-dos go to them, and you leave it. Files in your home stay there.": "Speichern bietet ihn {name} an. Sobald {name} ihn übernimmt, läuft er als {name} mit deren Konten und Logins, seine Karten, Freigaben und To-dos gehen an diese Person, und du verlässt ihn. Dateien in deinem Home bleiben dort.",

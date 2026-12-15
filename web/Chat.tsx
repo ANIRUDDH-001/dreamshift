@@ -1635,7 +1635,7 @@ export function Chat(props: {
   /** The tabbed side panel (RightPanel.tsx) is open: it and Details take turns in the right column. */
   sidePanelOpen?: boolean;
   onToggleSidePanel?: () => void;
-  /** Server mode: a button for the server browser's live view (⇧B), like on the iPhone; the globe (Chrome next to Taskdesk) stays. */
+  /** Server mode: a button for the server browser's live view (⇧⌘B), like on the iPhone; the globe (Chrome next to Taskdesk) stays. */
   onServerBrowser?: () => void;
   next?: { keys: string; left: number; run: () => void };
   onSwitchAccount: () => void;
@@ -2044,7 +2044,7 @@ export function Chat(props: {
     return () => window.removeEventListener("taskdesk:media", onMedia);
   }, []);
 
-  // Rewind (⇧R, ⌘K or a message's button): null = closed, "" = pick a message, else that message's event id.
+  // Rewind (⌘U, ⌘K or a message's button): null = closed, "" = pick a message, else that message's event id.
   const [rewindAt, setRewindAt] = useState<string | null>(null);
   // ⌘F: the find bar over this chat (App sends OPEN_FIND; a second ⌘F focuses the open bar again).
   const [finding, setFinding] = useState(false);
@@ -2682,7 +2682,7 @@ export function Chat(props: {
           )}
           <CopyBtn text={splitQuote(bodyOf(ev.text)).body.trim()} />
           {live && canRewind(task, ev) && (
-            <IconButton size="sm" className="msg-act" onClick={() => setRewindAt(ev.id)} tip={tr("Rewind to before this message (⇧R)")} label={tr("Rewind")}>
+            <IconButton size="sm" className="msg-act" onClick={() => setRewindAt(ev.id)} tip={tr("Rewind to before this message (⌘U)")} label={tr("Rewind")}>
               <I.rewind />
             </IconButton>
           )}
@@ -3105,9 +3105,9 @@ export function Chat(props: {
                   : creditOffers.length > 0
                     ? tr("Usage limit reached on all resetting providers. Continue with a credit-based provider or switch account.")
                     : task.limitSignedOut && task.incognito && task.provider && task.provider !== "claude"
-                      ? tr("{provider} needs an API key in an incognito task: its sign-in stays out of the box. Add a key (⇧A → {provider} → API key) or start the task without incognito.", { provider: currentProviderName })
+                      ? tr("{provider} needs an API key in an incognito task: its sign-in stays out of the box. Add a key (⇧⌘A → {provider} → API key) or start the task without incognito.", { provider: currentProviderName })
                     : task.limitSignedOut && task.provider && task.provider !== "claude"
-                      ? tr("{provider} is not signed in here. Sign in (⇧A → {provider}) or switch the provider, then reply to go on.", { provider: currentProviderName })
+                      ? tr("{provider} is not signed in here. Sign in (⇧⌘A → {provider}) or switch the provider, then reply to go on.", { provider: currentProviderName })
                     : task.provider && task.provider !== "claude"
                       ? tr("{provider} hit its usage limit. Switch the account or provider and the task goes on.", { provider: currentProviderName })
                       : tr("The Claude account hit its usage limit. Switch the account and the task goes on.")}
@@ -3138,7 +3138,7 @@ export function Chat(props: {
                   variant={fallbackOffers.length > 0 ? "outline" : "primary"}
                   disabled={switchingTo !== null}
                   onClick={props.onSwitchAccount}
-                  kbd="⇧A"
+                  kbd="⇧⌘A"
                 >
                   {task.limitNoModel ? tr("Connect a model") : task.limitLogin ? tr("Sign in again") : tr("Switch account")}
                 </Button>

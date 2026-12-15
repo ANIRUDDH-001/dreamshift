@@ -4,7 +4,7 @@
 .bp-tools { display: flex; align-items: center; gap: 6px; }
 .bp-tools > * { flex: none; }
 
-/* At any width Full screen (⇧V) and Close stay in the docked bar: the buttons keep their size, the address field
+/* At any width Full screen (⇧⌘V) and Close stay in the docked bar: the buttons keep their size, the address field
    gives way first, then the tools are cut off at their end, and on a narrow dock the less needed ones step aside
    (each has its key). The dock is the size container `dock` (styles.css). */
 .browser-dock .bp-bar > :not(.bp-address, .bp-tools) { flex: none; }

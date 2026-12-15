@@ -6,7 +6,7 @@
 //
 //   - the app opens a WebSocket to <server>/macchannel (through `tailscale serve`; the server checks the device with
 //     `tailscale whois`) and says hello: platform, host name, home folder, what it can do (caps), memory and disk;
-//   - a new computer waits ("pending") until the person trusts it in Settings › Your computer (⇧D), then "ready";
+//   - a new computer waits ("pending") until the person trusts it in Settings › Your computer (⇧⌘D), then "ready";
 //   - jobs: `run` (a command in the person's shell: PowerShell on Windows, the login shell elsewhere), `action`
 //     (file.read / file.write; the kit's named actions need the Mac), and on Linux `spawn` (whole task sessions and
 //     Taskdesk's own short steps, the same POSIX scripts the Mac runs). Windows spawns one thing only: Cua Driver's

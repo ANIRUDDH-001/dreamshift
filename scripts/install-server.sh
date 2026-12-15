@@ -4,7 +4,7 @@
 #   sudo ./scripts/install-server.sh
 #
 # Safe to run again at any time. Updates come by themselves afterwards: it sets up a timer that runs
-# scripts/update-server.sh --auto every 5 minutes, and admins update from the app (⇧U); TASKDESK_AUTO_UPDATE=0 keeps
+# scripts/update-server.sh --auto every 5 minutes, and admins update from the app (⇧⌘U); TASKDESK_AUTO_UPDATE=0 keeps
 # it off. It installs the tools (git, ffmpeg, Node 22, pnpm, Claude Code, gh, Docker CE, Playwright's system
 # libraries, Google Chrome for the server browser, Tailscale), creates the user `taskdesk` and /srv/taskdesk, copies
 # this checkout to /srv/taskdesk/app, builds it and installs the systemd unit deploy/taskdesk.service. It never signs in anywhere: `tailscale up`, the Claude token, `gh auth login` and
@@ -354,7 +354,7 @@ if [ ! -f "$ENV_FILE" ]; then
 # Taskdesk server secrets. root:root 0600; systemd reads it for taskdesk.service. Restart the service after a change:
 #   sudo systemctl restart taskdesk
 # Claude accounts: one long-lived token per account from `claude setup-token` (run it as the taskdesk user, signed in
-# to that account in the browser). LABEL: letters, digits, _. New tasks use the first (or the one picked in ⇧A); at a
+# to that account in the browser). LABEL: letters, digits, _. New tasks use the first (or the one picked in ⇧⌘A); at a
 # usage limit Taskdesk moves new tasks to the next account (TASKDESK_ACCOUNT_AUTOSWITCH=off turns that off).
 # TASKDESK_ACCOUNT_WORK_TOKEN=
 # TASKDESK_ACCOUNT_WORK_EMAIL=you@example.com
@@ -364,7 +364,7 @@ if [ ! -f "$ENV_FILE" ]; then
 # With only one account, CLAUDE_CODE_OAUTH_TOKEN= works too.
 # The name `tailscale serve` forwards, for example taskdesk.example-tailnet.ts.net (comma list):
 TASKDESK_PUBLIC_HOSTS=
-# The server browser (⇧B): Chrome with saved sign-ins for agents and the live view. On by default.
+# The server browser (⇧⌘B): Chrome with saved sign-ins for agents and the live view. On by default.
 # TASKDESK_BROWSER=off                  (no server browser)
 # TASKDESK_BROWSER_PROFILES=default      (more profiles, comma list: agents get browser_<name>)
 # Where the server browser appears to be (an exit from scripts/server/browser-exit.sh; SETUP.md "Server browser"):
@@ -378,7 +378,7 @@ TASKDESK_PUBLIC_HOSTS=
 # TASKDESK_VAULT_GOOGLE_CLIENT_ID=
 # TASKDESK_VAULT_MICROSOFT_CLIENT_ID=
 # Push notifications for the iPhone app: sudo ./scripts/push-key.sh writes TASKDESK_SECRET_APNS_KEY and its ids.
-# Provider and Linear keys, by the key name Taskdesk shows (⇧A):
+# Provider and Linear keys, by the key name Taskdesk shows (⇧⌘A):
 # TASKDESK_SECRET_OPENROUTER_API_KEY=
 # TASKDESK_SECRET_LINEAR_API_KEY=
 ENV
@@ -819,7 +819,7 @@ else
     chmod 0644 "$UPD_UNIT" /etc/systemd/system/taskdesk-update.path
     systemctl daemon-reload
     systemctl enable --now taskdesk-update.timer taskdesk-update.path >/dev/null 2>&1 \
-      && ok "automatic updates every 5 minutes from $UPD_DIR (channel $(cat "$ETC/update-channel" 2>/dev/null || echo stable)); Update now in the app (⇧U)" \
+      && ok "automatic updates every 5 minutes from $UPD_DIR (channel $(cat "$ETC/update-channel" 2>/dev/null || echo stable)); Update now in the app (⇧⌘U)" \
       || warn "could not start taskdesk-update.timer: systemctl status taskdesk-update.timer"
   fi
 fi
@@ -918,9 +918,9 @@ cat <<STEPS
        sudo -u $USER_NAME -H gh auth login
   6. Check everything:
        sudo $APP/scripts/doctor-server.sh
-  7. Optional, the phone app for iPhone or Android (after step 1; or ⇧I in the web UI):
+  7. Optional, the phone app for iPhone or Android (after step 1; or ⌘Y in the web UI):
        sudo -u $USER_NAME -H $APP/scripts/mobile-pair.sh
-  8. The server browser is on: open Taskdesk, press ⇧B (live view) and sign in where the agents need a login.
+  8. The server browser is on: open Taskdesk, press ⇧⌘B (live view) and sign in where the agents need a login.
      Passkey sites: sign in on the Mac's Taskdesk Chrome and use "Send login to server" there (SETUP.md).
   9. Several people: run this once more with TASKDESK_MULTIPLAYER=1, then for each person
        sudo $APP/scripts/add-person.sh <id> --login <their Tailscale login> [--admin]

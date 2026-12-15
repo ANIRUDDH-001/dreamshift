@@ -70,7 +70,7 @@ export function progressLine(p: ReturnType<typeof progress>): string {
 /** The sidebar entry and the first-run open: only while items are open; gone when all are done, skipped or not wanted. */
 export const showSetup = (c: SetupChecklist | null, items = c?.items ?? []) => !!c && progress(items).open > 0;
 
-/** The sidebar's one "Set up" item hides by itself this long after the first start (the checklist stays in ⇧S). */
+/** The sidebar's one "Set up" item hides by itself this long after the first start (the checklist stays in ⌘G). */
 export const SETUP_BOX_DAYS = 14;
 
 /** Whether the sidebar shows its one "Set up" item (setup items and the apps to get, AppsBox.tsx): something is open,

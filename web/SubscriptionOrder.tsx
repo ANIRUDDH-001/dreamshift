@@ -1,7 +1,7 @@
 // Your subscriptions (server/fallback.ts): the person's ready subscriptions (Claude, ChatGPT through Codex, Google through
 // Antigravity, xAI through Grok Build) in their order. Automatic picks among them, and when one runs out the next takes over: in this order, or
 // the one with the most usage left (`fallback.by`). Pay-per-use providers and local models never do by themselves.
-// One group for the Models page (shared server) and ⇧A (one computer).
+// One group for the Models page (shared server) and ⇧⌘A (one computer).
 import {
   forwardRef,
   useCallback,
@@ -66,7 +66,7 @@ type OrderArgs = {
 };
 
 /** The subscription order (`fallback`): its state, the ready subscriptions in the order shown (`shown`: the live order
- *  for "Most room left") and the calls that change it. The Models page shows it as chips (SubChips.tsx), ⇧A as a group. */
+ *  for "Most room left") and the calls that change it. The Models page shows it as chips (SubChips.tsx), ⇧⌘A as a group. */
 export function useSubscriptionOrder({ providers, claudeReady, rev, claudeRoom, initialSubs, initialFallback, onSaved, onError }: OrderArgs) {
   const tr = useT();
   const [subs, setSubs] = useState<string[]>(() => initialSubs ?? []);
@@ -144,7 +144,7 @@ export function OrderChoice({ value, onChange }: { value: Fallback["by"]; onChan
   );
 }
 
-/** ⇧A (one computer): the subscriptions as a group of rows, each with Move up / Move down. */
+/** ⇧⌘A (one computer): the subscriptions as a group of rows, each with Move up / Move down. */
 export const SubscriptionOrder = forwardRef<OrderHandle, OrderArgs & { /** Its own section label above the box, like the dialog's other sections. */ section?: boolean }>(function SubscriptionOrder(
   { section, ...args },
   ref,

@@ -296,7 +296,7 @@ Afterwards:
 - **Updates come by themselves.** A timer checks every 5 minutes and installs the newest version of your channel
   (stable: releases, beta: tested builds a few days before a release, edge: every merge). A new version that restarts the service is bundled: while tasks work, at most one
   restart every 45 minutes (also for a deploy run by hand; Update now goes at once); working tasks resume after the restart. An admin changes it in the app, no root shell:
-  Settings › Maintenance › Server updates (Update now, ⇧U; the channel; pause). Agents can do the same through
+  Settings › Maintenance › Server updates (Update now, ⇧⌘U; the channel; pause). Agents can do the same through
   `POST /api/server-update`. By hand: `sudo /opt/taskdesk-deploy/scripts/update-server.sh`.
 - **Check:** `sudo /srv/taskdesk/app/scripts/doctor-server.sh`.
 - **Backups, memory limits, quiet reboots:** [SETUP.md](../SETUP.md), "Optional server scripts".

@@ -88,7 +88,7 @@ export const memoryModeOf = (v: unknown): MemoryMode => (v === 'native' || v ===
 /** namesInAppLanguage: new tasks are named in the app's language (`language`), not in the language the task is written
  *  in (firsttitle.ts, summarize in runner.ts). Each person's own, off by default. */
 /** fullContext: the person's tasks keep Claude's whole 1M context window (compact only near it) instead of compacting
- *  at 400k (Settings › AI providers › Advanced). A task's own window (⇧K, Task.contextWindow) wins. */
+ *  at 400k (Settings › AI providers › Advanced). A task's own window (⇧⌘K, Task.contextWindow) wins. */
 /** language: the web and desktop UI language (web/i18n.ts). Each person's own; default English. */
 export type Language = 'en' | 'de';
 export const languageOf = (v: unknown): Language => (v === 'de' ? 'de' : 'en');

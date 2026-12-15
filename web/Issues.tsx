@@ -233,7 +233,7 @@ type Props = {
   onBack: () => void;
   /** Beside a task (web/side.ts, the split version): always the list, the page keys only after a click into it. */
   side?: boolean;
-  /** The full page: its button to show the to-dos beside the task instead (⇧J). */
+  /** The full page: its button to show the to-dos beside the task instead (⌘J). */
   onBeside?: () => void;
 };
 
@@ -314,7 +314,7 @@ export function IssuesPage({ tasks, multi, onOpenTask, flash, onBack, side = fal
   }, [load]);
   useEffect(() => {
     const on = () => setTimeout(() => addRef.current?.focus(), 0);
-    // ⇧T (App.tsx) while this page shows: the quick add, not the sidebar's editor (YourTodos does not listen then).
+    // ⌘D (App.tsx) while this page shows: the quick add, not the sidebar's editor (YourTodos does not listen then).
     window.addEventListener(NEW_TODO, on);
     return () => window.removeEventListener(NEW_TODO, on);
   }, []);
@@ -1079,7 +1079,7 @@ export function IssuesPage({ tasks, multi, onOpenTask, flash, onBack, side = fal
         </div>
         <span className="sp" />
         {onBeside && (
-          <Button size="sm" className="is-beside" onClick={onBeside} aria-label={tr("Beside the task")} tip={tr("Show the to-dos beside the task instead · ⇧J")}>
+          <Button size="sm" className="is-beside" onClick={onBeside} aria-label={tr("Beside the task")} tip={tr("Show the to-dos beside the task instead · ⌘J")}>
             <I.panel /> <span className="is-beside-lbl">{tr("Beside the task")}</span>
           </Button>
         )}

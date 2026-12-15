@@ -1,8 +1,8 @@
-// Settings › Load (⇧V): is this server (or computer) big enough? The service keeps one sample a minute for 35 days
+// Settings › Load (⇧⌘V): is this server (or computer) big enough? The service keeps one sample a minute for 35 days
 // (server/loadhistory.ts); this page shows the last 1, 7 or 30 days as a chart of CPU and memory, how often each was
 // at its limit, and a verdict: big enough, watch it, or upgrade (with a size that covers the busy hours).
 // On a server with a paired computer, a switch shows that computer's history too (the numbers it sends every minute),
-// so a person sees how busy the computer is that tasks move to (Use my computer, ⇧D).
+// so a person sees how busy the computer is that tasks move to (Use my computer, ⇧⌘D).
 import { useEffect, useRef, useState } from "react";
 import { api, type LoadHistory } from "./api.ts";
 import { SetGroup, SetTitle } from "./Settings.tsx";

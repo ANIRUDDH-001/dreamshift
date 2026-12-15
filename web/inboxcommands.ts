@@ -111,8 +111,8 @@ export function inboxCommands(s: InboxSel | null): InboxCommand[] {
     c("ask", t("Ask its agent"), "A");
     c(th.unread ? "read" : "unread", th.unread ? t("Mark read") : t("Mark unread"), "U");
     c("sendlater", t("Send later: pick a time"), "⌘⇧↵");
-    c("remind", t("Remind me if no reply"), "⇧H");
-    if (th.url) c("open", src?.channel === "email" ? t("Open in Gmail") : t("Open in {channel}", { channel: via }), "⇧O");
+    c("remind", t("Remind me if no reply"), "⇧⌘H");
+    if (th.url) c("open", src?.channel === "email" ? t("Open in Gmail") : t("Open in {channel}", { channel: via }), "⇧⌘O");
   }
   if (s.sources.some((x) => x.channel === "email" && !!x.connector)) out.push({ act: "compose", label: t("New mail"), keys: "C" });
   if (!s.open) out.push({ act: "search", label: t("Search the Inbox"), keys: "/" });

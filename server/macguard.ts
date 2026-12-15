@@ -462,7 +462,7 @@ export async function setMacGuard(person: string | null, on: boolean): Promise<{
   return r;
 }
 
-/** How long one approval on the Mac lasts (its own setting, ⇧D). No Touch ID: each approval's sheet names the time. */
+/** How long one approval on the Mac lasts (its own setting, ⇧⌘D). No Touch ID: each approval's sheet names the time. */
 export const setMacWindow = (person: string | null, minutes: number) => guardCall(person, { t: 'guard-window', minutes }, 15_000, 'guard-window');
 
 /** Forget the paired iPhone on the Mac (Touch ID there): for a broken pairing or a phone that is gone. */

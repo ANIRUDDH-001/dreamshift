@@ -76,7 +76,7 @@ type Saved = {
   pendingAll?: Record<string, Record<string, PendingMac>>;
   /** The guard as the Mac last said it (display only, for while it is offline; never used to decide anything). */
   lastGuard?: Record<string, LastGuard>;
-  /** Refused Macs of each person that do not ask again (node id → name, when). "Forget" in ⇧D clears it. */
+  /** Refused Macs of each person that do not ask again (node id → name, when). "Forget" in ⇧⌘D clears it. */
   quiet?: Record<string, Record<string, { name: string; at: number; hostName?: string; platform?: ComputerPlatform }>>;
   /** Set once several Macs could be paired: the quiet list from before also held Macs replaced by a newer one, which
    *  may now pair next to it, so it was cleared once (a refused Mac asks one more time). */
@@ -754,7 +754,7 @@ function attach(ws: WebSocket, person: string | null, node: MacNode) {
         }
         markReady(conn);
       } else if (d.quiet?.[key]?.[node.id]) {
-        // Refused earlier: no new question; the connection ends (the Mac retries slowly). ⇧D lists it with "Allow".
+        // Refused earlier: no new question; the connection ends (the Mac retries slowly). ⇧⌘D lists it with "Allow".
         conn.ws.close(4403, 'not allowed');
       } else {
         void (async () => {
@@ -1163,7 +1163,7 @@ export function answerPairing(person: string | null, allow: boolean, macId?: str
   const pmap = pendingMap(d, key);
   const entries = Object.values(pmap).sort((a, b) => b.at - a.at);
   const quiet = (d.quiet ??= {})[key] ?? {};
-  // A computer refused earlier: Allow in ⇧D's "Refused" list pairs it after all (it connects again within a minute).
+  // A computer refused earlier: Allow in ⇧⌘D's "Refused" list pairs it after all (it connects again within a minute).
   const refused = macId && !pmap[macId] && quiet[macId] ? { id: macId, name: quiet[macId].name, ...(quiet[macId].hostName ? { hostName: quiet[macId].hostName } : {}), ...(quiet[macId].platform ? { platform: quiet[macId].platform } : {}), at: quiet[macId].at } : null;
   const p: PendingMac | null = (macId ? pmap[macId] : entries[0]) ?? refused;
   const who = person ?? 'the person';
@@ -1189,7 +1189,7 @@ export function answerPairing(person: string | null, allow: boolean, macId?: str
   changed(person);
 }
 
-/** Forgets a refused computer without pairing it: it may ask again (⇧D's "Refused" list). */
+/** Forgets a refused computer without pairing it: it may ask again (⇧⌘D's "Refused" list). */
 export function forgetRefused(person: string | null, macId: string) {
   const d = load();
   const key = keyOf(person);
@@ -1325,7 +1325,7 @@ export function askMacCard(taskId: string, why: string, cmd: Command, offline: b
   return addEvent(taskId, {
     kind: 'ask',
     question: `Run this on your ${cw}${which}? ${why.trim()}`,
-    context: `${offline ? `Your ${cw} is offline now: approved, it runs when the ${cw} is back. ` : ''}**Always run on my ${cw}** runs it and lets your agents' commands for your ${cw} run without asking from now on. Switch it off in ⇧D.`,
+    context: `${offline ? `Your ${cw} is offline now: approved, it runs when the ${cw} is back. ` : ''}**Always run on my ${cw}** runs it and lets your agents' commands for your ${cw} run without asking from now on. Switch it off in ⇧⌘D.`,
     options: [
       { label: `Run on my ${cw}`, reply: 'mac-run' },
       { label: `Always run on my ${cw}`, reply: 'mac-always' },

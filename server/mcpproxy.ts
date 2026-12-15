@@ -163,7 +163,7 @@ function keychainAuth(name: string, url: string): OAuthClientProvider {
       }
     },
     redirectToAuthorization() {
-      throw new Error(isServer() ? `${name} needs a new login on the server: in Taskdesk ⇧M → Sign in to a connector, pick ${name}.` : `${name} needs a new login on the Mac: open Claude Code there, run /mcp and pick ${name}.`);
+      throw new Error(isServer() ? `${name} needs a new login on the server: in Taskdesk ⇧⌘L → Sign in to a connector, pick ${name}.` : `${name} needs a new login on the Mac: open Claude Code there, run /mcp and pick ${name}.`);
     },
     saveCodeVerifier() {},
     codeVerifier() {

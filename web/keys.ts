@@ -21,6 +21,17 @@ export function altGrText(e: { key: string; metaKey: boolean; ctrlKey: boolean; 
   return !!e.getModifierState?.('AltGraph') || (e.ctrlKey && e.altKey && !/^[a-z0-9]$/i.test(e.key));
 }
 
+/**
+ * The app's own ⌘ key (Ctrl outside the Mac) of a keydown in the keymap's notation: "⌘D", "⇧⌘A", "⌘.", "⌘⌫"; "" when it
+ * is none (no ⌘/Ctrl, ⌥ held, or the other of ⌘ and Ctrl held too). The letter is the one the layout prints, else the
+ * key's position (a Cyrillic layout), like keymap.ts. App.tsx's page and task keys use it.
+ */
+export function cmdKey(e: { key: string; code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }, mac = IS_MAC): string {
+  if (!modKey(e, mac) || e.altKey || (mac ? e.ctrlKey : e.metaKey)) return '';
+  const key = /^[a-z]$/i.test(e.key) ? e.key.toUpperCase() : /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : e.code === 'Period' ? '.' : e.key === 'Backspace' ? '⌫' : '';
+  return key ? `${e.shiftKey ? '⇧' : ''}⌘${key}` : '';
+}
+
 /** ⌘\\ (Ctrl+\\), the right panel. Not with Alt: on Windows, AltGr+ß types "\\" on a German keyboard as Ctrl+Alt+"\\". */
 export const isPanelKey = (e: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean }, mac = IS_MAC) => modKey(e, mac) && !e.altKey && e.key === '\\';
 

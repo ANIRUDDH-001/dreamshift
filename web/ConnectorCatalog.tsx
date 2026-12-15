@@ -1,5 +1,5 @@
-// The common services with one Connect button each (web/connectorCatalog.ts), on the Connectors page (⇧M on a
-// shared server) and on Connectors per folder (⇧M on a Mac). The page decides what Connect does (`onConnect`): on a
+// The common services with one Connect button each (web/connectorCatalog.ts), on the Connectors page (⇧⌘L on a
+// shared server) and on Connectors per folder (⇧⌘L on a Mac). The page decides what Connect does (`onConnect`): on a
 // shared server a sign-in runs right there in a small window, and a key, an own OAuth app or an account goes to a
 // Taskdesk task that does it for the person (`byAgent`); on a computer on its own a short task does every one.
 // How it went shows under the service's own row (`rowNote`), with "Let an agent do it" when it failed.

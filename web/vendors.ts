@@ -1,4 +1,4 @@
-// The providers on the Models page and ⇧A, grouped by who makes the models: Claude (its own list of accounts),
+// The providers on the Models page and ⇧⌘A, grouped by who makes the models: Claude (its own list of accounts),
 // Google, OpenAI, the makers of the ACP agents (Amazon, Meta, Cursor, GitHub, xAI, Alibaba) and open source; Claude first,
 // then the rest as equals (`vendorOrder`). One rule for both lists; pure, tested in vendors.test.ts.
 import type { ProviderKind, ProviderStatus } from './api.ts';
@@ -40,7 +40,7 @@ export function byVendor<P extends Pick<ProviderStatus, 'kind'> & { agent?: stri
   return VENDORS.map((vendor) => ({ vendor, providers: providers.filter((p) => vendorOf(p.kind, p.agent) === vendor.id) })).filter((s) => s.providers.length);
 }
 
-/** One section of the Models page or ⇧A: the Claude accounts (`claude`) or a vendor of providers. */
+/** One section of the Models page or ⇧⌘A: the Claude accounts (`claude`) or a vendor of providers. */
 export type Section = { id: 'claude' | Vendor; label: string; ready: boolean };
 
 /** The name a section sorts by: lower case, no spaces, so every platform sorts the same ("OpenAI" before "Open source"). */

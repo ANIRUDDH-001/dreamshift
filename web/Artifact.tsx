@@ -759,7 +759,7 @@ export function ArtifactPane({ preview: given, onClose, hidden, onFail, taskId, 
       window.removeEventListener(DEV_RESTART, onEv);
     };
   }, [hidden, dev]);
-  // Full screen is the side panel's (RightPanel.tsx, ⇧V): its tabs stay on screen.
+  // Full screen is the side panel's (RightPanel.tsx, ⇧⌘V): its tabs stay on screen.
   const full = false;
   useEffect(() => {
     if (hidden || !shown) return;

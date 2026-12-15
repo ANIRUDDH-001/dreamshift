@@ -35,7 +35,7 @@ type Props = {
   onClose: (id: TabId) => void;
   /** Closes the panel (all its tabs stay for the next time). None on New task (only the docked browser shows there). */
   onHide?: () => void;
-  /** Over the whole window, tabs included (⇧V); `onFull` toggles it. */
+  /** Over the whole window, tabs included (⇧⌘V); `onFull` toggles it. */
   full?: boolean;
   onFull?: () => void;
   children: ReactNode;
@@ -99,7 +99,7 @@ export function RightPanel({ off = false, tabs, active, narrow, items, launcher,
           </DropdownMenuContent>
         </DropdownMenu>}
         {onFull && !off && (
-          <IconButton className="rp-full" onClick={onFull} tip={full ? tr("Back next to the chat · ⇧V or Esc") : tr("Full screen · ⇧V")} label={full ? tr("Exit full screen") : tr("Full screen")}>
+          <IconButton className="rp-full" onClick={onFull} tip={full ? tr("Back next to the chat · ⇧⌘V or Esc") : tr("Full screen · ⇧⌘V")} label={full ? tr("Exit full screen") : tr("Full screen")}>
             {full ? <I.shrink /> : <I.expand />}
           </IconButton>
         )}

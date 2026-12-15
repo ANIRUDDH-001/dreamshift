@@ -1,5 +1,5 @@
 // A workflow's scheduled runs from the web: Run now, Pause and Resume (server: run-job, pause-job, resume-job in
-// routes/tasks.ts). The panel's Scheduled list and Bot settings show the buttons; ⇧F and ⇧Z (App.tsx) and ⌘K run them.
+// routes/tasks.ts). The panel's Scheduled list and Bot settings show the buttons; ⇧⌘F and ⌘P (App.tsx) and ⌘K run them.
 import { useState } from 'react';
 import { api, type Task, type WorkflowJob } from './api.ts';
 import { isMine } from './team.ts';
@@ -25,7 +25,7 @@ export function toggleJob(task: Task, job: WorkflowJob) {
   );
 }
 
-/** ⇧Z: pauses every run of the task, or resumes them all when all are paused. */
+/** ⌘P: pauses every run of the task, or resumes them all when all are paused. */
 export function toggleAllJobs(task: Task) {
   const jobs = task.workflow?.jobs ?? [];
   if (!jobs.length) return flash(tr('This task has no scheduled runs.'));
@@ -37,7 +37,7 @@ export function toggleAllJobs(task: Task) {
   );
 }
 
-/** ⇧F: runs the job that is due next now (a paused one only when all are paused). */
+/** ⇧⌘F: runs the job that is due next now (a paused one only when all are paused). */
 export function runNextNow(task: Task) {
   const jobs = task.workflow?.jobs ?? [];
   const job = [...jobs].sort((a, b) => Number(!!a.paused) - Number(!!b.paused) || a.nextRunAt - b.nextRunAt)[0];
@@ -61,10 +61,10 @@ export function JobButtons({ task, job }: { task: Task; job: WorkflowJob }) {
   };
   return (
     <span className="job-btns">
-      <Button variant="ghost" size="sm" className="link-btn" busy={working === 'run'} disabled={!mine || !!task.busy} data-tip={task.busy ? tr('The agent is working') : tr('Run now: a run at once, without the gate; the schedule stays · ⇧F')} onClick={() => go('run', () => runJobNow(task, job))}>
+      <Button variant="ghost" size="sm" className="link-btn" busy={working === 'run'} disabled={!mine || !!task.busy} data-tip={task.busy ? tr('The agent is working') : tr('Run now: a run at once, without the gate; the schedule stays · ⇧⌘F')} onClick={() => go('run', () => runJobNow(task, job))}>
         {tr('Run now')}
       </Button>
-      <Button variant="ghost" size="sm" className="link-btn" busy={working === 'pause'} disabled={!mine} data-tip={job.paused ? tr('Resume: it runs on its schedule again · ⇧Z') : tr('Pause: no runs until you resume it · ⇧Z')} onClick={() => go('pause', () => toggleJob(task, job))}>
+      <Button variant="ghost" size="sm" className="link-btn" busy={working === 'pause'} disabled={!mine} data-tip={job.paused ? tr('Resume: it runs on its schedule again · ⌘P') : tr('Pause: no runs until you resume it · ⌘P')} onClick={() => go('pause', () => toggleJob(task, job))}>
         {job.paused ? tr('Resume') : tr('Pause')}
       </Button>
     </span>

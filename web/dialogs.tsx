@@ -177,7 +177,7 @@ export const KIND_INFO: { kind: ProviderKind; label: string; hint: string; baseU
 
 type Row = { type: 'acct'; a: Account } | { type: 'prov'; p: ProviderStatus };
 
-/** ⇧A: the Claude accounts with their usage, the other providers (OpenRouter, Codex, local models), and adding one. */
+/** ⇧⌘A: the Claude accounts with their usage, the other providers (OpenRouter, Codex, local models), and adding one. */
 export function AccountSwitch({
   waiting,
   loginExpired = 0,
@@ -362,7 +362,7 @@ export function AccountSwitch({
       record(a.active ? tr('New tasks back on Claude') : tr('Switched to {email}', { email: a.email }), () =>
         a.active && wasUse ? api.use(wasUse.provider, wasUse.model) : was ? api.switchAccount(was.email, chrome && !server) : undefined,
       );
-    else recordCant(a.active ? tr('New tasks back on Claude') : tr('Switched to {email}', { email: a.email }), tr('The account before it is not known here; switch with ⇧A.'));
+    else recordCant(a.active ? tr('New tasks back on Claude') : tr('Switched to {email}', { email: a.email }), tr('The account before it is not known here; switch with ⇧⌘A.'));
     const req = a.active ? api.use('auto', 'auto').then((r) => ({ message: tr('New tasks run on Claude again, Automatic ({email}).', { email: a.email }), resumed: r.resumed })) : api.switchAccount(a.email, chrome && !server);
     onSwitched(a.active ? tr('Switching new tasks back to Claude…') : tr('Switching to {email}…', { email: a.email }));
     onClose();
@@ -402,7 +402,7 @@ export function AccountSwitch({
 
   // Add a Claude account or sign a saved one in again: taskdesk runs the browser sign-in in a terminal.
   const signIn = (email: string, isNew: boolean) => {
-    openTerminal(isNew ? tr('Add {email}: sign in in the browser, then ⇧A again', { email: email.trim() }) : tr('{email}: sign in again', { email }), () => api.loginAccount(email.trim()));
+    openTerminal(isNew ? tr('Add {email}: sign in in the browser, then ⇧⌘A again', { email: email.trim() }) : tr('{email}: sign in again', { email }), () => api.loginAccount(email.trim()));
   };
 
   // An account added with setup-token (the phone's Add account): ⌫ or Remove asks first, then forgets it and its token.

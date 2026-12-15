@@ -946,7 +946,7 @@ export function register(router: Router) {
         const given = isAuto(body) ? '' : String(body.provider || '');
         const fallback = String(given || use?.provider || def.provider);
         const want = auto ? start!.provider : given ? fallback : inferProvider(isAuto(body) ? undefined : body.model, fallback);
-        if (!listProviders().some((p) => p.id === want)) return json(res, 400, { error: `No provider "${want}". Add it in ⇧A first.` });
+        if (!listProviders().some((p) => p.id === want)) return json(res, 400, { error: `No provider "${want}". Add it in ⇧⌘A first.` });
         const provider = want;
         const model = auto ? start!.model : await modelFor(getProvider(provider), typeof body.model === 'string' && body.model && !isAuto(body) ? body.model : provider === use?.provider ? use.model : undefined);
         if (model === null) return json(res, 400, { error: `Pick a model for ${getProvider(provider).name} first.` });
@@ -1348,7 +1348,7 @@ export function register(router: Router) {
           if (isAuto(body)) {
             if (task.route) return json(res, 200, { ok: true });
             const start = autoStart(task.owner ?? currentPerson());
-            if (!start) return json(res, 400, { error: 'Automatic needs a subscription that is ready: Claude, ChatGPT (Codex) or Google (Antigravity). Add one in ⇧A.' });
+            if (!start) return json(res, 400, { error: 'Automatic needs a subscription that is ready: Claude, ChatGPT (Codex) or Google (Antigravity). Add one in ⇧⌘A.' });
             updateTask(task.id, { provider: start.provider === 'claude' ? undefined : start.provider, model: start.model, route: { pick: 'pending' } });
             activity(task.id, 'provider', 'Model: Automatic', { by: byOf(ctx, task.id) });
             return json(res, 200, { ok: true });
@@ -1474,7 +1474,7 @@ export function register(router: Router) {
           const want = String(body.place ?? 'mac');
           if (ctx.person !== null && want !== 'mac' && want !== MAC_PLACE) return json(res, 400, { error: LOCAL_ONLY });
           const p = listPlaces(task.owner ?? ctx.person).find((x) => x.id === want);
-          if (!p) return json(res, 400, { error: want === MAC_PLACE ? 'No computer is paired: open the desktop app on your computer and allow it (⇧D).' : `No place "${want}".` });
+          if (!p) return json(res, 400, { error: want === MAC_PLACE ? 'No computer is paired: open the desktop app on your computer and allow it (⇧⌘D).' : `No place "${want}".` });
           if ((task.place ?? 'mac') === p.id) return json(res, 200, { ok: true, place: p.id });
           // Its agent must run there: not a model that runs only here, not an agent that is not installed (or signed
           // in) on that computer (agentready.ts). The task stays where it is, and the one line says why.

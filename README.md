@@ -175,7 +175,7 @@ apps (web, desktop, phone) ──► service (Node) ──► Claude Agent SDK /
 
 ## Contribute
 
-Found a bug or want a feature? Open an [issue](https://github.com/taskdeskdev/taskdesk/issues/new/choose): that is enough, the Taskdesk team fixes it. Pull requests are welcome too. In Taskdesk, Report a bug (⇧Q) › Take it to GitHub lets your agent write the issue.
+Found a bug or want a feature? Open an [issue](https://github.com/taskdeskdev/taskdesk/issues/new/choose): that is enough, the Taskdesk team fixes it. Pull requests are welcome too. In Taskdesk, Report a bug (⌘.) › Take it to GitHub lets your agent write the issue.
 
 `TASKDESK_INSTALL_HERE=1 ./scripts/install.sh` runs your checkout, `pnpm watch` rebuilds the UI on save,
 `pnpm typecheck && pnpm test` before you commit. See [CONTRIBUTING.md](CONTRIBUTING.md). Questions and ideas:

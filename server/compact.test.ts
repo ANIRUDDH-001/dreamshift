@@ -1,4 +1,4 @@
-// The Compact button (⇧C) and Claude Code's /compact in a task: the boundary and the summary the session writes
+// The Compact button (⌘⌫) and Claude Code's /compact in a task: the boundary and the summary the session writes
 // become one row in the chat, the panel's "used" number comes from the API's usage (and from the summary after a
 // compaction), and the task goes back to where it was, without the orchestrator: a compaction is not a turn to judge.
 // Runs against a fake sudo, a fake run-as wrapper and a fake Claude Code speaking the SDK's stream-json.

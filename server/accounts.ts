@@ -1040,7 +1040,7 @@ function mpTokenRejected(account: string, person: string | null, confirmed = fal
 
 /**
  * Multiplayer: a turn failed because of the account itself (see accountProblem). The account is skipped from now on
- * (with the reason in ⇧A) until a turn on it works or someone checks it again. Returns the names of the account and of
+ * (with the reason in ⇧⌘A) until a turn on it works or someone checks it again. Returns the names of the account and of
  * the one this person's tasks use next (null when they have none left).
  */
 export function accountProblemHit(account: string, problem: { reason: string; auth: boolean }, person: string | null): { from: string; next: string | null } | null {
@@ -1337,7 +1337,7 @@ export function setAccountCap(ctx: Ctx, key: string, change: unknown): UsageCap 
 }
 
 /** Multiplayer: keeps the usage of accounts with a cap fresh (the check that is due, at most every few minutes), so
- * tasks leave an account near its cap and come back after its reset without anyone opening ⇧A. Never waits. */
+ * tasks leave an account near its cap and come back after its reset without anyone opening ⇧⌘A. Never waits. */
 export function checkCappedAccounts() {
   if (!mp() || /^(0|off|false|no)$/i.test(process.env.TASKDESK_ACCOUNT_USAGE ?? '')) return;
   const r = registry();
@@ -1528,7 +1528,7 @@ function startConnectorsLogin(p: Person, body: { account?: unknown; email?: unkn
 
 /**
  * The move from the person's computer (routes/joinhandover.ts): a setup-token account the computer had becomes the
- * person's own account here (owner the person, shared with nobody; they can share it in ⇧A). An account this server
+ * person's own account here (owner the person, shared with nobody; they can share it in ⇧⌘A). An account this server
  * has already stays as it is. Returns what happened; never the token.
  */
 let profileFetch: typeof fetch = (...a) => fetch(...a);

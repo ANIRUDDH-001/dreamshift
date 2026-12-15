@@ -1335,7 +1335,7 @@ struct TaskChat: View {
         }
         let places = store.places.filter { !$0.isAuto }
         // An incognito task stays in its box on the server: no other place to pick. Places are Developer detail
-        // (the web's ⇧P "Run on…": `placesShown = devOn && …`).
+        // (the web's ⇧⌘P "Run on…": `placesShown = devOn && …`).
         if places.count > 1 && t.incognito != true && store.developer {
             // Every place right in the menu, the current one ticked (no submenu: one tap moves the task); a move takes
             // effect from the next message (server/routes/tasks.ts).

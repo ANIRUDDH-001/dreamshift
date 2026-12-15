@@ -60,15 +60,15 @@ export const getCaps = () => current;
 
 /** Things the UI offers only with their prerequisite. */
 export type Feature =
-  | 'awake' // ⇧W keep awake: the computer
-  | 'mac' // ⇧D your computer: a server
+  | 'awake' // ⌘S keep awake: the computer
+  | 'mac' // ⇧⌘D your computer: a server
   | 'private' // ⌥⌘P private sessions: the desktop app showing a server
-  | 'iphone' // ⇧I Connect phone: the phone listener, the linked server, or the Taskdesk network
-  | 'browser' // ⇧B server browser, or the Taskdesk Chrome of a Mac linked to a server
+  | 'iphone' // ⌘Y Connect phone: the phone listener, the linked server, or the Taskdesk network
+  | 'browser' // ⇧⌘B server browser, or the Taskdesk Chrome of a Mac linked to a server
   | 'voice' // ⌃⌥R voice messages: transcription is set up
-  | 'update' // ⇧U update now
+  | 'update' // ⇧⌘U update now
   | 'incognito' // ⇧⌘U incognito tasks
-  | 'logins' // connector logins (⇧M): multiplayer
+  | 'logins' // connector logins (⇧⌘L): multiplayer
   | 'passwords' // Settings › Passwords and keys (N, I): a server
   | 'memory' // Memory (Settings › Memory)
   | 'mesh'; // Settings › Environments › Taskdesk network (C, P): the server runs it

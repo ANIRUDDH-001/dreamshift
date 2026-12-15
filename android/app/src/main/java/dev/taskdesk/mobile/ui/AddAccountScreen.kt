@@ -93,7 +93,7 @@ fun AddAccountScreen(api: Api, shared: Boolean, adds: Boolean = shared, onChange
             error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = p.danger) }
             if (!adds) {
                 Text(
-                    tr("Here accounts and keys are added on the computer (⇧A in the desktop app). Update Taskdesk there to add them from the phone too."),
+                    tr("Here accounts and keys are added on the computer (⇧⌘A in the desktop app). Update Taskdesk there to add them from the phone too."),
                     style = MaterialTheme.typography.bodyMedium, color = p.inkMuted,
                 )
                 return@Column

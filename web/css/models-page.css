@@ -1,4 +1,4 @@
-/* Models page (⇧A on a shared server, ModelsPage.tsx): one short card on top with the general options (the
+/* Models page (⇧⌘A on a shared server, ModelsPage.tsx): one short card on top with the general options (the
    subscription order as logo chips there), then every vendor in one list: a big title and one box of low rows each. */
 
 /* One grid: the labels in one column, the controls in the next, one setting per line. Every control has the same

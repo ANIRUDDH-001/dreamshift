@@ -217,7 +217,7 @@ export function movedNote(o: { name: string; from: string; result: Omit<MoveResu
   const sign: string[] = [];
   const claude = o.result.signIn.find((s) => s.id === 'claude');
   const gh = o.result.signIn.find((s) => s.id === 'github');
-  if (claude && !o.claudeReady) sign.push(`Claude${claude.account ? ` (${claude.account})` : ''}: its login belongs to ${o.from} and is not copied (a shared login would sign the other machine out). ${who} adds it here once: ⇧A › Add account (the server's own sign-in, POST /api/accounts/add).`);
+  if (claude && !o.claudeReady) sign.push(`Claude${claude.account ? ` (${claude.account})` : ''}: its login belongs to ${o.from} and is not copied (a shared login would sign the other machine out). ${who} adds it here once: ⇧⌘A › Add account (the server's own sign-in, POST /api/accounts/add).`);
   if (gh && !o.githubReady) sign.push(`GitHub${gh.account ? ` (${gh.account})` : ''}: the same reason; put \`taskdesk github login\` on a command card (a one-time code at github.com/login/device), as the github item says.`);
   if (sign.length && o.signInCard)
     lines.push(`Sign-ins: Taskdesk itself puts one card "Connect … on your server" into this chat with the links (Claude, GitHub). Never repeat it or add another card for them; once they are in, go on. Only when that card is closed as failed, offer the missing one: ${sign.join(' ')}`);

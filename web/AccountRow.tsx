@@ -1,5 +1,5 @@
 // The sidebar's bottom row, like Claude Code's desktop app: the person's avatar, name and role in one line, a
-// chevron at the right. A click opens a menu above it: Settings (⌘,), AI providers (⇧A, the models and providers dialog),
+// chevron at the right. A click opens a menu above it: Settings (⌘,), AI providers (⇧⌘A, the models and providers dialog),
 // Shortcuts (?), Language (English / Deutsch), Help (a side menu: docs, welcome tour, report a bug) and, in the desktop app connected to a server, Sign out.
 import { ariaKeys } from './keys.ts';
 import { useState, type ReactNode } from 'react';
@@ -21,7 +21,7 @@ export function AccountRow({ person, name, admin, connected, lang, onLanguage, o
   lang: Lang;
   onLanguage: (lang: Lang) => void;
   onSettings: () => void;
-  /** Opens the AI providers dialog (⇧A). */
+  /** Opens the AI providers dialog (⇧⌘A). */
   onModels: () => void;
   onShortcuts: () => void;
   onTour: () => void;
@@ -66,7 +66,7 @@ export function AccountRow({ person, name, admin, connected, lang, onLanguage, o
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start" className="acct-menu" aria-label={t('Account menu')}>
           {item(<I.gear />, t('Settings'), onSettings, '⌘,')}
-          {item(<I.sparkle />, t('AI providers'), onModels, '⇧A')}
+          {item(<I.sparkle />, t('AI providers'), onModels, '⇧⌘A')}
           <DropdownMenuItem onSelect={onShortcuts} data-hint="help" aria-keyshortcuts={ariaKeys("?")}>
             <span className="acct-menu-icon">
               <I.keyboard />
@@ -102,9 +102,9 @@ export function AccountRow({ person, name, admin, connected, lang, onLanguage, o
               <DropdownMenuItem onSelect={onTour}>
                 <span className="acct-menu-label">{t('Welcome tour')}</span>
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={onReport} aria-keyshortcuts={ariaKeys("⇧Q")}>
+              <DropdownMenuItem onSelect={onReport} aria-keyshortcuts={ariaKeys("⌘.")}>
                 <span className="acct-menu-label">{t('Report a bug')}</span>
-                <Kbd hint>⇧Q</Kbd>
+                <Kbd hint>⌘.</Kbd>
               </DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>

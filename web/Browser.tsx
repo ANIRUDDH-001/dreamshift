@@ -1,4 +1,4 @@
-// ⇧B. Server mode: the live view of the server browser (click, type, paste, address bar, tabs, "Fit" for the phone).
+// ⇧⌘B. Server mode: the live view of the server browser (click, type, paste, address bar, tabs, "Fit" for the phone).
 // Mac mode: the Taskdesk Chrome profile: send one site's login to the server, share the profile with the server.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { I } from './icons.tsx';
@@ -10,7 +10,7 @@ import { PICK_NOTE_EVENT, PICKED_EVENT, type PickedDetail, type PickNoteDetail }
 import type { Picked as PagePick } from './picker.ts';
 import { CloseButton, Surface } from './surface.tsx';
 import { tabForUrl } from './tabpick.ts';
-import { altGrText } from './keys.ts';
+import { altGrText, cmdKey } from './keys.ts';
 import { isTyping } from './typing.ts';
 import { recordCant } from './undo.ts';
 import { Button, CloseX, Dot, IconButton, Notice, Skeleton } from "./ui.tsx";
@@ -70,7 +70,7 @@ export function ServerBrowser({
   onDock?: (dock: boolean) => void;
   /** The task open in the app: the browser shows its last tab, and a tab opened here belongs to it. */
   taskId?: string | null;
-  /** The person opened the browser on this task (⇧B, a card): show it also when the task has no tab yet. */
+  /** The person opened the browser on this task (⇧⌘B, a card): show it also when the task has no tab yet. */
   manual?: boolean;
   /** Connected but hidden (preloaded at the app's start, kept after closing): opening it again is instant. */
   parked?: boolean;
@@ -511,7 +511,7 @@ export function ServerBrowser({
     },
     [send],
   );
-  // The address to open (a card's sign-in page, ⇧B on a task): once the tab list is known.
+  // The address to open (a card's sign-in page, ⇧⌘B on a task): once the tab list is known.
   const pendingUrl = useRef<string | null | undefined>(startUrl ?? (manual ? null : undefined));
   useEffect(() => {
     if (!startUrl) return;
@@ -525,7 +525,7 @@ export function ServerBrowser({
   useEffect(() => {
     if (!state) return;
     const mine = tabsOf(state, taskId);
-    const key = `${taskId}|${manual}`; // ⇧B on a task is a new step too (opens a tab for it)
+    const key = `${taskId}|${manual}`; // ⇧⌘B on a task is a new step too (opens a tab for it)
     const firstTime = shownFor.current !== key;
     if (pendingUrl.current !== undefined) {
       const u = pendingUrl.current;
@@ -581,7 +581,7 @@ export function ServerBrowser({
       if (t?.closest?.('.bp-pickbox, .bp-overlay')) return; // the note box and the banners handle their own keys
       if (!inStage) {
         const typing = isTyping(e);
-        if (e.key === 'V' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !typing && onDock && !docked) {
+        if (cmdKey(e) === '⇧⌘V' && !typing && onDock && !docked) {
           e.preventDefault();
           onDock(!docked);
           return;
@@ -932,12 +932,12 @@ export function ServerBrowser({
         </Button>
         </div>
         {onDock && !docked && (
-          <IconButton onClick={() => onDock(!docked)} tip={tr(docked ? 'Full screen · ⇧V' : 'Dock right of the chat · ⇧V')} label={tr(docked ? 'Full screen' : 'Dock')}>
+          <IconButton onClick={() => onDock(!docked)} tip={tr(docked ? 'Full screen · ⇧⌘V' : 'Dock right of the chat · ⇧⌘V')} label={tr(docked ? 'Full screen' : 'Dock')}>
             {docked ? <I.expand /> : <I.dock />}
           </IconButton>
         )}
         {docked ? (
-          <IconButton onClick={onClose} tip={tr('Close the browser · ⇧B')} label={tr('Close')}>
+          <IconButton onClick={onClose} tip={tr('Close the browser · ⇧⌘B')} label={tr('Close')}>
             <I.close />
           </IconButton>
         ) : (

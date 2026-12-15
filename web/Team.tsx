@@ -1,6 +1,6 @@
 // Multiplayer screens (a shared server with people.json): the person's own connectors and keys (their taskdesk on
 // the server), and the Claude accounts with their owners, sharing and the person's own order. Single-user Taskdesk
-// never shows these; it keeps Connectors.tsx and the ⇧A dialog in dialogs.tsx. The Models page (⇧A) is ModelsPage.tsx.
+// never shows these; it keeps Connectors.tsx and the ⇧⌘A dialog in dialogs.tsx. The Models page (⇧⌘A) is ModelsPage.tsx.
 import { Embedded, Surface, keyAway } from './surface.tsx';
 import { CopySignInLink } from './CopySignInLink.tsx';
 import { reserveLoginTab } from './tourSignIn.ts';

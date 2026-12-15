@@ -105,7 +105,7 @@ export const DE_KEYBINDINGS: Record<string, string> = {
   'on a section heading': 'auf einer Abschnittsüberschrift',
   'several people': 'mehrere Personen',
   'on a phone': 'auf einem Handy',
-  'in Your computer (⇧D)': 'in Dein Computer (⇧D)',
+  'in Your computer (⇧⌘D)': 'in Dein Computer (⇧⌘D)',
   'Last 1 / 7 / 30 days': 'Letzte 1 / 7 / 30 Tage',
   'This server or your computer': 'Dieser Server oder dein Computer',
   'Load, with a paired computer': 'Auslastung, mit einem gekoppelten Computer',

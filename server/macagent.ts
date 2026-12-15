@@ -378,7 +378,7 @@ function connect(server: string) {
       const id = m.id;
       void (m.t === 'guard-set' ? setGuardHere((m as { on?: unknown }).on) : forgetPhoneHere()).then((r) => send({ t: 'guard-result', id, ...r, guard: guardInfo() }));
     }
-    // How long one approval here lasts (⇧D): the computer's own setting. No Touch ID for it: the sheet of each approval
+    // How long one approval here lasts (⇧⌘D): the computer's own setting. No Touch ID for it: the sheet of each approval
     // names the time, so the person sees what they approve.
     else if (m.t === 'guard-window' && typeof m.id === 'string') send({ t: 'guard-result', id: m.id, ...setWindowHere((m as { minutes?: unknown }).minutes), guard: guardInfo() });
     // The person picked this computer's own update channel on their phone or the web (POST /api/mac/update-channel):
@@ -679,7 +679,7 @@ function machine() {
   };
 }
 
-/** Sessions and running commands keep the Mac awake (keep awake, ⇧W): a command must not stop when the lid closes.
+/** Sessions and running commands keep the Mac awake (keep awake, ⌘S): a command must not stop when the lid closes.
  *  Tool processes (Cua Driver, the Mac's Chrome tools) are shared and live on: they keep it awake only while used, by a
  *  lease that every request and answer renews and that ends a minute after the last one or at exit (awakelease.ts). */
 type Proc = ChildProcess & { session?: boolean; tool?: boolean };

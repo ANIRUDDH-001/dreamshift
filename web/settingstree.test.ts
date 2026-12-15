@@ -39,7 +39,7 @@ test("a section with a parent is a page inside it, and goes with it", () => {
 });
 
 test("a runtime condition hides a section, never moves or renames it", () => {
-  const list = webSettingsSections((k) => k, { memory: false, connectors: { id: "logins", keys: "⇧M" } }, { connectors: [{ id: "folders", label: "Per folder" }] });
+  const list = webSettingsSections((k) => k, { memory: false, connectors: { id: "logins", keys: "⇧⌘L" } }, { connectors: [{ id: "folders", label: "Per folder" }] });
   assert.ok(!list.some((s) => s.id === "memory"));
   const at = list.findIndex((s) => s.id === "logins");
   assert.equal(list[at].label, "Connectors");

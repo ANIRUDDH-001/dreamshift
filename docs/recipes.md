@@ -8,7 +8,7 @@ Every weekday morning Taskdesk asks GitHub for the newest issue of a repository.
 
 It judges new issues only: a later comment on an old issue, such as an offer to help, is not seen.
 
-**What you need:** a running Taskdesk and a model account (**⇧A**). A public repository needs no GitHub sign-in.
+**What you need:** a running Taskdesk and a model account (**⇧⌘A**). A public repository needs no GitHub sign-in.
 
 ### 1. Ask for it
 

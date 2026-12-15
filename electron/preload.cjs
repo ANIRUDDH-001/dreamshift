@@ -63,7 +63,7 @@ const calls = {
   // The first-start permissions screen: Taskdesk's own macOS permissions, and ask for one (prompt or System Settings pane).
   permissions: () => ipcRenderer.invoke('permissions:status'),
   askPermission: (kind) => ipcRenderer.invoke('permissions:ask', String(kind)),
-  // Update Now (⇧U, ⌘K): the newest Taskdesk for this computer. Answers 'restarting', 'downloading', 'latest', 'error',
+  // Update Now (⇧⌘U, ⌘K): the newest Taskdesk for this computer. Answers 'restarting', 'downloading', 'latest', 'error',
   // 'off' (Windows, Linux), 'notice' (a Linux .deb/.rpm: it opened the download) or true/false (Mac). The Mac runs its
   // update job; Windows and the Linux AppImage update themselves from GitHub Releases (updater.cjs).
   updateNow: () => ipcRenderer.invoke('update:now'),
@@ -72,7 +72,7 @@ const calls = {
   startAtLogin: () => ipcRenderer.invoke('app:start-at-login'),
   ...updateProgress,
   // The app's own update, downloaded in the background and applied at the next start: { version } or null, and every
-  // change (main.cjs 'update:app-state'). The page shows it is ready; Update Now (⇧U) restarts into it.
+  // change (main.cjs 'update:app-state'). The page shows it is ready; Update Now (⇧⌘U) restarts into it.
   appUpdate: () => ipcRenderer.invoke('update:app-state'),
   onAppUpdate: (cb) => {
     const on = (_e, u) => cb(u);

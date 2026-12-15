@@ -10,7 +10,7 @@ Talk to your Taskdesk agent from WhatsApp, like to an assistant in a chat. You w
 
 ## Link a number
 
-1. Open Taskdesk › Settings › Chat apps › WhatsApp (key `⇧H`, or ⌘K › "Add WhatsApp").
+1. Open Taskdesk › Settings › Chat apps › WhatsApp (key `⇧⌘H`, or ⌘K › "Add WhatsApp").
 2. **Step 1:** type your own WhatsApp number with its country code (e.g. `+1 555 0100`). It goes on **Who may write to the assistant** and is never linked.
 3. **Step 2:** set up the second WhatsApp (WhatsApp Business with a second number) and tick that you did.
 4. **Step 3:** choose **QR code** (or **Code by phone number** when you cannot scan this screen). In the second WhatsApp: Settings › Linked devices › Link a device. Scan the QR code, or tap "Link with phone number instead" and type the 8-character code.

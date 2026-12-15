@@ -1,6 +1,6 @@
 // A Bot's work list in the details panel (web/worklist.ts, docs/bots.md "Work list"): what it does now, what waits,
 // and what runs on a schedule, in tabs Now · Backlog · Schedule · Done. The Bot keeps the list itself through the api
-// tool; its owner and team change it here. Keys: ⇧E adds work (opens the panel on Backlog), ⌘K "Bot work: …" opens a tab.
+// tool; its owner and team change it here. Keys: ⌘E adds work (opens the panel on Backlog), ⌘K "Bot work: …" opens a tab.
 import { useEffect, useRef, useState } from 'react';
 import { history, quiet, record, undoable, type UndoStep } from './undo.ts';
 import { api, type Task, type WorkflowJob } from './api.ts';
@@ -99,10 +99,10 @@ function RoutineRow({ task, j }: { task: Task; j: WorkflowJob }) {
           {j.paused ? <span className="work-rtag">{tr('paused')}</span> : j.failures ? <span className="work-rtag warn" data-tip={tr('Runs in a row that ended with Failed:; at 3 the job pauses')}>{tr('{n} failed', { n: j.failures })}</span> : null}
         </button>
         <span className="work-ricons">
-          <IconButton size="sm" label={tr('Run now')} disabled={!mine || !!task.busy} tip={task.busy ? tr('The agent is working') : tr('Run now: a run at once, without the gate; the schedule stays · ⇧F')} onClick={() => runJobNow(task, j)}>
+          <IconButton size="sm" label={tr('Run now')} disabled={!mine || !!task.busy} tip={task.busy ? tr('The agent is working') : tr('Run now: a run at once, without the gate; the schedule stays · ⇧⌘F')} onClick={() => runJobNow(task, j)}>
             <I.play />
           </IconButton>
-          <IconButton size="sm" on={!!j.paused} label={j.paused ? tr('Resume') : tr('Pause')} disabled={!mine} tip={j.paused ? tr('Resume: it runs on its schedule again · ⇧Z') : tr('Pause: no runs until you resume it · ⇧Z')} onClick={() => toggleJob(task, j)}>
+          <IconButton size="sm" on={!!j.paused} label={j.paused ? tr('Resume') : tr('Pause')} disabled={!mine} tip={j.paused ? tr('Resume: it runs on its schedule again · ⌘P') : tr('Pause: no runs until you resume it · ⌘P')} onClick={() => toggleJob(task, j)}>
             <I.pause />
           </IconButton>
         </span>
@@ -172,7 +172,7 @@ function AddItem({ task, status, focus }: { task: Task; status: WorkStatus; focu
         }}
         placeholder={status === 'doing' ? tr('Add work it does now…') : tr('Add work for the Bot…')}
         aria-label={tr('Add work')}
-        data-tip={tr('Add work · ⇧E')}
+        data-tip={tr('Add work · ⌘E')}
       />
     </form>
   );

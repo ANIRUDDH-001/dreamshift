@@ -69,13 +69,13 @@ export type Task = {
   /** Where the agent runs (places.ts); missing = this Mac. */
   place?: string;
   /** The person's own context window for this task (tokens, e.g. 1M): the session compacts only near it. Missing = the
-   *  default (COMPACT_WINDOW in env.ts, 400k). Set with the `context` action (⇧K); applies from the next turn. */
+   *  default (COMPACT_WINDOW in env.ts, 400k). Set with the `context` action (⇧⌘K); applies from the next turn. */
   contextWindow?: number;
   /** The person's picks of the model's options (reasoning, Fast mode, Ultracode, service tier; web/modeloptions.ts).
    *  Missing or {} = the model's defaults (or the routing mode's). Set with the `traits` action; applies from the next
    *  turn. Claude (the Claude provider) and Codex read it in runner.ts. */
   traits?: Traits;
-  /** A priority task (`priority` action, ⇧X): pinned at the top of its list, its cards drop in as a pop-up over other
+  /** A priority task (`priority` action, ⇧⌘X): pinned at the top of its list, its cards drop in as a pop-up over other
    *  tasks (web/Peek.tsx) and push as time-sensitive. `until` ends it by itself (null: until turned off); see
    *  `isPriority` in web/priority.ts. */
   priority?: { at: number; until: number | null } | null;

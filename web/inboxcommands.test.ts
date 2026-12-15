@@ -12,7 +12,7 @@ test("a mail: every command with its key, star or unstar, read or unread, Open i
   const sources = [src("g", "email", "google-a"), src("s", "slack", "slack-a")];
   const c = inboxCommands({ thread: thread({ unread: true }), open: true, starred: true, sources });
   const keyed = Object.fromEntries(c.filter((x) => x.keys).map((x) => [x.act, x.keys]));
-  assert.deepEqual(keyed, { done: "E", snooze: "H", reply: "R", all: "↵", forward: "F", star: "S", label: "L", trash: "#", ask: "A", read: "U", sendlater: "⌘⇧↵", remind: "⇧H", open: "⇧O", compose: "C", "snippet:insert": "⌘;" });
+  assert.deepEqual(keyed, { done: "E", snooze: "H", reply: "R", all: "↵", forward: "F", star: "S", label: "L", trash: "#", ask: "A", read: "U", sendlater: "⌘⇧↵", remind: "⇧⌘H", open: "⇧⌘O", compose: "C", "snippet:insert": "⌘;" });
   assert.equal(c.find((x) => x.act === "star")?.label, "Unstar");
   assert.equal(c.find((x) => x.act === "open")?.label, "Open in Gmail");
   assert.ok(!c.some((x) => x.act === "search"), "no search inside a thread");

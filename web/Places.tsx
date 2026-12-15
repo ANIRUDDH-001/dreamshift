@@ -1,4 +1,4 @@
-// Places: where an agent runs. This computer, another machine over SSH (same account, connectors and logins), or Auto (⇧P).
+// Places: where an agent runs. This computer, another machine over SSH (same account, connectors and logins), or Auto (⇧⌘P).
 // A Taskdesk server is not a place: a computer joins it with its invite link (electron/connect.cjs, docs/deploy.md).
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ariaKeys } from "./keys.ts";
@@ -99,7 +99,7 @@ export function PlacePicker({ places, current, onPick, onClose }: { places: Plac
 }
 
 /**
- * ⇧P: where this task runs (with a task), or the places and the default for new tasks (without one).
+ * ⇧⌘P: where this task runs (with a task), or the places and the default for new tasks (without one).
  * Also adds and removes places.
  */
 export function PlacesDialog({ task, onClose, onDone, title, startAdding = false }: { task?: Task | null; onClose: () => void; onDone: (message: string) => void; /** the heading on Settings › Environments */ title?: ReactNode; /** open with the form to add one */ startAdding?: boolean }) {
@@ -115,7 +115,7 @@ export function PlacesDialog({ task, onClose, onDone, title, startAdding = false
   // A task runs on one place; Auto is for new tasks only.
   const places = task && all ? all.filter((p) => p.id !== AUTO) : all;
   // Settings (no task): the server, then My devices: the Taskdesk network's devices and the computers and SSH machines that run
-  // tasks, each machine once (devicegroups.ts). ⇧P for a task lists the places only.
+  // tasks, each machine once (devicegroups.ts). ⇧⌘P for a task lists the places only.
   const grouped = !task;
   const [meshDevices, setMeshDevices] = useState<MeshDevice[]>([]);
   useEffect(() => {

@@ -50,7 +50,7 @@ export const DE_SENDTIME: Record<string, string> = {
   'Reminder removed': 'Erinnerung entfernt',
   '⌘⇧↵': '⌘⇧↵',
   'Send later: tomorrow 8:00, Monday 8:00, in 1 hour or a time you type': 'Später senden: morgen 8:00, Montag 8:00, in 1 Stunde oder eine eingegebene Zeit',
-  '⇧H   or   ⌘⇧H  (in a reply or New mail)': '⇧H   oder   ⌘⇧H  (in einer Antwort oder Neuen Mail)',
+  '⇧⌘H   or   ⌘⇧H  (in a reply or New mail)': '⇧⌘H   oder   ⌘⇧H  (in einer Antwort oder Neuen Mail)',
   'Remind me if no reply: 1 day, 3 days, 1 week or a time': 'Erinnern, wenn keine Antwort kommt: 1 Tag, 3 Tage, 1 Woche oder eine Zeit',
   'Z  (after Send)': 'Z  (nach Senden)',
   'Undo send: the text goes back into the compose': 'Senden rückgängig: der Text kommt zurück in den Entwurf',

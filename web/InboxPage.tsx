@@ -40,6 +40,7 @@ import {
   type InboxView,
 } from "./inbox-rules.ts";
 import { isTyping, inOverlay } from "./typing.ts";
+import { cmdKey } from "./keys.ts";
 import { useConfirm } from "./ConfirmDialog.tsx";
 import { highlight, marksOf, parseSearch, searchThreads, snippetOf } from "./inboxsearch.ts";
 import { quote, recordCant, undoable } from "./undo.ts";
@@ -624,6 +625,12 @@ export function InboxList(props: {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (inOverlay(e)) return; // an open dropdown or menu has its own keys
+      // ⇧⌘O: open the selected conversation in Gmail or Slack (before "Only my chats", which has the same key outside the Inbox).
+      if (cmdKey(e) === "⇧⌘O" && !typing() && selected?.url && !document.querySelector(".scrim")) {
+        e.preventDefault();
+        e.stopPropagation();
+        return act("open");
+      }
       if (typing() || e.metaKey || e.ctrlKey || e.altKey || document.querySelector(".scrim")) return;
       const take = () => {
         e.preventDefault();
@@ -640,7 +647,6 @@ export function InboxList(props: {
       }
       if (k === "/" && view !== "channels") return take(), openSearch();
       if (k === "c" && sources.some((x) => x.channel === "email" && x.connector)) return take(), act("compose");
-      if (k === "O" && selected?.url) return take(), act("open");
       if (k === "u" && selected) return take(), act(selected.unread ? "read" : "unread");
       if (searching) {
         if (k === "Escape") return take(), closeSearch();
@@ -943,7 +949,7 @@ function Offers({ offers, reload, flash }: { offers: Offer[] | null; reload: () 
         </div>
       )}
       <p className="muted">
-        {offers.length ? tr("Another account?") : tr("No Gmail or Slack connector to add.")} {tn("Connect Gmail or Slack under Connectors ({key}); it shows here then.", { key: <Kbd>⇧M</Kbd> })}
+        {offers.length ? tr("Another account?") : tr("No Gmail or Slack connector to add.")} {tn("Connect Gmail or Slack under Connectors ({key}); it shows here then.", { key: <Kbd>⇧⌘L</Kbd> })}
       </p>
       <p className="muted">
         {tn("These are your own accounts. To write with your personal assistant itself (its own WhatsApp, Telegram, Slack, Discord or mailbox), see {link}.", { link: <a href="#/settings/whatsapp">{tr("Settings › Chat apps")}</a> })}
@@ -1295,7 +1301,7 @@ export function InboxThreadPane(props: {
   const onSlackMembers = useCallback((m: Member[]) => (slackMembers.current = m), []);
   const [compose, setCompose] = useState<Compose>({ mode: "all" });
   const [fwdText, setFwdText] = useState("");
-  // Send timing (SendTiming.tsx): "Remind me if no reply" for the next send, its menu (⇧H), Send later's picker (⌘⇧↵).
+  // Send timing (SendTiming.tsx): "Remind me if no reply" for the next send, its menu (⇧⌘H), Send later's picker (⌘⇧↵).
   const [remind, setRemind] = useState<Remind | null>(null);
   const [remindOpen, setRemindOpen] = useState(false);
   const [laterOpen, setLaterOpen] = useState(false);
@@ -1700,7 +1706,7 @@ export function InboxThreadPane(props: {
         e.preventDefault();
         e.stopPropagation();
       };
-      // Send later (⌘⇧↵) and "Remind me if no reply" (⌘⇧H; ⇧H outside the text), also while typing.
+      // Send later (⌘⇧↵) and "Remind me if no reply" (⌘⇧H; ⇧⌘H outside the text), also while typing.
       const canSend = !!t && t.draft?.state !== "sending";
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && e.shiftKey && canSend) return take(), setLaterOpen(true);
       if ((e.key === "h" || e.key === "H") && (e.metaKey || e.ctrlKey) && e.shiftKey) return take(), setRemindOpen((x) => !x);
@@ -1719,14 +1725,12 @@ export function InboxThreadPane(props: {
       }
       // ⌘↵ sends from anywhere in the thread; a plain ↵ never sends (one ↵ opens the thread, a second must not send it).
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !typing() && t?.draft && t.draft.state !== "sending") return take(), sendIt();
-      if (e.key === "R" && e.shiftKey && !typing() && !e.metaKey && !e.ctrlKey) return take(), startCompose("all");
-      if (e.key === "H" && e.shiftKey && !typing() && !e.metaKey && !e.ctrlKey && !e.altKey) return take(), setRemindOpen((x) => !x);
+      if (cmdKey(e) === "⇧⌘O" && !typing() && t?.url) return take(), runAct("open");
       if (typing() || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key;
       if (props.inList && (k === "Escape" || k === "j" || k === "k" || k === "e")) return;
       if (k === "Escape") return take(), props.onBack();
       if (k === "c" && !props.inList && data.sources.some((x) => x.channel === "email" && x.connector)) return take(), runAct("compose");
-      if (k === "O" && t?.url) return take(), runAct("open");
       const i = list.findIndex((x) => x.id === id);
       if (k === "j") return take(), list[i + 1] && props.onOpen(list[i + 1].id);
       if (k === "k") return take(), i > 0 && props.onOpen(list[i - 1].id);
@@ -2168,7 +2172,7 @@ export function InboxThreadPane(props: {
             <IconButton size="sm" label={tr("Send later")} tip={tr("Send later · ⌘⇧↵")} disabled={fwd ? !cTo.includes("@") : sending || !draft.trim()} onClick={() => setLaterOpen(true)}>
               <I.clock />
             </IconButton>
-            <RemindControl value={remind} onChange={setRemind} open={remindOpen} setOpen={setRemindOpen} keyHint="⇧H" />
+            <RemindControl value={remind} onChange={setRemind} open={remindOpen} setOpen={setRemindOpen} keyHint="⇧⌘H" />
             {fwd ? (
               <Button variant="ghost" size="sm" onClick={() => (setCompose({ mode: "all" }), setFwdText(""))}>
                 {tr("Cancel")}
@@ -2218,7 +2222,7 @@ export function InboxThreadPane(props: {
           <div className="snd-hints">
             <span>{tn("{key} send", { key: <Kbd>⌘↵</Kbd> })}</span>
             <span>{tn("{key} send later", { key: <Kbd>⌘⇧↵</Kbd> })}</span>
-            <span>{tn("{key} remind me if no reply", { key: <Kbd>⇧H</Kbd> })}</span>
+            <span>{tn("{key} remind me if no reply", { key: <Kbd>⇧⌘H</Kbd> })}</span>
           </div>
         </div>
         {laterOpen && <TimePicker onPick={(r) => (setLaterOpen(false), r.at && sendIt(r.at))} onClose={() => setLaterOpen(false)} />}

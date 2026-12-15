@@ -53,13 +53,17 @@ function accel(spec, platform = process.platform) {
  */
 /**
  * A key as the menu names it in a label (keys the page handles get no accelerator, see `item` in main.cjs): the Mac's
- * symbols there (⇧A, ⌘K, ⇧D, C), words elsewhere (Shift+A, Ctrl+K), so every label of one menu reads the same way.
+ * symbols there (⇧⌘A, ⌘K, ⇧⌘D, C), words elsewhere (Shift+A, Ctrl+K), so every label of one menu reads the same way.
  */
 function keyLabel(spec, platform = process.platform) {
   if (!spec) return spec;
   if (platform !== 'darwin') return accel(spec, platform);
   const sym = { Cmd: '⌘', Shift: '⇧', Alt: '⌥', Ctrl: '⌃', Enter: '↵' };
-  return spec.replace(/\b(Cmd|Shift|Alt|Ctrl)\+/g, (_, k) => sym[k]).replace(/\bEnter\b/g, sym.Enter);
+  // The Mac's order of the symbols (⌃⌥⇧⌘), whatever order the spec has: "Cmd+Shift+A" reads ⇧⌘A.
+  const order = '⌃⌥⇧⌘';
+  return spec
+    .replace(/(?:\b(?:Cmd|Shift|Alt|Ctrl)\+)+/g, (m) => [...m.split('+').filter(Boolean).map((k) => sym[k])].sort((a, b) => order.indexOf(a) - order.indexOf(b)).join(''))
+    .replace(/\bEnter\b/g, sym.Enter);
 }
 
 function serverArg(argv) {
@@ -90,7 +94,7 @@ function powershellArgs(script) {
 
 
 // The page's own keys (web/keymap.ts, Settings › Keybindings) in the menu. The menu writes keys as Electron does
-// ("Cmd+Shift+K", "Shift+D, C"); the page the Mac's way ("⇧⌘K", "⇧D C"). `specToKeys` turns a menu key into the
+// ("Cmd+Shift+K", "Cmd+Shift+D, C"); the page the Mac's way ("⇧⌘K", "⇧⌘D C"). `specToKeys` turns a menu key into the
 // page's text, `keysToSpec` back (null: no single accelerator, e.g. a sequence or no key).
 const SPEC_MODS = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Cmd: '⌘' };
 const SPEC_NAMED = { Enter: '↵', Escape: 'esc', Backspace: '⌫', Delete: '⌦', Up: '↑', Down: '↓', Left: '←', Right: '→', Space: 'Space', Tab: 'Tab' };

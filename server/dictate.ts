@@ -92,7 +92,7 @@ const CLOUD_STT_RETRY = process.env.TASKDESK_STT_RETRY_MODEL || 'whisper-1';
 /** Voice messages on OpenRouter ("off": never). */
 const VOICE_STT = process.env.TASKDESK_VOICE_STT_MODEL || 'mistralai/voxtral-small-transcribe-3-0';
 /** The OpenRouter key for a person's transcriptions on a server: the server's own, else the key the person stored for
- *  the OpenRouter provider (⇧A). Never on a Mac: its audio stays on the Mac (whisper.cpp) unless an OpenAI key is set. */
+ *  the OpenRouter provider (⇧⌘A). Never on a Mac: its audio stays on the Mac (whisper.cpp) unless an OpenAI key is set. */
 function openRouterKey(person: string | null | undefined): string | null {
   if (VOICE_STT === 'off' || caps.keychain) return null;
   const own = process.env.TASKDESK_SECRET_OPENROUTER_KEY?.trim();

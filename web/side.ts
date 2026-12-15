@@ -1,5 +1,5 @@
 // To-dos beside a task (docs/todos.md "Beside a task"): the person keeps a task's chat open and has the whole To-dos
-// page next to it, half and half. ⇧J shows the to-dos there; the same key again hides them. The choice and the width stay when another task opens and after a reload (this
+// page next to it, half and half. ⌘J shows the to-dos there; the same key again hides them. The choice and the width stay when another task opens and after a reload (this
 // device, local storage `side` and `sideWidth`). Pure rules, tested in side.test.ts.
 
 /** Whether the to-dos showed beside the task (local storage `side`). */

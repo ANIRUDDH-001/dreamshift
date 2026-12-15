@@ -10,7 +10,7 @@
 #   local (default)          pair with the Taskdesk on this Mac (mobile-pair.sh)
 #   skip                     keep the pairing the app already has (e.g. with a Taskdesk server)
 #   taskdesk://pair?…        pair with this link (from the server's mobile-pair.sh); it holds the token, keep it private
-#   taskdesk://join?…        a server on the Taskdesk network (docs/mesh.md): its phone invite link (⇧I, or Settings ›
+#   taskdesk://join?…        a server on the Taskdesk network (docs/mesh.md): its phone invite link (⌘Y, or Settings ›
 #                            Places › Taskdesk network › Add a phone); joins and pairs, no Tailscale on the phone
 # TASKDESK_OTA: install over the air from a Taskdesk server instead of by cable or Wi-Fi from this Mac:
 #   ssh-host:/dir (e.g. myserver:/srv/ota/alice). The script builds here, copies the app, manifest.plist and index.html

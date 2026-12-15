@@ -210,7 +210,7 @@ test('pure: events, settings, items, the note', () => {
   assert.equal(j.kitImport(b as never), null);
   const note = j.movedNote({ name: 'Sina Example', from: 'laptop', result: { moved: ['your name (Sina)'], signIn: [{ id: 'claude', account: null }], failed: [] }, claudeReady: true, githubReady: false, security: true });
   assert.match(note.split('\n')[0], /^Moved from laptop to this server/);
-  assert.doesNotMatch(note, /⇧A › Add account/, 'Claude is ready here: no sign-in line');
+  assert.doesNotMatch(note, /⇧⌘A › Add account/, 'Claude is ready here: no sign-in line');
   assert.match(note, /POST \/api\/server-security/);
   // #1282: the first person of a new server is "Admin" until they say their name: the note never calls them that.
   const admin = j.movedNote({ name: 'Admin', from: 'laptop', result: { moved: [], signIn: [], failed: [] }, claudeReady: true, githubReady: false, security: false });

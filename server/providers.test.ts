@@ -184,7 +184,7 @@ test('plain words for a model Claude Code cannot run: which model, why, where to
   );
   assert.equal(
     cannotRunText('gemma4:e4b', claude, [claude]),
-    'Claude Code cannot run the model gemma4:e4b on Claude: it runs Claude models only. Pick a Claude model: ⌘⇧M (⌘K → Model…). A local model needs Ollama or LM Studio first (⇧A).',
+    'Claude Code cannot run the model gemma4:e4b on Claude: it runs Claude models only. Pick a Claude model: ⌘⇧M (⌘K → Model…). A local model needs Ollama or LM Studio first (⇧⌘A).',
   );
   assert.equal(
     cannotRunText('gemma4:e4b', ollama, [claude, ollama]),

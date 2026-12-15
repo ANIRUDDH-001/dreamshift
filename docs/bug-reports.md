@@ -29,7 +29,7 @@ below do not change. Details: [care.md, "Report upstream"](care.md#4-report-upst
 
 ## What a person sees
 
-- **Report a bug** everywhere: ⌘K "Report a bug" and the key ⇧Q on the web and the desktop app (also its Help menu, "Report a Bug…"),
+- **Report a bug** everywhere: ⌘K "Report a bug" and the key ⌘. on the web and the desktop app (also its Help menu, "Report a Bug…"),
   the `?` help, a task's menu (the report is then about that task), and the error screen of a crashed window. On the
   phones: Settings › Report a bug, and a task's menu (…) › Report a bug.
 - The report sheet: Bug or Idea, a text field ("What happened?"), an optional email for a reply, and switches for what

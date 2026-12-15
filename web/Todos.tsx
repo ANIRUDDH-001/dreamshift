@@ -2,7 +2,7 @@
 // included: they are issues too), in one list ordered by due date (Overdue, Today, Next 7 days, Later, No date),
 // filtered by group. The sidebar keeps one row with the count of my open ones that opens the To-dos page (#/todos,
 // G T, web/Issues.tsx); the phone-sized window's To-dos tab shows this list. A row ticks with its box; a click opens
-// the editor (text, notes, group, due date and time, reminders). New to-do: + or ⇧T. Groups: the chips above the
+// the editor (text, notes, group, due date and time, reminders). New to-do: + or ⌘D. Groups: the chips above the
 // list, + adds one, ⋯ renames, recolours or removes them. Reminders fire on the server (server/todos.ts) as a push to
 // the phones; the open app shows a note (App.tsx `todo-due`).
 import { DatePick, TimePick } from "./DatePick.tsx";
@@ -44,7 +44,7 @@ const store = {
   },
 };
 
-/** Live updates: App.tsx fires this on the service's `todos` message; ⇧T and the palette fire NEW_TODO. */
+/** Live updates: App.tsx fires this on the service's `todos` message; ⌘D and the palette fire NEW_TODO. */
 export const TODOS_EVENT = "taskdesk:todos";
 /** After an undo: every list of to-dos loads again (this one, the To-dos page). */
 const reload = () => void window.dispatchEvent(new Event(TODOS_EVENT));
@@ -85,7 +85,7 @@ type TodosProps = { tasks: Task[]; /** every task shown, to find the one an agen
 
 /**
  * `side`: the sidebar's row (counts, + new to-do), a click opens the page. `list`: the whole list (the page, the
- * phone's To-dos tab). `listen`: this one opens the editor on ⇧T (only one mounted copy may).
+ * phone's To-dos tab). `listen`: this one opens the editor on ⌘D (only one mounted copy may).
  */
 export function YourTodos({ tasks, all, onOpen, onTick, onError, mode, onPage, sel, listen = true, onHide }: TodosProps & { mode: "side" | "list"; onPage?: () => void; sel?: boolean; listen?: boolean; onHide?: () => void }) {
   const tr = useT();
@@ -265,7 +265,7 @@ export function YourTodos({ tasks, all, onOpen, onTick, onError, mode, onPage, s
             {allOpen.length > 0 && <span className="count">{allOpen.length}</span>}
           </button>
           {onHide && <SideHide name={tr("To-dos")} onHide={onHide} className="beside-add" />}
-          <IconButton size="sm" className="todos-add" tip={tr("New to-do · ⇧T")} label={tr("New to-do")} onClick={() => setEditing("new")}>
+          <IconButton size="sm" className="todos-add" tip={tr("New to-do · ⌘D")} label={tr("New to-do")} onClick={() => setEditing("new")}>
             <I.plus />
           </IconButton>
         </div>
@@ -312,7 +312,7 @@ export function YourTodos({ tasks, all, onOpen, onTick, onError, mode, onPage, s
                 {tr("+ Group")}
               </Button>
             )}
-            <Button variant="primary" size="sm" className="todos-new" icon={<I.plus />} tip={tr("New to-do · ⇧T")} onClick={() => setEditing("new")}>
+            <Button variant="primary" size="sm" className="todos-new" icon={<I.plus />} tip={tr("New to-do · ⌘D")} onClick={() => setEditing("new")}>
               {tr("New to-do")}
             </Button>
           </div>

@@ -345,7 +345,7 @@ apps: "The Claude account hit its usage limit. Switch the account and the task g
 "The Claude login expired. Sign in again (or switch the account), then reply to go on." with **Sign in again**. After a
 failed turn it says "{provider} could not finish the turn. Taskdesk goes on when another subscription has room." and
 the task list row shows "!" and "Turn failed"; for a removed provider "{provider} was removed. Pick another model to go
-on." and the row keeps the gauge with "No model". The web opens ⇧A; the phone apps open their account list: "Use this account" puts it first
+on." and the row keeps the gauge with "No model". The web opens ⇧⌘A; the phone apps open their account list: "Use this account" puts it first
 (`POST /api/accounts/switch`), "Sign in again" on a rejected login starts Taskdesk's automatic re-login
 (`POST /api/accounts/:id/relogin`, shared server). These two are the only account changes the phone may make
 (`allowed` in `server/mobile.ts`).

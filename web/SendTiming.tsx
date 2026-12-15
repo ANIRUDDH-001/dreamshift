@@ -1,6 +1,6 @@
 // Send timing in the Inbox (docs/inbox.md "Send timing"): Undo send, Send later and "Remind me if no reply". The
 // service holds every send (server/inboxsend.ts); this file is the page's side: one call to send (`sendTimed`), the
-// "Sending… Undo (Z)" toast with its countdown, the Send later picker (⌘⇧↵), the "Remind me" control (⇧H, ⌘⇧H while
+// "Sending… Undo (Z)" toast with its countdown, the Send later picker (⌘⇧↵), the "Remind me" control (⇧⌘H, ⌘⇧H while
 // typing), a conversation's "Scheduled for …" line, the Scheduled view and the undo window's row in Settings.
 // The rules are pure in sendlater.ts. Styles: css/inbox-send.css.
 import { ariaKeys } from "./keys.ts";
@@ -354,7 +354,7 @@ export const remindLabel = (r: Remind, tr: (k: string, v?: Record<string, string
   return p ? tr(p.label) : r.at ? whenAt(r.at) : "";
 };
 
-/** The compose's "Remind me" chip and its menu (1 day / 3 days / 1 week / custom). `open` is the parent's, so ⇧H opens it. */
+/** The compose's "Remind me" chip and its menu (1 day / 3 days / 1 week / custom). `open` is the parent's, so ⇧⌘H opens it. */
 export function RemindControl({ value, onChange, open, setOpen, keyHint }: { value: Remind | null; onChange: (r: Remind | null) => void; open: boolean; setOpen: (v: boolean) => void; keyHint: string }) {
   const tr = useT();
   const [custom, setCustom] = useState(false);

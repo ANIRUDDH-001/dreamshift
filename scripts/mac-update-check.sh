@@ -20,7 +20,7 @@
 # newest build as that app looks for it (no newer one: the check only verifies the app as is). An app from before the
 # v… releases carried the desktop files reads the old way (desktop-v releases, the pointers desktop-beta /
 # desktop-stable, which name the bridge until 2027-03-31), so it is expected to end there.
-# --update-now: the app installs through its own menu item Update Now (⇧U: quitAndInstall; ShipIt starts
+# --update-now: the app installs through its own menu item Update Now (⇧⌘U: quitAndInstall; ShipIt starts
 # the new app afterwards), not by a plain quit. --mesh: the app is set to a Taskdesk network server (a fake one: its
 # helper never connects), and the moment the quit stops the helper, another program takes the helper's port. Before the
 # fix (#926, #929) any network check during the quit then moved the app to another port and started it again; a "from"
@@ -183,7 +183,7 @@ while time.time() < end:
   HOLDER=$!
 fi
 if [ $UPDATE_NOW = 1 ]; then
-  # Update Now from the app's own menu (Taskdesk › Update Now, ⇧U: with a downloaded update quitAndInstall), as the person does.
+  # Update Now from the app's own menu (Taskdesk › Update Now, ⇧⌘U: with a downloaded update quitAndInstall), as the person does.
   clicked=$(osascript <<'APPLESCRIPT' 2>&1 || true
 tell application "System Events"
   tell process "Taskdesk"

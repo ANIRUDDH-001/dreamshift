@@ -1,4 +1,4 @@
-// Hire a Bot (⇧N, #/bots/new[/<template>]; docs/bots.md "UI"). Two layouts of one page, by the width of the window:
+// Hire a Bot (G H, #/bots/new[/<template>]; docs/bots.md "UI"). Two layouts of one page, by the width of the window:
 // - wide (catalog): the templates as a searchable list on the left (Blank Bot, then Popular, then by area), the chosen Bot on the right.
 // - narrow (two steps): first Blank Bot and the template cards, then one page for the chosen Bot.
 // The page asks only for the job and, optionally, where the Bot works (company, team, folder: WhereRow). Name, face,

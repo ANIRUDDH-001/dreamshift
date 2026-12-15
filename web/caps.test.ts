@@ -15,20 +15,20 @@ const make = (over: Partial<Caps> = {}): Caps => ({ ...serverCaps(null), server:
 
 test('an older server without caps: everything shows as before', () => {
   const c = make({ server: true });
-  for (const k of ['⇧I', '⇧B', '⌃⌥R', '⇧D']) assert.equal(helpRowShown(k, c), true, k);
+  for (const k of ['⌘Y', '⇧⌘B', '⌃⌥R', '⇧⌘D']) assert.equal(helpRowShown(k, c), true, k);
 });
 
 test('a plain Mac in a browser: no iPhone, no Taskdesk Chrome, no voice, no update, no Mac app keys', () => {
   const c = make({ ...serverCaps({ serverLinked: false, mobile: false, push: false, dictation: false, awakeReady: false }) });
-  for (const k of ['⇧I', '⇧B', '⌃⌥R', '⇧U', '⌥⌘P', '⇧D']) assert.equal(helpRowShown(k, c), false, k);
-  assert.equal(helpRowShown('⇧W', c), true);
+  for (const k of ['⌘Y', '⇧⌘B', '⌃⌥R', '⇧⌘U', '⌥⌘P', '⇧⌘D']) assert.equal(helpRowShown(k, c), false, k);
+  assert.equal(helpRowShown('⌘S', c), true);
   assert.equal(helpRowShown('⌘K', c), true);
 });
 
 test('our shared server: everything it has shows', () => {
   const c = make({ server: true, electron: true, updater: true, multiplayer: true, incognito: true });
-  for (const k of ['⇧I', '⇧B', '⇧V', '⌃⌥R', '⇧U', '⌥⌘P', '⇧D']) assert.equal(helpRowShown(k, c), true, k);
-  assert.equal(helpRowShown('⇧W', c), false);
+  for (const k of ['⌘Y', '⇧⌘B', '⇧⌘V', '⌃⌥R', '⇧⌘U', '⌥⌘P', '⇧⌘D']) assert.equal(helpRowShown(k, c), true, k);
+  assert.equal(helpRowShown('⌘S', c), false);
   assert.equal(has('incognito', c), true);
   assert.equal(has('logins', c), true);
 });
@@ -38,17 +38,17 @@ test('a Mac linked to a server shows its Taskdesk Chrome', () => {
   assert.equal(has('browser', make({ serverLinked: false })), false);
 });
 
-test('a mesh-only server (no Tailscale listener) still offers Phone app and ⇧I', () => {
+test('a mesh-only server (no Tailscale listener) still offers Phone app and ⌘Y', () => {
   const c = make({ ...serverCaps({ mobile: false, mesh: true }), server: true });
   assert.equal(has('iphone', c), true);
   assert.equal(has('memory', c), true);
-  assert.equal(helpRowShown('⇧I', c), true);
-  assert.equal(helpRowShown('⇧J  (Memory, on a phone)', c), true);
+  assert.equal(helpRowShown('⌘Y', c), true);
+  assert.equal(helpRowShown('⌘J  (Memory, on a phone)', c), true);
 });
 
-test('a server with neither phone listener nor mesh hides Phone app and ⇧I', () => {
+test('a server with neither phone listener nor mesh hides Phone app and ⌘Y', () => {
   const c = make({ ...serverCaps({ mobile: false, mesh: false }), server: true });
   assert.equal(has('iphone', c), false);
   assert.equal(has('memory', c), false);
-  assert.equal(helpRowShown('⇧I', c), false);
+  assert.equal(helpRowShown('⌘Y', c), false);
 });

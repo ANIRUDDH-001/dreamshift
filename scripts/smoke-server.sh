@@ -57,7 +57,7 @@ ws() { curl -s -o /dev/null -w '%{http_code}' --max-time 2 -H 'Connection: Upgra
 expect "WebSocket from https://$HOST_NAME" 101 "$(ws "https://$HOST_NAME")"
 expect "WebSocket from another site" 000 "$(ws "https://evil.example")"
 
-# The server browser (⇧B). Without any Chrome on this machine the service says so and these checks are skipped.
+# The server browser (⇧⌘B). Without any Chrome on this machine the service says so and these checks are skipped.
 json() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const v=new Function("j","return "+process.argv[1])(JSON.parse(s));console.log(v)})' "$1"; }
 for _ in $(seq 1 60); do
   [ "$(curl -fs -H 'x-taskdesk: 1' "$URL/api/browser" | json 'j.profiles[0]?.state ?? j.error')" = running ] && break

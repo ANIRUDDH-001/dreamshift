@@ -281,7 +281,7 @@ export function Devices({ page, flash, reload }: { page: Extract<PwPage, { avail
         </SetRow>
       ))}
       {!computers.length && !toSetUp.length && (
-        <SetRow label={tr("Computers")} sub={page.anyComputer ? tr("Open Taskdesk on your computer, with Taskdesk up to date there, to set it up here") : tr("Connect a computer to Taskdesk first (⇧D), with Taskdesk up to date there")} />
+        <SetRow label={tr("Computers")} sub={page.anyComputer ? tr("Open Taskdesk on your computer, with Taskdesk up to date there, to set it up here") : tr("Connect a computer to Taskdesk first (⇧⌘D), with Taskdesk up to date there")} />
       )}
       {/* The paired computer as an approver of website logins from a connected password manager (Mac.tsx). */}
       <MacLogins />

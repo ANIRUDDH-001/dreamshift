@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// The server browser's live view (the same as ⇧B in Taskdesk on the web, web/Browser.tsx): the pictures of my
+/// The server browser's live view (the same as ⇧⌘B in Taskdesk on the web, web/Browser.tsx): the pictures of my
 /// browser on the server, with touch (taps, scrolling, swipes, sliders), pinch zoom, typing, the address bar and tabs.
 /// It talks to server/browser.ts through the phone listener: a one-time ticket (POST /api/browser/ticket), then the
 /// WebSocket /browser/<profile>?ticket=… with the pairing token. What is typed or pasted goes straight into the page;

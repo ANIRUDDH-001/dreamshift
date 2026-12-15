@@ -293,8 +293,8 @@ function DockAsk({ p, ask }: { p: DockProps; ask: AskEv }) {
               size="sm"
               disabled={!canDo(task, "browser")}
               onClick={() => window.dispatchEvent(new CustomEvent("taskdesk:browser", { detail: ask.browser }))}
-              tip={tipFor(task, "browser", tr("Sign in in the server browser · ⇧B"))}
-              kbd="⇧B"
+              tip={tipFor(task, "browser", tr("Sign in in the server browser · ⇧⌘B"))}
+              kbd="⇧⌘B"
             >
               {tr("Open the server browser")}
             </Button>

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { altGrText, ariaKeys, isMacLike, isPanelKey, keyText, modKey } from "./keys.ts";
+import { altGrText, ariaKeys, cmdKey, isMacLike, isPanelKey, keyText, modKey } from "./keys.ts";
 
 test("keyText: Mac symbols read the Windows way, the Mac keeps them", () => {
   const win = (s: string) => keyText(s, false);
@@ -94,4 +94,17 @@ test("AltGr characters are typing, not Ctrl shortcuts (Windows reports AltGr as 
   assert.equal(isPanelKey(k("\\", { ctrlKey: true }), false), true);
   assert.equal(isPanelKey(k("\\", { metaKey: true }), true), true);
   assert.equal(isPanelKey(k("\\", altGr), false), false, "AltGr+ß types a backslash");
+});
+
+test("cmdKey: the app's ⌘ keys (Ctrl outside the Mac) in the keymap's notation", () => {
+  const ev = (o: Partial<{ key: string; code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }>) => ({ key: "", code: "", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...o });
+  assert.equal(cmdKey(ev({ key: "d", code: "KeyD", metaKey: true }), true), "⌘D");
+  assert.equal(cmdKey(ev({ key: "A", code: "KeyA", metaKey: true, shiftKey: true }), true), "⇧⌘A");
+  assert.equal(cmdKey(ev({ key: "a", code: "KeyA", ctrlKey: true, shiftKey: true }), false), "⇧⌘A", "Ctrl+Shift+A outside the Mac");
+  assert.equal(cmdKey(ev({ key: "a", code: "KeyA", ctrlKey: true }), true), "", "⌃A on the Mac is no ⌘ key");
+  assert.equal(cmdKey(ev({ key: "a", code: "KeyA", metaKey: true, altKey: true }), true), "", "⌥ held");
+  assert.equal(cmdKey(ev({ key: "ф", code: "KeyA", ctrlKey: true }), false), "⌘A", "a Cyrillic layout: by position");
+  assert.equal(cmdKey(ev({ key: ".", code: "Period", metaKey: true }), true), "⌘.");
+  assert.equal(cmdKey(ev({ key: "Backspace", code: "Backspace", metaKey: true }), true), "⌘⌫");
+  assert.equal(cmdKey(ev({ key: "U", code: "KeyU", shiftKey: true }), true), "", "⇧U alone is no ⌘ key");
 });

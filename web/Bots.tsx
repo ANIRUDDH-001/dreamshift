@@ -3,7 +3,7 @@
 // - BotsBoard: All Bots, one card per Bot in the main pane (G B), with the templates when there is none yet. By company, and
 //   inside a company as a tree of teams and subteams (bot.unit), each with its count, what needs you and its spend.
 // - BotTiles: the stat tiles on top of a Bot's chat (outcome, shipped, budget, wake-ups).
-// - HireBot.tsx (⇧N): Hire a Bot, from a blank Bot or a template. BotSettings (⇧G on a Bot): name, face, job, budget, level, end.
+// - HireBot.tsx (G H): Hire a Bot, from a blank Bot or a template. BotSettings (⇧⌘G on a Bot): name, face, job, budget, level, end.
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { inOverlay } from "./typing.ts";
 import { uiLocale, t, useT, useTN, whenAt } from "./i18n.ts";
@@ -196,7 +196,7 @@ export function BotsSide({ bots: all, selected, board, onBoard, onOpen, onHire, 
           </span>
         </IconButton>
         {onHide && <SideHide name={tr("Bots")} onHide={onHide} className="beside-fold" />}
-        <IconButton size="sm" className="bots-hire" onClick={onHire} tip={tr("Hire a Bot · ⇧N")} label={tr("Hire a Bot")}>
+        <IconButton size="sm" className="bots-hire" onClick={onHire} tip={tr("Hire a Bot · G H")} label={tr("Hire a Bot")}>
           <I.plus />
         </IconButton>
       </div>
@@ -231,7 +231,7 @@ export function BotsSide({ bots: all, selected, board, onBoard, onOpen, onHire, 
 }
 
 /** The personal assistant on All Bots: a row like every Bot's. A click opens its chat (it is a Bot whose chat is
- *  also in WhatsApp); the gear opens WhatsApp's settings (⇧H). */
+ *  also in WhatsApp); the gear opens WhatsApp's settings (⇧⌘H). */
 function AssistantCard({ b, now, onOpen, onSettings }: { b: BotStats; now: number; onOpen: () => void; onSettings: () => void }) {
   const tr = useT();
   const wa = b.wa;
@@ -242,7 +242,7 @@ function AssistantCard({ b, now, onOpen, onSettings }: { b: BotStats; now: numbe
       pill={b.stuck ? <Badge tone="bad" className="bot-pill">{tr("Not linked")}</Badge> : b.working ? <Badge tone="ok" className="bot-pill">{tr("Working")}</Badge> : null}
       when={wa?.lastAt ? tr("last message {when}", { when: agoText(wa.lastAt, now) }) : tr("no messages yet")}
       money={<span title={tr("Claude use this week")}>{tr("{money} this week", { money: money(b.aiCost) })}</span>}
-      gear={tr("WhatsApp settings · ⇧H")}
+      gear={tr("WhatsApp settings · ⇧⌘H")}
       onOpen={onOpen}
       onSettings={onSettings}
     />
@@ -400,7 +400,7 @@ export function BotsBoard({ bots: all, archived = [], now, onOpen, onHire, onSet
             {budget > 0 ? tr("{spent} of {budget} spent this month", { spent: money(spent), budget: money(budget) }) : tr("{spent} spent this month", { spent: money(spent) })} · {tr(shipped === 1 ? "{n} PR shipped" : "{n} PRs shipped", { n: shipped })}
           </span>
         )}
-        <Button variant="primary" onClick={() => onHire()} tip={tr("Hire a Bot · ⇧N")} kbd="⇧N">
+        <Button variant="primary" onClick={() => onHire()} tip={tr("Hire a Bot · G H")} kbd="G H">
           <I.plus /> {tr("Hire a Bot")}</Button>
       </header>
       {(bots.length > 0 || archived.length > 0) && (
@@ -470,7 +470,7 @@ export function BotsBoard({ bots: all, archived = [], now, onOpen, onHire, onSet
               </Card>
             ))}
           </div>
-          <Button size="sm" onClick={() => onHire()} tip={tr("Hire a Bot · ⇧N")}>{tr("All templates, or describe your own")}</Button>
+          <Button size="sm" onClick={() => onHire()} tip={tr("Hire a Bot · G H")}>{tr("All templates, or describe your own")}</Button>
         </>
       ) : groups.length === 0 && shownArchived.length === 0 && filtered ? (
         <div className="bots-filter-empty">
@@ -704,7 +704,7 @@ export function BotTiles({ b, now, onSettings }: { b: BotStats; now: number; onS
         {tile(tr("Messages · this week"), `${wa.fromYou + wa.fromAssistant}`, `${tr("{you} from you · {it} from it", { you: wa.fromYou, it: wa.fromAssistant })}${wa.lastAt ? ` · ${tr("last {when}", { when: agoText(wa.lastAt, now) })}` : ""}`)}
         {tile(tr("Routines"), `${wa.routines.length}`, next ? tr("next: {what} {when}", { what: next.what.slice(0, 40), when: whenAt(next.nextRunAt!, now) }) : tr("none scheduled"))}
         {tile(tr("Claude use · this week"), money(b.aiCost), tr("information only"))}
-        <IconButton size="sm" className="bot-tiles-gear" onClick={onSettings} label={tr("Messenger settings")} tip={via.includes("WhatsApp") || !via.length ? tr("WhatsApp settings · ⇧H") : tr("{name} settings", { name: via[0] })}>
+        <IconButton size="sm" className="bot-tiles-gear" onClick={onSettings} label={tr("Messenger settings")} tip={via.includes("WhatsApp") || !via.length ? tr("WhatsApp settings · ⇧⌘H") : tr("{name} settings", { name: via[0] })}>
           <I.gear />
         </IconButton>
       </div>
@@ -731,7 +731,7 @@ export function BotTiles({ b, now, onSettings }: { b: BotStats; now: number; onS
           {b.tally?.checks ? `${tr("{checks} checks · {runs} runs · {quiet} quiet", { checks: b.tally.checks, runs: b.tally.runs, quiet: b.tally.quiet })} · ` : b.lastWake ? `${tr("last {when}", { when: agoText(b.lastWake, now) })} · ` : ""}{tr("level {n} {name}", { n: b.bot.level, name: tr(LEVELS[b.bot.level]) })}
         </>,
       )}
-      <IconButton size="sm" className="bot-tiles-gear" onClick={onSettings} tip={tr("Bot settings · ⇧G")} label={tr("Bot settings")}>
+      <IconButton size="sm" className="bot-tiles-gear" onClick={onSettings} tip={tr("Bot settings · ⇧⌘G")} label={tr("Bot settings")}>
         <I.gear />
       </IconButton>
     </div>
