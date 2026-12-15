@@ -143,7 +143,6 @@ export const DE_CORE: Record<string, string> = {
   'Keep the computer awake while tasks work': 'Computer wach halten, solange Aufgaben arbeiten',
   'Keeps itself healthy': 'Hält sich selbst gesund',
   'Keyboard shortcuts': 'Tastenkürzel',
-  'Language, next task, links, Quick link': 'Sprache, nächste Aufgabe, Links, Quick Link',
   'Last nightly run': 'Letzter nächtlicher Lauf',
   'Link your account': 'Konto verknüpfen',
   'Linked number': 'Verknüpfte Nummer',

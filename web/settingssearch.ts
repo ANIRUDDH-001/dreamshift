@@ -74,6 +74,14 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "notifications", label: "With no tab open", words: "web push notifications background closed tab phone android service worker test", find: "With no tab open" }, // i18n-ignore
   { section: "notifications", label: "Bring Taskdesk to the front when a task needs you", words: "focus raise window popup foreground", only: ["electron"] }, // i18n-ignore
   { section: "notifications", label: "Sound when a task needs you", words: "sound chime audio ding beep alert ping own custom mp3 upload" }, // i18n-ignore
+  { section: "notifications", label: "What reaches this device", words: "kinds types which notifications push filter mute some only questions done errors this browser web push" }, // i18n-ignore
+  { section: "notifications", label: "Questions", group: "What reaches this device", words: "notification push question ask reply waits" }, // i18n-ignore
+  { section: "notifications", label: "Approvals", group: "What reaches this device", words: "notification push approve approval request passkey login card sms protected" }, // i18n-ignore
+  { section: "notifications", label: "Done", group: "What reaches this device", words: "notification push done finished result report" }, // i18n-ignore
+  { section: "notifications", label: "Errors and limits", group: "What reaches this device", words: "notification push error errors limit usage failed problem" }, // i18n-ignore
+  { section: "notifications", label: "Back from Later", group: "What reaches this device", words: "notification push later reminder snooze back" }, // i18n-ignore
+  { section: "notifications", label: "To-do reminders", group: "What reaches this device", words: "notification push todo to-do reminder due" }, // i18n-ignore
+  { section: "notifications", label: "Logins and handovers", group: "What reaches this device", words: "notification push login connector broken handover bot" }, // i18n-ignore
   // Sessions
   { section: "behavior", label: "Chat list", words: "list order tabs bots" }, // i18n-ignore
   { section: "behavior", label: "Working chats in their own tab", group: "Chat list", words: "show working separately working as its own tab active needs you working tabs split list own tab chip" }, // i18n-ignore
@@ -103,6 +111,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "voice", label: "Apple Speech", words: "apple speech mac on device local siri dictation", find: "Speech service" }, // i18n-ignore
   { section: "voice", label: "Test dictation", words: "test it test try record transcription check speech microphone" }, // i18n-ignore
   { section: "voice", label: "Languages", words: "language languages english german deutsch spoken dictation detect multilingual" }, // i18n-ignore
+  { section: "voice", label: "Live text", words: "live text preview while you speak words realtime real-time on device on-device local browser speech recognition interim" }, // i18n-ignore
   { section: "voice", label: "Shortcuts", words: "shortcuts hotkeys keys dictation key fn hands free", find: "Hold to talk" }, // i18n-ignore
   { section: "voice", label: "Hold to talk", group: "Shortcuts", words: "shortcut hotkey key fn globe right option command control hold push to talk dictation key change", find: "Hold to talk" }, // i18n-ignore
   { section: "voice", label: "Hands-free", group: "Shortcuts", words: "shortcut hotkey key toggle start stop dictation ctrl alt d hands free", find: "Hands-free" }, // i18n-ignore

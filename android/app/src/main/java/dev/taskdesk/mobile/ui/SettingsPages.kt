@@ -265,14 +265,13 @@ internal fun VoicePage(me: Me?, isServer: Boolean, offline: Boolean, actions: Se
     }
 }
 
-/** Settings › App: the app's language and Developer tools, where links open, this device (wide screen, haptics, the
- *  quick link) and help (the welcome tour, the privacy policy). */
+/** Settings › App: the app's language and Developer tools, where links open, this device (wide screen, haptics) and
+ *  help (the welcome tour, the privacy policy). */
 @Composable
 internal fun AppPage(offline: Boolean, demo: Boolean, actions: SettingsActions, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val linksWhere by LinkOpening.where.collectAsState()
     val serverBrowser by LinkOpening.serverBrowser.collectAsState()
-    val quick by LinkOpening.quickLink.collectAsState()
     val haptics by dev.taskdesk.mobile.Haptics.on.collectAsState()
     val full by dev.taskdesk.mobile.Wide.fullWidth(ctx).collectAsState()
     val hiddenSections by dev.taskdesk.mobile.SideHide.hidden.collectAsState()
@@ -313,17 +312,7 @@ internal fun AppPage(offline: Boolean, demo: Boolean, actions: SettingsActions, 
             // Wide screen (WideFrame.kt): kept by Wide.kt like the iPhone's chatFullscreen.
             item { SwitchRow(tr(a.FULL_WIDTH), tr("A tablet, an opened foldable or the phone turned: the chat over the full width, the list hidden."), full, true) { dev.taskdesk.mobile.Wide.setFullWidth(ctx, it) } }
             item { SwitchRow(tr(a.HAPTICS), tr("A light tick when you send, and on a long press."), haptics, true) { dev.taskdesk.mobile.Haptics.set(ctx, it) } }
-            item { Text(tr(a.QUICK_LINK), color = LocalPalette.current.ink, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 6.dp)) }
-            item {
-                var text by remember { mutableStateOf(quick) }
-                OutlinedTextField(
-                    value = text, onValueChange = { text = it; LinkOpening.setQuickLink(ctx, it) },
-                    placeholder = { Text("https://…") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                )
-            }
-            item { SetFoot(tr("Quick link: a page one tap away in the task list (the building icon), e.g. your intranet. Empty: no button.") + " " + tr("This device only.")) }
+            item { SetFoot(tr("This device only.")) }
 
             item { Head(tr(a.HELP)) }
             // The server's welcome tour again (its name, use, model and GitHub steps, then the setup); not in the demo.
@@ -1120,16 +1109,6 @@ private fun ReportRow(r: BugReportRow, onOpen: (() -> Unit)?) {
     }
     Divider()
 }
-
-/** Settings › App › This device › Quick link: its button in the task list's bar, the page in a Custom Tab (it keeps its sign-ins). */
-@Composable
-internal fun QuickLinkButton() {
-    val ctx = LocalContext.current
-    val quick by LinkOpening.quickLink.collectAsState()
-    val url = SettingsRules.quickLink(quick) ?: return
-    IconButton(onClick = { LinkOpening.open(ctx, url, inApp = true) }) { Icon(Glyphs.Building, SettingsRules.hostOf(url)) }
-}
-
 
 /** Settings › App › Language: Store.setLanguage of this activity (the same Store MainActivity holds). */
 private fun setLanguage(ctx: android.content.Context, code: String) {

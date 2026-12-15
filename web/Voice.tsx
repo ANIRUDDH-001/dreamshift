@@ -11,6 +11,7 @@ import { askSpeechAgain, clock, micErrorHere, Recorder, voiceBubble, type Record
 import { clearError, dictate, dropWorking, errorOf, insertAt, previewOf, showBox, watch as watchDictation, working } from "./voicetext.ts";
 import * as recorder from "./recorder.ts";
 import { getLang, translate, useT } from "./i18n.ts";
+import { installLive, liveLocale, liveStatus, loadLiveLanguage, localRecognition, LivePreview } from "./livetext.ts";
 
 /** Speech to text for this person: works (`ready`), not set up anywhere yet (`setup`: the mic leads to Settings › Voice),
  *  or voice input turned off (`off`: no mic). Apple Speech in the desktop app on a Mac counts as ready even when the
@@ -102,7 +103,8 @@ export type Voice = {
   elsewhere: boolean;
   started: number;
   levels: number[];
-  /** Live on-device Apple Speech partial transcription while recording (grey preview in the box). */
+  /** Live text while recording (grey preview in the box): Apple Speech in the desktop app on a Mac, else the browser's
+   *  own recognition when it runs on this computer (web/livetext.ts). */
   live: string;
   error: string | null;
   start: () => Promise<void>;
@@ -129,6 +131,22 @@ function wireRecorder() {
         chunk: (id, pcm) => live.appleSpeechLiveChunk!(id, pcm),
         stop: (id) => live.appleSpeechLiveStop!(id),
       },
+    (track, onText) => {
+      const C = localRecognition();
+      if (!C) return;
+      const lang = liveLocale(loadLiveLanguage(), navigator.language || "en");
+      const preview = new LivePreview(C, lang, onText);
+      let active = true;
+      void liveStatus(lang, C).then((status) => {
+        if (!active) return;
+        if (status === "downloadable") void installLive(lang, C);
+        if (status === "available") preview.start(track);
+      }).catch(() => {});
+      return () => {
+        active = false;
+        preview.stop();
+      };
+    },
   );
   d?.onAppleSpeechLive?.(({ id, text }) => recorder.setLive(id, text));
 }

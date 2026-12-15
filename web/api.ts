@@ -1183,8 +1183,10 @@ const rawApi = {
   setFavorites: (favorites: Favorite[], _was?: Favorite[]) => call<{ favorites: Favorite[] }>('POST', '/api/settings/favorites', { favorites }),
   setWorkingChip: (on: boolean) => call<{ on: boolean }>('POST', '/api/settings/working-chip', { on }).then((r) => r.on),
   /** Web Push of this browser (server/webpush.ts): the server's VAPID key, and whether this endpoint is subscribed. */
-  webPush: (endpoint?: string) => call<{ publicKey: string | null; endpoint?: boolean }>('GET', `/api/webpush${endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : ''}`),
-  webPushSubscribe: (subscription: PushSubscriptionJSON, name: string) => call<{ ok: true }>('POST', '/api/webpush', { subscription, name }),
+  webPush: (endpoint?: string) => call<{ publicKey: string | null; endpoint?: boolean; off?: string[] }>('GET', `/api/webpush${endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : ''}`),
+  webPushSubscribe: (subscription: PushSubscriptionJSON, name: string, off?: string[]) => call<{ ok: true }>('POST', '/api/webpush', { subscription, name, ...(off ? { off } : {}) }),
+  /** The kinds of notifications this browser does not want (Settings › Notifications › What reaches this device). */
+  webPushKinds: (endpoint: string, off: string[]) => call<{ ok: true; off: string[] }>('POST', '/api/webpush/kinds', { endpoint, off }),
   webPushRemove: (endpoint: string) => call<{ ok: true }>('POST', '/api/webpush/remove', { endpoint }),
   webPushTest: (endpoint: string) => call<{ ok: boolean; status: number }>('POST', '/api/webpush/test', { endpoint }),
   saveSettings: (body: { defaultFolder?: string | null; name?: string; onboarded?: boolean; keepAwake?: boolean; awakeServer?: boolean; awakeComputerUse?: boolean; onlyMine?: boolean; sameTask?: boolean; quietFyi?: boolean; smartOrder?: boolean; namesInAppLanguage?: boolean; bringToFront?: boolean; routeMode?: RouteMode; bots?: boolean; appsBoxClosed?: boolean; voice?: boolean; useMac?: UseMac; macTasks?: number | null; captchaOnComputer?: boolean; memory?: MemoryMode; language?: Language; fullContext?: boolean; sidebar?: Sidebar; features?: FeatureSettings; fallback?: Partial<Fallback>; doneWindow?: DoneWindow; todoStyle?: TodoStyle; chatSteps?: ChatSteps | null }) => call<Settings>('POST', '/api/settings', body),  /** Taskdesk memory (server/memory.ts, docs/memory.md): the person's one store every engine shares. */

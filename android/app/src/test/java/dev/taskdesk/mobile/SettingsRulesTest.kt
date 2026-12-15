@@ -17,16 +17,6 @@ class SettingsRulesTest {
         assertEquals("Next task · Chat full width", SettingsRules.behaviorSummary(true, false, false, false, chatFullWidth = true))
     }
 
-    @Test fun quickLink() {
-        assertNull(SettingsRules.quickLink(""))
-        assertNull(SettingsRules.quickLink("   "))
-        assertEquals("https://intranet.example.com", SettingsRules.quickLink(" intranet.example.com "))
-        assertEquals("http://192.0.2.1:8080/x", SettingsRules.quickLink("http://192.0.2.1:8080/x"))
-        assertNull(SettingsRules.quickLink("ftp://example.com"))
-        assertNull(SettingsRules.quickLink("https://"))
-        assertEquals("intranet.example.com", SettingsRules.hostOf("https://intranet.example.com/a?b"))
-    }
-
     @Test fun onlyWebLinksOpenInTheApp() {
         assertTrue(SettingsRules.isWeb("https://example.com"))
         assertTrue(SettingsRules.isWeb("HTTP://example.com"))

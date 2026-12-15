@@ -255,7 +255,6 @@ fun TaskListScreen(
                 title = { if (servers != null) ServerSwitcher(servers) else Text(tr("Chats"), fontWeight = FontWeight.SemiBold) },
                 actions = {
                     if (onBrowser != null) IconButton(onClick = onBrowser) { Icon(Glyphs.Globe, tr("Server browser"), tint = p.inkMuted) }
-                    QuickLinkButton()
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = p.bg),
             )

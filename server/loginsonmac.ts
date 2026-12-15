@@ -11,7 +11,7 @@
 // one code on both that also covers the Mac's logins key (macguardsig.ts pairCode); right after it the iPhone signs that
 // key with its Mac guard key and seals each on-request token to it on the phone itself (phone listener, `setMacKey`).
 // So a key the server swapped in would show another code, and a Mac is never added without the iPhone.
-import { type LoginGrant, type MacKey, approveLogin, computerByNode, computersOf, denyLogin, getLoginGrant, loginGrantsOf, macAskOf, onLoginGrantChange, openLoginGrants } from './sitelogins.ts';
+import { type LoginGrant, type MacKey, approveLogin, boxFor, computerByNode, computersOf, denyLogin, getLoginGrant, keyAfterSwitch, loginGrantsOf, macAskOf, onLoginGrantChange, openLoginGrants, vaultsOf } from './sitelogins.ts';
 import { guardNotify, macGuardOf, onMacReady, setLoginsEvent } from './macchannel.ts';
 import { runOp, type OpRunner } from './onepass.ts';
 
@@ -44,6 +44,10 @@ export function askOnMac(g: LoginGrant): boolean {
     // A Mac only while the Computer guard is on, or with a bound key: else any agent could run commands on the computer
     // and swap the helper there.
     if (!computerTrusted(g.person, m)) continue;
+    // A key the computer switched away from (the bound key replaced it): the computer cannot open its boxes, and its
+    // answer would end the request without a token. The bound key is asked on its own (when it holds the boxes);
+    // else the phone decides.
+    if (keyAfterSwitch(g.person, m)) continue;
     const a = macAskOf(g, m.publicKey);
     if (a && guardNotify(macPerson(g.person), { t: 'logins-ask', ...a }, 'logins-ask', m.node ?? null)) any = true;
   }
@@ -97,6 +101,13 @@ export async function onMacLoginsEvent(person: string | null, m: Record<string, 
   // before.
   if (!from || !computerTrusted(p, from)) {
     console.log(`[logins] ${g.id}: an approval from the computer was refused (no computer set up, or neither the Computer guard nor a bound key)`);
+    return;
+  }
+  // The computer approves only what was sealed to its own key: a dialog it could not open (a box for a key it switched
+  // away from) carries no token, and approving with it would end the request for good. It stays open for the phone.
+  const vaults = vaultsOf(p);
+  if (g.vaults.some((slug) => !boxFor(vaults.find((v) => v.slug === slug)?.sealedComputers, from.publicKey))) {
+    console.log(`[logins] ${g.id}: the computer's approval was left out (no box for its key; the phone can approve)`);
     return;
   }
   try {

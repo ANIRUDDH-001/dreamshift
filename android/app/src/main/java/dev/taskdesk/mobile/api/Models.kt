@@ -326,10 +326,6 @@ data class ChatEvent(
 @Serializable data class MeshDevice(val id: String = "", val name: String = "", val ip: String? = null, val online: Boolean = false, val lastSeen: String? = null, val place: String? = null, val kind: String? = null, val self: Boolean? = null)
 /** POST /api/mesh/join: a one-time code (valid once, until `expires`). */
 @Serializable data class MeshJoin(val code: String = "", val expires: String = "")
-/** GET /api/mobile/pair (routes/mobile.ts): the person's own Tailscale pairing link (taskdesk://pair?host&port&token)
- *  for another phone to scan while the Taskdesk network is off; no `url`: no Tailscale on the server. */
-@Serializable data class MobilePair(val url: String? = null, val mesh: Boolean = false)
-
 /** Settings › Environments › Load (GET /api/system/history, server/loadhistory.ts; web/Load.tsx's LoadHistory): the last
  *  1, 7 or 30 days of one-minute samples as chart buckets, the stats and the verdict. */
 @Serializable data class LoadHistory(

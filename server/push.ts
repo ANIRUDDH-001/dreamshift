@@ -96,8 +96,11 @@ export function forDevice(d: Pick<Device, 'sid' | 'badgeSum'>, payload: Payload,
  *  only the token's SHA-256 (hex) on either platform. */
 const validToken = (d: Pick<Device, 'token' | 'platform'>) => (d.platform === 'fcm' ? FCM_TOKEN_RE.test(d.token) || HASH_RE.test(d.token) : TOKEN_RE.test(d.token));
 
-/** Whether this phone wants a notification of this kind. */
-export const wants = (d: Pick<Device, 'muted' | 'off'>, kind: NotifyKind) => !d.muted && !d.off?.includes(kind);
+/** Whether this phone (or browser, webpush.ts `WebSub`: no `muted`, its own `off`) wants a notification of this kind. */
+export const wants = (d: { muted?: boolean; off?: readonly string[] }, kind: NotifyKind) => !d.muted && !d.off?.includes(kind);
+
+/** The known kinds of a list from a client, in the server's order (anything else dropped). */
+export const kindsOf = (raw: unknown): NotifyKind[] => (Array.isArray(raw) ? NOTIFY_KINDS.filter((k) => (raw as unknown[]).includes(k)) : []);
 
 const DEVICES_FILE = path.join(DATA_DIR, 'push-devices.json');
 const HOSTS: Record<ApnsEnv, string> = { production: 'https://api.push.apple.com', development: 'https://api.sandbox.push.apple.com' };
@@ -175,7 +178,7 @@ export function registerDevice(input: { token?: unknown; env?: unknown; name?: u
   if (!validToken({ token, platform: fcm ? 'fcm' : undefined })) throw new Error('Bad device token');
   const env: ApnsEnv = input.env === 'production' ? 'production' : 'development';
   const name = typeof input.name === 'string' ? input.name.slice(0, 80) : undefined;
-  const off = Array.isArray(input.off) ? NOTIFY_KINDS.filter((k) => (input.off as unknown[]).includes(k)) : [];
+  const off = kindsOf(input.off);
   const sid = sidOf(input.sid);
   const d: Device = { token, env, person, ...(name ? { name } : {}), at: Date.now(), ...(input.muted === true ? { muted: true } : {}), ...(off.length ? { off } : {}), ...(fcm ? { platform: 'fcm' as const } : {}), ...(more.bundle ? { bundle: more.bundle } : {}), ...(more.project ? { project: more.project } : {}), ...(more.key ? { key: more.key } : {}), ...(more.relay ? { relay: more.relay } : {}), ...(sid ? { sid } : {}), ...(input.badgeSum === true ? { badgeSum: true as const } : {}) };
   saveDevices([...loadDevices().filter((x) => x.token !== token), d]);
@@ -521,7 +524,7 @@ function badgeFor(person: string | null): number {
 }
 
 /** The browsers (Web Push, webpush.ts) of the person a task belongs to: the same rule as the phones. */
-export const browsersFor = (task: Pick<Task, 'owner'> & PeopleTask) => (s: WebSub) => s.person === null || needsPerson(task, s.person);
+export const browsersFor = (task: Pick<Task, 'owner'> & PeopleTask, kind?: NotifyKind) => (s: WebSub) => (s.person === null || needsPerson(task, s.person)) && (!kind || wants(s, kind));
 
 /** A push text in the person's app language (Settings › App › Language): the server's own words in German from
  *  web/i18n/de/server.ts, the agent's words as they are. `message` and `previewOf` stay English (they compare). */
@@ -557,7 +560,7 @@ export async function notifyTask(task: Task, before?: View): Promise<number> {
     const title = inLang(person ?? task.owner ?? null, said.title);
     return { title: prio ? `⚡ ${title}` : title, body: inLang(person ?? task.owner ?? null, said.body) };
   };
-  const web = notifyBrowsers(browsersFor(task), (s) => ({ ...say(s.person), tag: task.id, taskId: task.id, urgent: prio || kind === 'approval' }));
+  const web = notifyBrowsers(browsersFor(task, kind), (s) => ({ ...say(s.person), tag: task.id, taskId: task.id, urgent: prio || kind === 'approval' }));
   if (!devices.length) return web;
   const card = cardOf(task, events);
   let sent = await web;
@@ -596,7 +599,7 @@ export async function retractTask(task: Task): Promise<number> {
 export async function notifyPerson(person: string, title: string, body: string): Promise<number> {
   title = inLang(person, title);
   body = inLang(person, body);
-  const web = notifyBrowsers((s) => s.person === person, { title, body, tag: 'logins' });
+  const web = notifyBrowsers((s) => s.person === person && wants(s, 'account'), { title, body, tag: 'logins' });
   if (!pushConfigured()) return web;
   let sent = await web;
   for (const d of liveDevices().filter((x) => x.person === person && wants(x, 'account'))) {
@@ -610,7 +613,7 @@ export async function notifyPerson(person: string, title: string, body: string):
 export async function notifyPersonTask(person: string, taskId: string, title: string, body: string): Promise<number> {
   title = inLang(person, title);
   body = inLang(person, body);
-  const web = notifyBrowsers((s) => s.person === person, { title, body, tag: `offer-${taskId}`, taskId });
+  const web = notifyBrowsers((s) => s.person === person && wants(s, 'question'), { title, body, tag: `offer-${taskId}`, taskId });
   if (!pushConfigured()) return web;
   let sent = await web;
   for (const d of liveDevices().filter((x) => x.person === person && wants(x, 'question'))) {
@@ -641,7 +644,7 @@ export async function notifyVault(person: string | null, title: string, body: st
 export async function notifyTodo(n: { person: string | null; key: string; title: string; body: string; ref: { todo?: string; taskId?: string; i?: number }; fire: { before: number } }): Promise<number> {
   // The title is the server's ("To-do due in 1 day"), the body the person's own to-do: only the title is translated.
   const title = inLang(n.person, n.title);
-  const web = notifyBrowsers((s) => n.person === null || s.person === null || s.person === n.person, { title, body: n.body, tag: `todo-${n.key}`, url: '/#/todos', urgent: n.fire.before === 0 });
+  const web = notifyBrowsers((s) => (n.person === null || s.person === null || s.person === n.person) && wants(s, 'todo'), { title, body: n.body, tag: `todo-${n.key}`, url: '/#/todos', urgent: n.fire.before === 0 });
   if (!pushConfigured()) return web;
   let sent = await web;
   const aps: Record<string, unknown> = { alert: { title, body: n.body }, sound: 'default', 'thread-id': 'todos' };

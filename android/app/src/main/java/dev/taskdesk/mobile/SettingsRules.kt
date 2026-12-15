@@ -22,20 +22,6 @@ object SettingsRules {
         return if (on.isEmpty()) tr("Default") else on.joinToString(" · ")
     }
 
-    /** The Quick link as a web address (https:// added when it has no scheme); null: no button. */
-    fun quickLink(s: String): String? {
-        val t = s.trim()
-        if (t.isEmpty() || t.any { it.isWhitespace() }) return null
-        val u = if (t.contains("://")) t else "https://$t"
-        val scheme = u.substringBefore("://").lowercase(Locale.ROOT)
-        if (scheme != "https" && scheme != "http") return null
-        val host = u.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#').substringAfterLast('@').substringBefore(':')
-        return if (host.isEmpty()) null else u
-    }
-
-    /** The host of a Quick link, for the button's description. */
-    fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore('?').substringAfterLast('@').substringBefore(':')
-
     /** Only web pages open in the app; mailto:, tel:, taskdesk:// and the like go to the system as before. */
     fun isWeb(url: String): Boolean {
         val s = url.substringBefore(':', "").lowercase(Locale.ROOT)

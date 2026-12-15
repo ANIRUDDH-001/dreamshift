@@ -462,8 +462,6 @@
   "CPU busy (average)": "CPU ausgelastet (Durchschnitt)",
   "Memory used (peak)": "Arbeitsspeicher belegt (Spitze)",
   "CPU at its limit": "CPU am Limit",
-  "Tailscale is not running on this server, so the phone cannot reach it.": "Tailscale läuft auf diesem Server nicht, daher erreicht ihn das Telefon nicht.",
-  "The other phone needs Tailscale on, signed in to the same tailnet. Keep it private: whoever scans it acts as you.": "Auf dem anderen Telefon muss Tailscale an sein, angemeldet im selben Tailnet. Halte ihn privat: Wer ihn scannt, handelt als du.",
   "Your computer connects 1Password vaults (its Settings › Passwords and keys). Bitwarden and KeePassXC connect here too: a vault that fills at once.": "Dein Computer verbindet 1Password-Tresore (dort unter Einstellungen › Passwörter und Schlüssel). Bitwarden und KeePassXC verbindest du auch hier: ein Tresor, der sofort ausfüllt.",
   "Bitwarden or a self-hosted Vaultwarden: Account settings › Security › Keys › View API key ({how}). Best a separate account for agents, with only the folder or collection they may use. Only items in the folder, collection or organization you name are ever read.": "Bitwarden oder ein selbst gehostetes Vaultwarden: Account settings › Security › Keys › View API key ({how}). Am besten ein eigenes Konto für Agenten, nur mit dem Ordner oder der Sammlung, die sie nutzen dürfen. Gelesen werden nur Einträge in dem Ordner, der Sammlung oder der Organisation, die du nennst.",
   "how": "so geht’s",

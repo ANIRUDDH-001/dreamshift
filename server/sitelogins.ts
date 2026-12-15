@@ -408,6 +408,15 @@ export function macKeyOf(person: string): MacKey | undefined {
   return (c?.paired?.loginsKey ? list.find((m) => m.publicKey === c.paired!.loginsKey) : undefined) ?? list[0];
 }
 
+/** The bound key that replaced this computer key on the same computer (the one-time switch to the bound key,
+ *  docs/logins.md): that computer no longer holds the old key's private half, so the old key's boxes open nothing
+ *  there. Undefined while the key is the computer's current one. */
+export function keyAfterSwitch(person: string, m: MacKey): MacKey | undefined {
+  if (m.bound) return undefined;
+  // requestedAt: when each key was made (`at` also moves when a pairing touches an old entry).
+  return computersOf(person).find((x) => x !== m && x.bound === true && x.host === m.host && (x.platform ?? 'mac') === (m.platform ?? 'mac') && x.requestedAt > m.requestedAt);
+}
+
 /** What the iPhone signs to add a Mac (the same JSON the phone makes: sorted keys). */
 export const macKeyText = (publicKey: string) => JSON.stringify({ key: publicKey, kind: 'logins-mac-key', v: 1 });
 export const pairingOf = (person: string): MacPairing | undefined => load().people[person]?.paired;
