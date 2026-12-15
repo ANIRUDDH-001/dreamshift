@@ -773,6 +773,7 @@ struct AppView: View {
     @AppStorage(LinkOpening.whereKey) private var linksWhere = ""
     @AppStorage(QuickLink.key) private var quickLink = QuickLink.fallback
     @AppStorage(Haptics.key) private var haptics = true
+    @AppStorage(SideHide.key) private var hiddenSectionsRaw = ""
     @State private var showTour = false
     @State private var error: String?
     /// Agents may use the clipboard: the person's own, read from /api/settings/personal; nil until read (or an older server).
@@ -794,6 +795,19 @@ struct AppView: View {
                 }
             } footer: {
                 Text(error ?? tr("Language: on all your devices."))
+            }
+            Section {
+                ForEach(SideRow.allCases) { row in
+                    Toggle(tr(row.label), isOn: Binding(
+                        get: { SideHide.isShown(SideHide.read(hiddenSectionsRaw), row) },
+                        set: { on in
+                            hiddenSectionsRaw = SideHide.encode(SideHide.set(SideHide.read(hiddenSectionsRaw), row, hide: !on))
+                        }
+                    ))
+                    .tint(Palette.live)
+                }
+            } header: { Text(tr(A.sidebar)) } footer: {
+                Text(tr("These switches control which sections appear on this device."))
             }
             Section {
                 // The web's choices (Ask each time, Server browser) plus the phone's two; the server browser only where

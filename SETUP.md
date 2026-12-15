@@ -107,7 +107,7 @@ Known limit: the extension has its own claude.ai login. After a Claude account s
 
 ## 5. Dictation (optional, like Wispr Flow)
 
-Hold **fn** and speak; on release the text is typed where the cursor is (Taskdesk or any other app). A short tap on fn = hands-free until the next fn press; esc cancels. To keep fn for macOS or another app, untick View › Dictation › **Hold fn / 🌐 to Dictate** (`"fn": false` in `~/.taskdesk/dictation.json`); ⌃⌥D, the mic button and an extra key still work. Speech to text uses Apple Speech on this Mac by default (on the device; nothing leaves the machine). `scripts/install.sh` installs the fn helper; whisper-cpp, llama.cpp and their models (`~/.taskdesk/models`, about 3 GB) only with `WITH_DICTATION=1`, or pick a model that fits this computer in Settings › Voice.
+Hold **fn** and speak in the Taskdesk reply box; on release the text is typed there. Hands-free (⌃⌥D) also works only in that box. Esc cancels. To keep fn for macOS or another app, untick View › Dictation › **Hold fn / 🌐 to Dictate** (`"fn": false` in `~/.taskdesk/dictation.json`); the mic button and an extra key still work inside Taskdesk. Speech to text uses Apple Speech on this Mac by default (on the device; nothing leaves the machine). `scripts/install.sh` installs the fn helper; whisper-cpp, llama.cpp and their models (`~/.taskdesk/models`, about 3 GB) only with `WITH_DICTATION=1`, or pick a model that fits this computer in Settings › Voice.
 
 - **Mic button** in the reply box: click, speak, click again.
 - **Own words:** names and terms Whisper should know go into `~/.taskdesk/dictation.json` as `"words": ["Alex", "Acme"]`; `pnpm restart` after a change.

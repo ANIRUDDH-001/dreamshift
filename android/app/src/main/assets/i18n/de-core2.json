@@ -574,5 +574,7 @@
  "{day} · {person}: {tokens} tokens · {cost}": "{day} · {person}: {tokens} Tokens · {cost}",
  "{tokens} tokens on {n} of {days} days · {cost}, {share} of the cost": "{tokens} Tokens an {n} von {days} Tagen · {cost}, {share} der Kosten",
  "Who worked when: the darker a day, the more tokens. On the right each person's tokens and their cost.": "Wer wann gearbeitet hat: je dunkler ein Tag, desto mehr Tokens. Rechts die Tokens jeder Person und ihre Kosten.",
- "The local browser in the phone app can only load pages, not send forms.": "Der lokale Browser in der Handy-App kann nur Seiten laden, keine Formulare senden."
+ "The local browser in the phone app can only load pages, not send forms.": "Der lokale Browser in der Handy-App kann nur Seiten laden, keine Formulare senden.",
+ "Sidebar": "Seitenleiste",
+ "These switches control which sections appear on this device.": "Diese Schalter legen fest, welche Bereiche auf diesem Gerät erscheinen."
 }

@@ -5697,7 +5697,7 @@ async function snapshotRestore(task: Task, ev: UserEv, dry: boolean): Promise<Fi
   if (!ev.snapshot) return { canRewind: false, error: `There is no snapshot of the code for this message (the folder is not in git, it ran on another place, or it is from before ${provider.name} tasks kept them), so only the conversation can go back.` };
   const place = placeOf(task);
   if (isRemote(place) || isMacPlace(place)) return { canRewind: false, error: 'The snapshot of the code is on this machine, but the task now runs on another place.' };
-  return parseRestore(await readSessionFile(task, restoreScript(ev.snapshot.top, ev.snapshot.commit, dry), dry ? 'taskdesk-rewind-preview' : 'taskdesk-rewind'));
+  return parseRestore(await readSessionFile(task, restoreScript(ev.snapshot.top, ev.snapshot.commit, dry, task.cwd), dry ? 'taskdesk-rewind-preview' : 'taskdesk-rewind'));
 }
 
 /** What going back to a message would do: the files that would change, and whether the conversation can go back. */

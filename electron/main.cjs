@@ -780,6 +780,17 @@ ipcMain.handle('dictation:toggle', (e) => {
   dict.toggle('taskdesk'); // the mic button in the page: the text goes into the page, also when the window was not active
   return true;
 });
+// The reply box's recording pill (the same one as the mic): ✓ ends the hold, × deletes it.
+ipcMain.handle('dictation:stop', (e) => {
+  if (!fromTaskdesk(e)) throw new Error('not allowed');
+  dict?.stop();
+  return true;
+});
+ipcMain.handle('dictation:cancel', (e) => {
+  if (!fromTaskdesk(e)) throw new Error('not allowed');
+  dict?.cancel();
+  return true;
+});
 
 // Settings › Voice › "On this Mac: Apple Speech" (applespeech.cjs): this Mac makes the text of a dictation, also when
 // the app shows a server.
