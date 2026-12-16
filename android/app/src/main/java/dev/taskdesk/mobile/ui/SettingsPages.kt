@@ -193,7 +193,7 @@ internal fun BehaviorPage(me: Me?, autoNext: Boolean, offline: Boolean, actions:
         LazyColumn(Modifier.padding(pad).fillMaxSize()) {
             item { NoteRow(personal.note) }
             item { Head(tr(b.TASK_LIST)) }
-            if (me != null) item { SwitchRow(tr(b.WORKING_SEPARATELY), tr("On: the segments Needs you and Working. Off: one list, Active, with Working below Needs you. On all your devices."), me.workingChip, !offline, actions.workingChip) }
+            if (me != null) item { SwitchRow(tr(b.WORKING_SEPARATELY), tr("On: Chats lists only what needs you, and Working is one more list next to Later, Scheduled and Archived. Off: Working below Needs you. On all your devices."), me.workingChip, !offline, actions.workingChip) }
             item { PersonalSwitch(personal, "bots", true, tr(b.SHOW_BOTS), tr("Bots: chats with a schedule that wake up on their own; off hides them for you, your Bots keep waking up"), offline) }
             // A shared server only (the web's): hides the Mine / Everyone switch.
             if (me?.multiplayer == true) item { PersonalSwitch(personal, "onlyMine", false, tr(b.ONLY_MINE), tr("Hides the Mine / Everyone switch; your own setting"), offline) }

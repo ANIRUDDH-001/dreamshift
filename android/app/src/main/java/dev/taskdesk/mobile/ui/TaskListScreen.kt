@@ -232,11 +232,12 @@ fun TaskListScreen(
     showScheduled: Boolean = true,
 ) {
     val p = LocalPalette.current
-    // Chats: Active (with the working chip, Needs you · Working as two segments); Later, Scheduled and Archived open
-    // from the tiles under the list as pages of their own (`sub`), with a way back.
-    val segments = if (workingChip) listOf(Segment.ACTIVE, Segment.WORKING) else emptyList()
+    // Chats: Active; Later, Scheduled and Archived (and Working first with "Show working chats separately") open from
+    // the tiles under the list as pages of their own (`sub`), with a way back.
     val sub = segment in SUB_VIEWS
     if (sub) androidx.activity.compose.BackHandler { onSegment(Segment.ACTIVE) }
+    // "Show working chats separately" turned off while its page is open: back to Chats, which lists Working again.
+    androidx.compose.runtime.LaunchedEffect(workingChip, segment) { if (!workingChip && segment == Segment.WORKING) onSegment(Segment.ACTIVE) }
     // Chats keeps its own scroll place while a tile page is open, so the way back lands where the person left it (at
     // the tiles); each tile page starts at its top (the iPhone's `backToTiles`).
     val chatsScroll = androidx.compose.runtime.saveable.rememberSaveable(saver = androidx.compose.foundation.lazy.LazyListState.Saver) {
@@ -296,23 +297,6 @@ fun TaskListScreen(
                     placeholder = { Text(tr("Search chats")) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp),
                 )
-            }
-            val labels = segments.map { s ->
-                val count = if (s == Segment.ACTIVE) shown.count { TeamRule.viewFor(it, viewer) == View.INPUT } else 0
-                val label = Segment.label(s, workingChip)
-                if (count > 0) "$label $count" else label
-            }
-            if (!sub && segments.isNotEmpty()) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                segments.forEachIndexed { i, s ->
-                    SegmentedButton(
-                        selected = segment == s,
-                        onClick = { onSegment(s) },
-                        shape = SegmentedButtonDefaults.itemShape(i, segments.size),
-                        icon = {},
-                    ) {
-                        Text(labels[i], maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
-                    }
-                }
             }
             // The list itself has the switch in its filter menu (top right); "Share to…" keeps it here.
             if (whoShown && pick != null) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 4.dp)) {
@@ -414,11 +398,13 @@ fun TaskListScreen(
                         }
                     }
                     botsSection(botRows, botFolds, onOpen)
-                    // Under the chats: Later, Scheduled and Archived as one row of tiles (respecting Settings › App › Sidebar).
+                    // Under the chats: Later, Scheduled and Archived as one row of tiles (respecting Settings › App › Sidebar),
+                    // Working first with "Show working chats separately".
                     if (!sub && loaded && want.isEmpty()) item(key = "view-tiles") {
                         val count = { s: Segment -> listFor(shown, s, workingChip = workingChip, botsOn = botsOn, viewer = viewer).count { it.second.id !in hidden } }
                         ViewTiles(
                             listOfNotNull(
+                                if (workingChip) ViewTile(Segment.WORKING, Glyphs.CircleHalf, count(Segment.WORKING)) else null,
                                 if (showLater) ViewTile(Segment.LATER, Glyphs.Schedule, count(Segment.LATER)) else null,
                                 if (showScheduled) ViewTile(Segment.FLOWS, Glyphs.Event, count(Segment.FLOWS)) else null,
                                 ViewTile(Segment.ARCHIVE, Glyphs.Archive, count(Segment.ARCHIVE)),
@@ -461,10 +447,11 @@ private fun ProjectHead(name: String, count: Int, folded: Boolean, onFold: () ->
 }
 
 /** The views that open as pages of their own from the Chats screen's tiles. */
-private val SUB_VIEWS = setOf(Segment.LATER, Segment.FLOWS, Segment.ARCHIVE)
+private val SUB_VIEWS = setOf(Segment.WORKING, Segment.LATER, Segment.FLOWS, Segment.ARCHIVE)
 
 /** A sub view's title (and its tile's label). */
 private fun subTitle(s: Segment): String = when (s) {
+    Segment.WORKING -> tr("Working")
     Segment.LATER -> tr("Later")
     Segment.FLOWS -> tr("Scheduled")
     Segment.ARCHIVE -> tr("Archived")
@@ -473,7 +460,7 @@ private fun subTitle(s: Segment): String = when (s) {
 
 private class ViewTile(val segment: Segment, val icon: androidx.compose.ui.graphics.vector.ImageVector, val count: Int)
 
-/** Later · Scheduled · Archived under the chats: three equal tiles in one rounded card (the Settings cards' look),
+/** (Working ·) Later · Scheduled · Archived under the chats: equal tiles in one rounded card (the Settings cards' look),
  *  each with its icon, label and count (none at 0). */
 @Composable
 private fun ViewTiles(tiles: List<ViewTile>, onSegment: (Segment) -> Unit) {

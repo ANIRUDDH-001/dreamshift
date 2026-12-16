@@ -335,8 +335,9 @@ alert (iPhone) or a toast (web).
   grouped rows with one row of three tiles below it, **Later · Scheduled · Archived**, each opening its list with a
   way back (swipe: Archive, Remind 1h). Active is Needs you with Working below it (a section head over each when both have
   chats), so nobody switches between two tabs; its count is what needs the person. Settings › "Show working chats separately"
-  (each person's own, `workingChip` in settings.ts, off by default) shows **Needs you · Working** as two segments
-  instead of Active. An open chat: back chevron, Later (clock) and Archive as small buttons in the top bar, and at the
+  (each person's own, `workingChip` in settings.ts, off by default) lists only Needs you in
+  Chats and adds **Working** as a fourth tile before Later, opening its own page like the others (Android and the web at
+  phone width the same; the wide web a Working drawer above Later). An open chat: back chevron, Later (clock) and Archive as small buttons in the top bar, and at the
   bottom only the big reply box (paperclip inside) and the mic.
 - Web at phone width (≤ 700 px, `phone` in App.tsx): the same layout, one page at a time: the list with a large title,
   segmented **Needs you · Working · Archive · Later · Flows**, grouped rows and the bottom bar; the chat with a back

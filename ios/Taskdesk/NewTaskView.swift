@@ -914,7 +914,7 @@ struct BehaviorView: View {
                     }
                 }
             } header: { Text(tr(B.taskList)) } footer: {
-                Text(chipError ?? tr("Working separately: a list of their own next to Needs you. Bots: off hides them for you, your Bots keep waking up. Only my chats: no Mine / Everyone switch. On all your devices."))
+                Text(chipError ?? tr("Working separately: Working becomes one more list next to Later, Scheduled and Archived. Bots: off hides them for you, your Bots keep waking up. Only my chats: no Mine / Everyone switch. On all your devices."))
             }
             // "Steps in the chat" (web/turnfold.ts): an older server does not send it, then the section stays hidden.
             if let mode = store.me?.chatSteps {

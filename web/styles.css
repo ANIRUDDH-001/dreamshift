@@ -1809,10 +1809,6 @@ button.mrow.team-more { border-top: 1px solid var(--line); }
   .phone .list-head { margin: 4px 16px 0; height: 32px; justify-content: flex-end; }
   .phone .list-head:not(:has(.who)) { display: none; }
   .phone .who button { font-size: var(--fs-md); }
-  .phone .phone-seg { display: flex; margin: 12px 16px 6px; padding: 3px; height: 40px; background: var(--surface-strong); border-radius: 10px; }
-  .phone .phone-seg button { flex: 1 1 auto; align-self: stretch; height: auto; min-width: 0; border: 0; border-radius: 8px; background: none; font: inherit; font-size: var(--fs-sm); font-weight: 500; color: var(--ink-muted); display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; padding: 0 5px; }
-  .phone .phone-seg button.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgb(var(--ink-rgb) / 0.14); }
-  .phone .phone-seg .n { font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
   .phone .side-list { margin: 9px 15px 11px; padding: 1px; flex: 1; overflow-y: auto; }
   .phone .side-list > .srow { position: relative; min-height: 52px; padding: 9px 34px 9px 14px; gap: 12px; border-radius: 0; background: var(--surface); }
   .phone .side-list > .srow:first-child { border-radius: 12px 12px 0 0; }

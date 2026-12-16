@@ -387,7 +387,7 @@
  "Agents call you {name} from their next turn.": "Agenten nennen dich ab ihrem nächsten Durchgang {name}.",
  "Your name is what agents call you.": "Mit deinem Namen sprechen dich Agenten an.",
  "Off: the chat stays open and its note has a Next button. This device only.": "Aus: Der Chat bleibt offen und sein Hinweis hat einen Weiter-Knopf. Nur dieses Gerät.",
- "On: the segments Needs you and Working. Off: one list, Active, with Working below Needs you. On all your devices.": "An: die Segmente „Braucht dich“ und „Arbeitet“. Aus: eine Liste, „Aktiv“, mit „Arbeitet“ unter „Braucht dich“. Auf allen deinen Geräten.",
+  "On: Chats lists only what needs you, and Working is one more list next to Later, Scheduled and Archived. Off: Working below Needs you. On all your devices.": "An: Chats zeigt nur, was dich braucht, und „Arbeitet“ ist eine weitere Liste neben Später, Geplant und Archiviert. Aus: „Arbeitet“ unter „Braucht dich“. Auf allen deinen Geräten.",
  "The mic in the reply box and in New chat. Off when you dictate with another tool. On all your devices.": "Das Mikrofon im Antwortfeld und in „Neuer Chat“. Aus, wenn du mit einem anderen Werkzeug diktierst. Auf allen deinen Geräten.",
  "A tablet, an opened foldable or the phone turned: the chat over the full width, the list hidden.": "Ein Tablet, ein aufgeklapptes Foldable oder das gedrehte Telefon: der Chat über die volle Breite, die Liste ausgeblendet.",
  "A light tick when you send, and on a long press.": "Ein leichtes Tippen beim Senden und bei langem Drücken.",

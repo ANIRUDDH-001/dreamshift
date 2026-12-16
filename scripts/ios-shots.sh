@@ -570,13 +570,16 @@ if [ "${SHOTS_ONLY:-}" = environments ]; then
   kill %1 2>/dev/null || true; exit 0
 fi
 if [ "${SHOTS_ONLY:-}" = workingchip ]; then
-  # Off first (the default: Working below Needs you in one list), then on: the segments Needs you · Working.
+  # Off first (the default: Working below Needs you in one list), then on: Chats only Needs you, Working a 4th tile
+  # next to Later · Scheduled · Archived that opens its own page.
   chip() { curl -sf -X POST -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d "{\"on\":$1}" "http://$IP:$PORT/api/settings/working-chip" >/dev/null; }
   chip false
   shot 49-chips-off 15
+  shot 49b-chips-off-tiles 10 -demoScrollTiles 1
   chip true
-  shot 50-chips-needs-you 8
-  shot 51-chips-working 8 -demoSection working
+  shot 50-chips-needs-you 10
+  shot 50b-chips-on-tiles 10 -demoScrollTiles 1
+  shot 51-chips-working 10 -demoSection working
   shot 52-settings-working-chip 8 -demoSettings 1 -demoBehavior 1
   kill %1 2>/dev/null || true; exit 0
 fi

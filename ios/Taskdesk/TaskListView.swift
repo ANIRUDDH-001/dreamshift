@@ -125,26 +125,25 @@ struct TaskListView: View {
     }
 
     /// The person's setting "Show working chats separately" (`workingChip` on the server, Settings › Chats): Chats then
-    /// has two segments, Needs you (`input`) and Working (`working`), like Android and the web at phone width. Off
-    /// (default): one list, Working below Needs you.
+    /// lists only what needs you, and Working is one more tile next to Later · Scheduled · Archived that opens its own
+    /// page, like Android and the web. Off (default): one list, Working below Needs you.
     private var separateWorking: Bool { store.me?.workingChip == true }
-    /// The page of the Chats tab a task's view belongs to: Chats (`input`: Needs you and Working; with `separateWorking` its
-    /// Working segment for a working task), or one of the tile pages Later, Scheduled (`workflows`) and Archived.
+    /// The page of the Chats tab a task's view belongs to: Chats (`input`: Needs you and Working), or one of the tile
+    /// pages Later, Scheduled (`workflows`), Archived and, with `separateWorking`, Working.
     private func chipOf(_ v: Section4) -> Section4 { v == .todos ? .input : v == .working ? (separateWorking ? .working : .input) : v }
-    /// Chats is open (either of its segments), not a tile page.
-    private var isChats: Bool { section == .input || section == .working }
+    /// Chats is open, not a tile page.
+    private var isChats: Bool { section == .input }
     /// One of the tile pages (Later, Scheduled, Archived) is open instead of Chats.
     private var onTilePage: Bool { !isChats }
-    /// The chats of the open Chats segment below the pins: Needs you then Working, or (with `separateWorking`) only the segment's.
+    /// The chats of Chats below the pins: Needs you then Working, or (with `separateWorking`) only Needs you.
     private var chatsRows: [TaskItem] {
-        if separateWorking { return unpinned(section == .working ? store.working : store.needsInput) }
-        return unpinned(store.needsInput) + unpinned(store.working)
+        separateWorking ? unpinned(store.needsInput) : unpinned(store.needsInput) + unpinned(store.working)
     }
     /// What the open page lists: Chats is Pinned, Needs you, then Working.
     private var list: [TaskItem] {
         isChats ? offers + pins + chatsRows : offers + unpinned(store.list(section))
     }
-    /// My Pinned group (web/pins.ts): on top of Chats (both segments); its tasks are left out below it. The tile pages
+    /// My Pinned group (web/pins.ts): on top of Chats; its tasks are left out below it. The tile pages
     /// list their view's tasks as they are.
     private var pins: [TaskItem] { isChats ? store.pinnedTasks.filter { !store.isOffered($0) } : [] }
     /// Handovers offered to me (web/takeover.ts withOffers): on top of every page but Archive, above the pins, in a
@@ -361,7 +360,7 @@ struct TaskListView: View {
         } message: { Text(store.failure ?? "") }
         // Where the person was (LastOpen): saved on every change, opened again on a cold start.
         .modifier(LastOpenTracking(selected: selected, tab: tab, fetched: store.fetched, reopen: reopenLast, save: saveLast))
-        // "Show working chats separately" turned off: the Working segment is gone, Chats lists both again. The shots'
+        // "Show working chats separately" turned off: the Working page is gone, Chats lists both again. The shots'
         // `-demoSection working` waits for the setting, which loads after the launch.
         .onChange(of: separateWorking) { _, on in
             if !on && section == .working { section = .input }
@@ -809,7 +808,6 @@ struct TaskListView: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
         }
-        if separateWorking && isChats { chatsSegments.id("list-top-seg") }
         if store.shadowing {
             // The list on screen is old and a new one is on its way (Store.shadowing): shadow rows in its place.
             ForEach(0 ..< 8, id: \.self) { i in
@@ -893,7 +891,7 @@ struct TaskListView: View {
             }
             if isChats { viewTiles }
         } else if isChats {
-            if separateWorking { ForEach(chatsRows) { t in row(t) } } else { nowRows }
+            nowRows
             viewTiles
         } else {
             let rest = unpinned(store.list(section))
@@ -968,8 +966,9 @@ struct TaskListView: View {
     /// place whether or not something works (a task that starts or stops never makes it anew); while something works
     /// and nothing needs me it says so.
     @ViewBuilder private var nowRows: some View {
-        let needs = unpinned(store.needsInput), working = unpinned(store.working)
-        if !needs.isEmpty || !working.isEmpty {
+        // With "Show working chats separately" Working has its own page (a tile), so Chats shows only Needs you.
+        let needs = unpinned(store.needsInput), working = separateWorking ? [] : unpinned(store.working)
+        if !needs.isEmpty || !working.isEmpty || separateWorking {
             Section {
                 ForEach(needs) { t in row(t) }
                 if needs.isEmpty && store.loaded {
@@ -984,20 +983,6 @@ struct TaskListView: View {
         }
     }
 
-    /// Chats' two segments with "Show working chats separately" on: Needs you · Working, with the Needs you count as on Android.
-    private var chatsSegments: some View {
-        Picker(tr("View"), selection: Haptics.ticking($section)) {
-            Text(Self.segmentLabel(tr("Needs you"), store.needsInput.count)).tag(Section4.input)
-            Text(tr("Working")).tag(Section4.working)
-        }
-        .pickerStyle(.segmented)
-        .controlSize(.large)
-        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 6, trailing: 0))
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-    }
-    static func segmentLabel(_ name: String, _ n: Int) -> String { n > 0 ? "\(name) \(n)" : name }
-
     /// The tile row's id (the shots scroll to it).
     static let tilesId = "view-tiles"
 
@@ -1005,7 +990,6 @@ struct TaskListView: View {
     /// there is none (shadow rows, an empty page).
     private var topRow: String? {
         if ServerInfo.tailscaleNotice(tailscale: store.pairing?.overTailscale == true) != nil { return "list-top-note" }
-        if separateWorking && isChats { return "list-top-seg" }
         if store.shadowing { return nil }
         if let t = offers.first { return t.id }
         if let t = pins.first { return t.id }
@@ -1020,6 +1004,7 @@ struct TaskListView: View {
     /// The page title of a tile page (and of Chats).
     private func pageTitle(_ s: Section4) -> String {
         switch s {
+        case .working: return tr("Working")
         case .reminders: return tr("Later")
         case .workflows: return tr("Scheduled")
         case .archived: return tr("Archived")
@@ -1027,13 +1012,17 @@ struct TaskListView: View {
         }
     }
 
-    /// The end of Chats: one row of tiles (Later · Scheduled · Archived, respecting Settings › App › Sidebar), each opens its page
-    /// (the views that were the segments). A tile's count hides at 0; the tile stays.
+    /// The end of Chats: one row of tiles (Later · Scheduled · Archived, respecting Settings › App › Sidebar, and Working
+    /// first with "Show working chats separately"), each opens its page. A tile's count hides at 0; the tile stays.
     private var viewTiles: some View {
         let showLater = sideShown(.later)
         let showScheduled = sideShown(.scheduled)
         return Section {
             HStack(spacing: 0) {
+                if separateWorking {
+                    viewTile(.working, icon: "smallcircle.filled.circle", count: store.working.count)
+                    Divider().frame(height: 40)
+                }
                 if showLater {
                     viewTile(.reminders, icon: "clock", count: store.reminders.count)
                     Divider().frame(height: 40)
@@ -1312,7 +1301,7 @@ struct TaskListView: View {
 
 
     #if DEBUG
-    /// Simulator walkthroughs: `-demoSection reminders|workflows|archived` (a tile page; `working` is Chats), `-demoTab bots`,
+    /// Simulator walkthroughs: `-demoSection reminders|workflows|archived` (a tile page; `working` too with "Show working chats separately", else Chats), `-demoTab bots`,
     /// `-demoScrollTiles 1` (Chats scrolled to the tiles), `-demoOpen <taskId>`, `-demoNew 1`, `-demoSettings 1`, `-demoLogins 1`, `-demoMine 1`,
     /// `-demoInApp 1 -demoTab issues` (the Issues tab on the in-app demo, `-demoIssue <key>` opens one),
     /// `-demoBrowser <url>` (the server browser's live view on that page), `-demoInAppLink <url>` (a link in the in-app

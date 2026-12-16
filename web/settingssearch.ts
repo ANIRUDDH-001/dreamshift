@@ -85,7 +85,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "notifications", label: "Logins and handovers", group: "What reaches this device", words: "notification push login connector broken handover bot" }, // i18n-ignore
   // Sessions
   { section: "behavior", label: "Chat list", words: "list order tabs bots" }, // i18n-ignore
-  { section: "behavior", label: "Show working chats separately", group: "Chat list", words: "show working separately working chats separate list working as its own tab active needs you working tabs split list own tab chip" }, // i18n-ignore
+  { section: "behavior", label: "Show working chats separately", group: "Chat list", words: "show working separately working chats separate list working as its own tab active needs you working tabs split list own tab chip tile drawer page" }, // i18n-ignore
   { section: "behavior", label: "Show Bots", group: "Chat list", words: "bots agents hide" }, // i18n-ignore
   { section: "behavior", label: "Only my chats", group: "Chat list", words: "mine everyone filter team", only: ["mp"] }, // i18n-ignore
   { section: "behavior", label: "In the chat", words: "steps fold turns worked for hide show all" }, // i18n-ignore

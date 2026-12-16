@@ -9,3 +9,4 @@
 .phone .phone-tile-label { font-size: var(--fs-sm); font-weight: 500; }
 .phone .phone-tile-n { font-size: var(--fs-xs); color: var(--ink-faint); font-variant-numeric: tabular-nums; }
 .phone .phone-view-head { border-bottom: 0; }
+.phone .phone-tiles.four { grid-template-columns: repeat(4, 1fr); }

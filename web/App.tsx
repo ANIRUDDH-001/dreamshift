@@ -7143,7 +7143,7 @@ export function App() {
           <>
             <SetTitle title={tr("Chats")} />
             <SetGroup title={tr("Chat list")}>
-              <SetSwitch label={tr("Show working chats separately")} tip={tr("On: Chats lists only what needs you, working chats get a list of their own (⌘2; on a narrow screen a second segment). Off (default): working chats below Needs you. Your own setting, on all your devices")} on={workingTab} onChange={toggleWorkingTab} />
+              <SetSwitch label={tr("Show working chats separately")} tip={tr("On: Chats lists only what needs you, and Working is one more list next to Later, Scheduled and Archived (⌘2). Off (default): working chats below Needs you. Your own setting, on all your devices")} on={workingTab} onChange={toggleWorkingTab} />
               <SetSwitch label={tr("Show Bots")} tip={tr("Bots: chats with a schedule that wake up on their own; off hides them for you, your Bots keep waking up")} on={showBots} onChange={toggleShowBots} />
               {mp && <SetSwitch label={tr("Only my chats")} keys="⇧O" tip={tr("Hides the Mine / Everyone switch; your own setting")} on={onlyMine} onChange={toggleOnlyMine} />}
             </SetGroup>
@@ -8353,8 +8353,8 @@ export function App() {
             </Button>
           )}
         </div>
-        {phone && phoneTab === "tasks" && (tab === "reminders" || tab === "workflows" || tab === "archived") && (
-          // Later, Scheduled or Archived opened from the tiles below the chats: a page with a way back.
+        {phone && phoneTab === "tasks" && (tab === "reminders" || tab === "workflows" || tab === "archived" || (tab === "working" && workingTab)) && (
+          // Later, Scheduled, Archived or (with "Show working chats separately") Working opened from the tiles below the chats: a page with a way back.
           <header className="phone-new-head phone-view-head">
             <Button variant="ghost" size="sm" className="phone-back" onClick={() => switchTab("input")} aria-label={tr("Back to the chats")}>
               <I.back />
@@ -8364,28 +8364,9 @@ export function App() {
         )}
         {phone && (
           <div className="phone-head">
-            <h1>{tr(phoneTab === "todos" ? "To-dos" : phoneTab === "bots" ? "Bots" : tab === "reminders" || tab === "workflows" || tab === "archived" ? tabName(tab) : "Chats")}</h1>
+            <h1>{tr(phoneTab === "todos" ? "To-dos" : phoneTab === "bots" ? "Bots" : tab === "reminders" || tab === "workflows" || tab === "archived" || (tab === "working" && workingTab) ? tabName(tab) : "Chats")}</h1>
             {(phoneTab === "tasks" || phoneTab === "bots") && (phoneTab === "bots" ? <SideSort sidebar={{ ...sidebarSort, sort: botSort }} onChange={(x) => setBotSort(x.sort)} who={who} onWho={setWho} showWho={mp && !onlyMine} bots /> : <SideSort sidebar={sidebarSort} onChange={saveSidebar} who={who} onWho={setWho} showWho={mp && !onlyMine} />)}
           </div>
-        )}
-        {phone && phoneTab === "tasks" && workingTab && (tab === "input" || tab === "working") && (
-          <Segmented
-            tabs
-            as="nav"
-            className="phone-seg"
-            label={tr("Views")}
-            value={tab}
-            onChange={switchTab}
-            options={TABS.filter((t) => t.id === "input" || t.id === "working").map((t) => ({
-              value: t.id,
-              label: (
-                <>
-                  {tr(tabName(t.id))}
-                  {byTab[t.id].length > 0 && <span className="n">{byTab[t.id].length}</span>}
-                </>
-              ),
-            }))}
-          />
         )}
         <div className={`side-actions${phone ? "" : " compact"}`}>
           {!phone && (
@@ -8898,10 +8879,12 @@ export function App() {
           )}
           {loaded && phone && !botsMode && tab === "archived" && archiveNext && !query.trim() && <ArchiveMore key={archiveNext} onMore={() => loadArchive(archiveNext)} />}
         </div>
-        {phone && phoneTab === "tasks" && loaded && !query.trim() && (tab === "input" || tab === "working") && (
-          // The phone's Chats: Later, Scheduled and Archived as one row of tiles under the list; each opens its list.
-          <nav className="phone-tiles" aria-label={tr("More lists")}>
+        {phone && phoneTab === "tasks" && loaded && !query.trim() && tab === "input" && (
+          // The phone's Chats: Later, Scheduled and Archived (and Working first with "Show working chats separately") as
+          // one row of tiles under the list; each opens its list.
+          <nav className={`phone-tiles${workingTab ? " four" : ""}`} aria-label={tr("More lists")}>
             {([
+              ...(workingTab ? [["working", "Working", "activeDot", byTab.working.length] as const] : []), // i18n-ignore
               ["reminders", "Later", "clock", byTab.reminders.length], // i18n-ignore
               ["workflows", "Scheduled", "calendar", byTab.workflows.length], // i18n-ignore
               ["archived", "Archived", "archive", Math.max(archiveTotal, byTab.archived.length)], // i18n-ignore
@@ -8928,6 +8911,8 @@ export function App() {
                 { id: "archived-bots", label: "Ended Bots", rows: archivedBotTasks, count: archivedBotTasks.length, thin: true }, // i18n-ignore
               ]
             : [
+                // "Show working chats separately": Working is one more drawer, first, always there (⌘2 opens its list too).
+                ...(workingTab ? [{ id: "working", label: "Working", rows: byTab.working, keys: "⌘2" }] : []), // i18n-ignore
                 { id: "reminders", label: "Later", rows: byTab.reminders, keys: "G R" }, // i18n-ignore
                 { id: "workflows", label: "Scheduled", rows: flowTasks, keys: "G F" }, // i18n-ignore
                 { id: "archived", label: "Archived", rows: nonBotArchived, keys: "G A", more: true, count: Math.max(archiveTotal - archivedBotTasks.length, nonBotArchived.length), thin: true }, // i18n-ignore
