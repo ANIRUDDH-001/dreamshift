@@ -573,7 +573,7 @@ if [ "${SHOTS_ONLY:-}" = workingchip ]; then
   # Off first (the default: Working below Needs you in one list), then on: the segments Needs you · Working.
   chip() { curl -sf -X POST -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d "{\"on\":$1}" "http://$IP:$PORT/api/settings/working-chip" >/dev/null; }
   chip false
-  shot 49-chips-off 8
+  shot 49-chips-off 15
   chip true
   shot 50-chips-needs-you 8
   shot 51-chips-working 8 -demoSection working
