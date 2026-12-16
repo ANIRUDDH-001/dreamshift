@@ -1880,7 +1880,7 @@ struct ActivityRow: View {
 
     var body: some View {
         let row = HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: icon).font(.system(size: 10, weight: .medium))
+            Image(systemName: icon).font(.caption2.weight(.medium))
             Text(line).lineLimit(2).multilineTextAlignment(.center)
         }
         .font(.caption)
@@ -1908,7 +1908,7 @@ struct CompactRow: View {
 
     private var line: some View {
         HStack(spacing: 6) {
-            Image(systemName: "arrow.down.right.and.arrow.up.left").font(.system(size: 10, weight: .medium))
+            Image(systemName: "arrow.down.right.and.arrow.up.left").font(.caption2.weight(.medium))
             Text(event.trigger == "manual" ? tr("Compacted") : tr("Auto-compacted")).font(.caption)
             Text(event.after == nil ? tr("{n} tokens", ["n": size(event.before)]) : tr("{before} → {after} tokens", ["before": size(event.before), "after": size(event.after)])).font(.caption).foregroundStyle(Palette.inkFaint)
         }
@@ -1921,7 +1921,7 @@ struct CompactRow: View {
                 HStack(spacing: 6) {
                     line
                     if event.summary != nil {
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
+                        Image(systemName: "chevron.right").font(.caption2.weight(.bold)).rotationEffect(.degrees(open ? 90 : 0))
                     }
                 }
                 .foregroundStyle(Palette.inkFaint)
@@ -2130,8 +2130,11 @@ struct AskCard: View {
                     ForEach(opts, id: \.offset) { i, o in
                         let on = answer?.picked.contains(i) == true
                         HStack(spacing: 8) {
-                            Image(systemName: on ? "checkmark" : "circle.fill").font(.system(size: on ? 11 : 5, weight: .bold))
-                                .frame(width: 14).foregroundStyle(on ? Palette.ink : Palette.line)
+                            Group {
+                                if on { Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Palette.ink) }
+                                else { Dot(tone: .muted, size: .sm, color: Palette.line) }
+                            }
+                            .frame(width: 14)
                             Text(o.label).font(.subheadline.weight(on ? .semibold : .regular)).foregroundStyle(on ? Palette.ink : Palette.inkFaint)
                         }
                     }
@@ -2214,8 +2217,11 @@ struct DoneCard: View {
                     ForEach(Array(steps.enumerated()), id: \.offset) { i, c in
                         let on = picked.contains(i)
                         HStack(spacing: 8) {
-                            Image(systemName: on ? "checkmark" : "circle.fill").font(.system(size: on ? 11 : 5, weight: .bold))
-                                .frame(width: 14).foregroundStyle(on ? Palette.ink : Palette.line)
+                            Group {
+                                if on { Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Palette.ink) }
+                                else { Dot(tone: .muted, size: .sm, color: Palette.line) }
+                            }
+                            .frame(width: 14)
                             Text(c.label + (c.kind == "new" ? " · " + tr("new chat") : c.kind == "remind" ? " · " + tr("reminder") : ""))
                                 .font(.subheadline.weight(on ? .semibold : .regular)).foregroundStyle(on ? Palette.ink : Palette.inkFaint)
                         }
@@ -2546,7 +2552,7 @@ struct MediaView: View {
                         VideoPlayer(player: player).aspectRatio(aspect, contentMode: .fit)
                             .overlay(alignment: .topTrailing) {
                                 Button { player.pause(); onOpen() } label: {
-                                    Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 13, weight: .semibold))
+                                    Image(systemName: "arrow.up.left.and.arrow.down.right").iconSize(.small, weight: .semibold)
                                         .foregroundStyle(.white).frame(width: 32, height: 32).background(.black.opacity(0.45), in: Circle())
                                 }
                                 .padding(8)
