@@ -984,9 +984,6 @@ struct TaskListView: View {
         }
     }
 
-    /// The tile row's id (the shots scroll to it).
-    static let tilesId = "view-tiles"
-
     /// Chats' two segments with "Show working chats separately" on: Needs you · Working, with the Needs you count as on Android.
     private var chatsSegments: some View {
         Picker(tr("View"), selection: Haptics.ticking($section)) {
