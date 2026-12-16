@@ -62,6 +62,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.taskdesk.mobile.tr
+import dev.taskdesk.mobile.ui.StatusKind
+import dev.taskdesk.mobile.ui.StatusMark
+import dev.taskdesk.mobile.ui.IconLabel
 import dev.taskdesk.mobile.ui.LocalPalette
 import dev.taskdesk.mobile.ui.QrScanner
 import dev.taskdesk.mobile.ui.cameraAllowed
@@ -72,7 +75,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.util.TimeZone
 import dev.taskdesk.mobile.ui.busy
 import dev.taskdesk.mobile.ui.ShimmerText
-import dev.taskdesk.mobile.ui.ShimmerMark
 
 /** S2: the hosting companies Taskdesk rents a server at (electron/cloudcreate.cjs), with one line each (web/ServerWizard.tsx HOSTS). */
 private class Host(val id: String, val name: String, val note: String)
@@ -585,16 +587,21 @@ private fun ProgressScreen(model: JsonObject?, v: JsonObject?, end: JsonObject?,
 @Composable
 private fun StepRow(status: String, label: String, text: String?) {
     val p = LocalPalette.current
-    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-            when (status) {
-                "done" -> Text("✓", color = p.live, fontWeight = FontWeight.Bold) // i18n-ignore: a tick
-                "running" -> ShimmerMark(size = 16.dp)
-                "failed" -> Text("✕", color = p.danger, fontWeight = FontWeight.Bold) // i18n-ignore: a cross
-                else -> Box(Modifier.size(6.dp).background(p.inkFaint, RoundedCornerShape(50)))
-            }
+    IconLabel(icon = {
+        val kind = when (status) {
+            "done" -> StatusKind.DONE
+            "running" -> StatusKind.WORKING
+            "failed" -> StatusKind.FAILED
+            else -> StatusKind.IDLE
         }
-        Column(Modifier.weight(1f)) {
+        StatusMark(kind, label = when (kind) {
+                StatusKind.DONE -> tr("Done")
+                StatusKind.WORKING -> tr("Working")
+                StatusKind.FAILED -> tr("Failed")
+                else -> tr("Open##state")
+            })
+    }, gap = 10.dp, fill = true) {
+        Column {
             Text(label, color = if (status == "pending") p.inkFaint else p.ink)
             text?.let { Text(it, color = p.inkMuted, style = MaterialTheme.typography.bodySmall) }
         }
