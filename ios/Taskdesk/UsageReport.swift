@@ -282,7 +282,7 @@ struct UsageReportView: View {
                     .pickerStyle(.segmented)
                 }
                 if let error {
-                    Label(error, systemImage: "wifi.exclamationmark").font(.footnote).foregroundStyle(Palette.danger)
+                    Label(error, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Palette.danger)
                     Button(tr("Retry")) { retry += 1 }
                 }
                 if loading {

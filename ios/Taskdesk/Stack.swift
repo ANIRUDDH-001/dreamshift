@@ -305,7 +305,7 @@ struct StackDockCard: View {
                     Button {
                         if leftOut.contains(i) { leftOut.removeAll { $0 == i } } else { leftOut.append(i) }
                     } label: {
-                        Label(it.label, systemImage: leftOut.contains(i) ? "square" : "checkmark.square.fill").font(.callout)
+                        Label { Text(it.label) } icon: { Checkbox(on: !leftOut.contains(i), style: .callout) }.font(.callout)
                     }
                     .disabled(!waits).foregroundStyle(Palette.ink)
                 }

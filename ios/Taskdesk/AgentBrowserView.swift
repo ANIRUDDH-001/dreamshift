@@ -187,14 +187,14 @@ struct SignOutSitesView: View {
             sensitive = try await api.setSensitiveSites(sites)
             return true
         } catch {
-            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.triangle")
+            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.circle")
             return false
         }
     }
 
     private func addSensitive() async {
         let site = BrowserSites.site(newSensitive)
-        guard !site.isEmpty, let s = sensitive else { store.show(tr("Type a site such as example.com"), undo: nil, reopen: nil, icon: "exclamationmark.triangle"); return }
+        guard !site.isEmpty, let s = sensitive else { store.show(tr("Type a site such as example.com"), undo: nil, reopen: nil, icon: "exclamationmark.circle"); return }
         if s.sites.contains(site) { newSensitive = ""; return }
         if await saveSensitive(s.sites + [site]) { newSensitive = "" }
     }
@@ -661,14 +661,14 @@ struct BrowserSitesView: View {
             store.show(exit == "default" ? tr("{site} uses the default exit again", ["site": site]) : tr("{site} goes out through {exit}", ["site": site, "exit": BrowserSites.exitName(exit, short: true)]), undo: nil, reopen: nil)
             return true
         } catch {
-            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.triangle")
+            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.circle")
             return false
         }
     }
 
     private func addRoute() async {
         let site = BrowserSites.site(newSite)
-        guard !site.isEmpty else { store.show(tr("Type a site such as example.com"), undo: nil, reopen: nil, icon: "exclamationmark.triangle"); return }
+        guard !site.isEmpty else { store.show(tr("Type a site such as example.com"), undo: nil, reopen: nil, icon: "exclamationmark.circle"); return }
         if await route(site, newExit) { newSite = "" }
     }
 }

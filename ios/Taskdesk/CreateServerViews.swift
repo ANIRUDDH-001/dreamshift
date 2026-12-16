@@ -759,10 +759,10 @@ struct WatchView: View {
 
     @ViewBuilder private func icon(_ status: String) -> some View {
         switch status {
-        case "done": Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.live)
+        case "done": StatusMark(.done, size: .inline)
         case "running": ShimmerMark()
-        case "failed": Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.danger)
-        default: Image(systemName: "circle").font(.caption2).foregroundStyle(Palette.inkFaint)
+        case "failed": StatusMark(.failed, size: .inline)
+        default: StatusMark(.todo, size: .inline)
         }
     }
 }

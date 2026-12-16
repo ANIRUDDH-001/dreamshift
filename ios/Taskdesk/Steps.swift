@@ -86,11 +86,11 @@ struct StepMark: View {
     var body: some View {
         switch status {
         case .completed:
-            Image(systemName: "checkmark.circle.fill").font(.footnote).foregroundStyle(Palette.live)
+            StatusMark(.done, size: .small)
         case .in_progress:
             ShimmerMark(size: 12).frame(width: 14, height: 14)
         case .pending:
-            Circle().strokeBorder(Palette.inkFaint, lineWidth: 1.2).frame(width: 13, height: 13)
+            StatusMark(.todo, size: .small)
         }
     }
 }

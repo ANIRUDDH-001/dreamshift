@@ -170,13 +170,16 @@ enum StatusMarkSize {
 struct StatusMark: View {
     let kind: StatusKind
     var size: StatusMarkSize = .row
+    /// Said by VoiceOver when the mark is the only place that names the state; nil: hidden (the row says it).
+    var label: String? = nil
     @ScaledMetric(relativeTo: .title3) private var rowBox: CGFloat = 24
     @ScaledMetric(relativeTo: .body) private var inlineBox: CGFloat = 20
     @ScaledMetric(relativeTo: .footnote) private var smallBox: CGFloat = 16
 
-    init(_ kind: StatusKind, size: StatusMarkSize = .row) {
+    init(_ kind: StatusKind, size: StatusMarkSize = .row, label: String? = nil) {
         self.kind = kind
         self.size = size
+        self.label = label
     }
 
     private var box: CGFloat {
@@ -196,21 +199,22 @@ struct StatusMark: View {
             }
         }
         .frame(width: box, height: box)
-        .accessibilityHidden(true)
+        .accessibilityHidden(label == nil)
+        .accessibilityLabel(label ?? "")
     }
 }
 
-/// The control that ticks a to-do or a checklist item (or picks several options): an empty ring (`square` for a
-/// multi-pick box), then a filled check. The only filled mark.
+/// The control that ticks a to-do or a checklist item, or picks several options: an empty box, then a filled check.
+/// The only filled mark. `onInk`: on an ink fill (the first, recommended option of a card).
 struct Checkbox: View {
     let on: Bool
-    var square = false
     var style: Font.TextStyle = .body
+    var onInk = false
 
     var body: some View {
-        Image(systemName: square ? (on ? "checkmark.square.fill" : "square") : (on ? "checkmark.circle.fill" : "circle"))
+        Image(systemName: on ? "checkmark.square.fill" : "square")
             .font(.system(style).weight(.regular))
-            .foregroundStyle(on ? Palette.ink : Palette.inkFaint)
+            .foregroundStyle(onInk ? Palette.onInk : on ? Palette.ink : Palette.inkFaint)
             .accessibilityHidden(true)
     }
 }
