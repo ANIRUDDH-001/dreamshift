@@ -116,7 +116,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # PRs need commit history for parity.mjs (`git log base..HEAD` for Parity-check trailers); merge_group/push only need HEAD + base commit.
-          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
+          # Use quoted '0' because numeric 0 is falsy in GitHub Actions expressions (`true && 0 || 1` evaluates to 1).
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
