@@ -889,6 +889,15 @@
 .bento-row-tile { flex-direction: row; align-items: center; gap: 10px; }
 .bento-tile-h { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
 .bento-tile-h-right { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+.bento-hist-toggle {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: none;
+  font: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--ink); cursor: pointer; text-align: left;
+  margin-bottom: 10px;
+}
+.bento-hist-closed .bento-hist-toggle { margin-bottom: 0; }
+.bento-hist-chev { margin-left: auto; display: inline-flex; color: var(--ink-faint); transition: transform .16s ease; }
+.bento-hist-chev svg { width: 14px; height: 14px; }
+.bento-hist-chev.open { transform: rotate(180deg); }
 .bento-hist-date { width: 46px; flex: none; font-size: var(--fs-xs); color: var(--ink-faint); font-variant-numeric: tabular-nums; }
 .bento-hist-more { padding: 8px 0 0; margin-top: 12px; border-top: 1px solid var(--line); margin-inline: -12px; text-align: center; }
 .bento-delta {

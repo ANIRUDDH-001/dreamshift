@@ -270,6 +270,7 @@ function GoalDetailView({
   const tr = useT();
   const mine = isMine(task);
   const [confirmEl, confirm] = useConfirm();
+  const [histOpen, setHistOpen] = useState(false);
   const [showAllHist, setShowAllHist] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -503,45 +504,57 @@ function GoalDetailView({
         )}
       </div>
 
-      <div className="bento-tile bento-static">
-        <div className="bento-tile-h">
+      <div className={`bento-tile bento-static${histOpen ? "" : " bento-hist-closed"}`}>
+        <Button
+          variant="ghost"
+          className="bento-hist-toggle"
+          aria-expanded={histOpen}
+          onClick={() => setHistOpen((v) => !v)}
+        >
           <span>{tr("History")}</span>
           <span className="bento-badge sm">{goal.readings.length}</span>
-        </div>
-        <div className="bento-list">
-          {visibleRows.map((reading, idx) => {
-            const origIdx = goal.readings.length - 1 - idx;
-            const prev = origIdx > 0 ? goal.readings[origIdx - 1]?.value : null;
-            const dd = reading.value != null && prev != null ? reading.value - prev : null;
-            const better = dd != null && (goal.direction === "down" ? dd < 0 : dd > 0);
-            return (
-              <div key={`${reading.at}-${origIdx}`} className="bento-li">
-                <span className="bento-hist-date">{shortDay(reading.at)}</span>
-                <span className="bento-li-grow">
-                  <span className="bento-li-v">
-                    {reading.value == null ? tr("No reading") : formatGoalValue(reading.value, goal.unit)}
-                  </span>
-                  {reading.note && <span className="bento-li-s bento-li-note">{reading.note}</span>}
-                </span>
-                {dd == null ? (
-                  <span className="bento-delta flat">{tr("Start")}</span>
-                ) : (
-                  <span className={`bento-delta ${dd === 0 ? "flat" : better ? "ok" : "off"}`}>
-                    {dd === 0
-                      ? "±0"
-                      : `${dd > 0 ? "+" : "−"}${formatGoalValue(Math.abs(Number(dd.toFixed(1))), goal.unit === "%" ? "%" : "", true)}`}
-                  </span>
-                )}
+          <span className={`bento-hist-chev${histOpen ? " open" : ""}`} aria-hidden="true">
+            <I.chevronDown />
+          </span>
+        </Button>
+        {histOpen && (
+          <>
+            <div className="bento-list">
+              {visibleRows.map((reading, idx) => {
+                const origIdx = goal.readings.length - 1 - idx;
+                const prev = origIdx > 0 ? goal.readings[origIdx - 1]?.value : null;
+                const dd = reading.value != null && prev != null ? reading.value - prev : null;
+                const better = dd != null && (goal.direction === "down" ? dd < 0 : dd > 0);
+                return (
+                  <div key={`${reading.at}-${origIdx}`} className="bento-li">
+                    <span className="bento-hist-date">{shortDay(reading.at)}</span>
+                    <span className="bento-li-grow">
+                      <span className="bento-li-v">
+                        {reading.value == null ? tr("No reading") : formatGoalValue(reading.value, goal.unit)}
+                      </span>
+                      {reading.note && <span className="bento-li-s bento-li-note">{reading.note}</span>}
+                    </span>
+                    {dd == null ? (
+                      <span className="bento-delta flat">{tr("Start")}</span>
+                    ) : (
+                      <span className={`bento-delta ${dd === 0 ? "flat" : better ? "ok" : "off"}`}>
+                        {dd === 0
+                          ? "±0"
+                          : `${dd > 0 ? "+" : "−"}${formatGoalValue(Math.abs(Number(dd.toFixed(1))), goal.unit === "%" ? "%" : "", true)}`}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {!showAllHist && goal.readings.length > 5 && (
+              <div className="bento-hist-more">
+                <Button size="sm" variant="ghost" onClick={() => setShowAllHist(true)}>
+                  {tr("Show all {n}", { n: goal.readings.length })}
+                </Button>
               </div>
-            );
-          })}
-        </div>
-        {!showAllHist && goal.readings.length > 5 && (
-          <div className="bento-hist-more">
-            <Button size="sm" variant="ghost" onClick={() => setShowAllHist(true)}>
-              {tr("Show all {n}", { n: goal.readings.length })}
-            </Button>
-          </div>
+            )}
+          </>
         )}
       </div>
     </div>
