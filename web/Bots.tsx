@@ -414,7 +414,7 @@ export function BotsBoard({ bots: all, archived = [], now, onOpen, onHire, onSet
               spellCheck={false}
             />
             {botQuery && (
-              <IconButton size="xs" className="bots-filter-clear" label={tr("Clear filter")} onClick={() => setBotQuery("")}>
+              <IconButton size="sm" className="close-x bots-filter-clear" label={tr("Clear filter")} onClick={() => setBotQuery("")}>
                 <I.close />
               </IconButton>
             )}

@@ -59,3 +59,4 @@
 .dg-media { padding: 12px; border-radius: var(--radius-md); background: var(--code-bg); }
 .dg-col { display: flex; flex-direction: column; gap: var(--space-3); max-width: 420px; }
 .dg-skel-w { width: 220px; }
+.dg-wrap { max-width: 260px; font-size: var(--fs-sm); }

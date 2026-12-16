@@ -953,7 +953,7 @@ export function ServerBrowser({
             <span key={t.id} className={`bp-tab ${t.id === state?.active ? 'on' : ''} ${t.task && t.task !== taskId ? 'other' : ''}`} title={t.task && t.task !== taskId ? tr('A tab of another chat') : undefined}>
               {t.signin && (
                 <IconButton
-                  size="xs"
+                  size="sm"
                   className={`bp-lock ${t.signin}`}
                   label={tr(t.signin === 'filled' ? 'Login filled' : 'Sign-in page')}
                   tip={tr(t.signin === 'filled' ? 'Login filled: ready to sign in' : 'Sign-in page, login not filled yet')}
@@ -1224,7 +1224,7 @@ export function ServerBrowser({
                   <span key={p.id} className="bp-pin" title={p.note || tr('(no note)')}>
                     <b>{p.n}</b>
                     <span className="bp-pin-note">{p.note || tr('(no note)')}</span>
-                    <IconButton size="xs" label={tr('Pin {n} is fixed', { n: p.n })} tip={tr('Fixed: remove this pin')} onClick={() => send({ t: 'unpin', id: p.id })}>
+                    <IconButton size="sm" label={tr('Pin {n} is fixed', { n: p.n })} tip={tr('Fixed: remove this pin')} onClick={() => send({ t: 'unpin', id: p.id })}>
                       ✓
                     </IconButton>
                   </span>

@@ -15,8 +15,8 @@
 .btn.danger { color: var(--danger); box-shadow: none; background: transparent; }
 .icon-btn { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-muted); }
 .icon-btn:hover, .icon-btn.on { background: var(--surface-hover); color: var(--ink); }
-.icon-btn.sm { width: 22px; height: 22px; margin-right: 2px; font-size: var(--fs-sm); }
-.icon-btn.sm svg { width: 15px; height: 15px; }
+.icon-btn.sm { width: 24px; height: 24px; font-size: var(--fs-sm); }
+.icon-btn.sm svg { width: 16px; height: 16px; }
 .btn.lg { height: 40px; padding: 0 16px; font-size: var(--fs-md); }
 .icon-btn:disabled, .icon-btn:disabled:hover { background: none; color: var(--ink-disabled); }
 .icon-btn.danger { color: var(--danger); background: var(--danger-soft); }

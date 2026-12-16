@@ -1,5 +1,6 @@
 // Small line icons (lucide-style, 16px).
 import type { RowMark as RowMarkKind } from './rowstatus.ts';
+import type { StatusMarkSize, StatusState } from './ui/classes.ts';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useT } from './i18n.ts';
 
@@ -745,6 +746,61 @@ function syncWaves() {
     if ((a as CSSAnimation).animationName === 'rmwave' && a.startTime !== 0) a.startTime = 0;
   }
 }
+/** Keeps a working wave in step with every other one on the page while `on`. */
+function useWaveSync(on: boolean) {
+  // Every wave starts at the document timeline's origin (startTime 0), so all rows are in the same phase whenever they
+  // mount, re-render or scroll into view. (A per-row negative delay drifted: rows mounted late or hidden started late.)
+  useLayoutEffect(() => {
+    if (!on) return;
+    syncWaves();
+    // The browser may create a row's animations after this effect, or restart them on a style change: sync once more
+    // next frame, and keep all rows aligned on a slow timer (one shared timer, see syncWaves).
+    const raf = requestAnimationFrame(syncWaves);
+    waveUsers++;
+    if (!waveTimer) waveTimer = setInterval(syncWaves, 2000);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (--waveUsers <= 0 && waveTimer) { clearInterval(waveTimer); waveTimer = undefined; }
+    };
+  }, [on]);
+}
+
+/** The symbol of a status mark (StatusMark in web/ui/parts.tsx): one outline set, Lucide's shapes (ISC licence) in a
+ *  circle where there is one, at the icons' one line weight. Only the checkbox of a to-do fills; no mark here does. */
+function statusShape(state: StatusState): ReactNode {
+  const c = <circle cx="12" cy="12" r="10" />;
+  switch (state) {
+    case 'question': return <>{c}<path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></>;
+    // Working: three dots that wave (CSS .rm-w* in web/css/status-mark.css).
+    case 'working': return <><circle className="rm-w1" cx="5" cy="12" r="1.7" fill="currentColor" stroke="none" /><circle className="rm-w2" cx="12" cy="12" r="1.7" fill="currentColor" stroke="none" /><circle className="rm-w3" cx="19" cy="12" r="1.7" fill="currentColor" stroke="none" /></>;
+    case 'done': case 'ok': return <>{c}<path d="m8.5 12 2.5 2.5 4.5-5" /></>;
+    case 'error': return <>{c}<path d="M12 7.5v5M12 16.5h.01" /></>;
+    case 'limit': return <><path d="m12 14 4-4" /><path d="M3.34 19a10 10 0 1 1 17.32 0" /></>;
+    case 'passkey': return <><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /><circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /></>;
+    case 'later': return <>{c}<path d="M12 6.5V12l3.5 2" /></>;
+    case 'workflow': return <path d="m17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3" />;
+    case 'archived': return <><rect x="2.5" y="3.5" width="19" height="5" rx="1" /><path d="M4.5 8.5V19a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8.5M10 12.5h4" /></>;
+    case 'backlog': return <circle cx="12" cy="12" r="10" strokeDasharray="3.2 3.1" />;
+    // In progress: half of the ring filled, drawn as a shape (never the text glyph ◐).
+    case 'progress': return <>{c}<path d="M12 6.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" stroke="none" /></>;
+    case 'review': return <>{c}<path d="M6.5 12s2-3.5 5.5-3.5 5.5 3.5 5.5 3.5-2 3.5-5.5 3.5S6.5 12 6.5 12z" /><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" /></>;
+    case 'canceled': return <>{c}<path d="m15 9-6 6M9 9l6 6" /></>;
+    case 'skipped': return <>{c}<path d="M8 12h8" /></>;
+    case 'paused': return <>{c}<path d="M10 9v6M14 9v6" /></>;
+    default: return c; // idle, todo: the empty ring
+  }
+}
+
+/** A status mark's drawing at one of its two sizes (16 in dense rows, 20 in big ones). */
+export function StatusGlyph({ state, size = 16 }: { state: StatusState; size?: StatusMarkSize }) {
+  useWaveSync(state === 'working');
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {statusShape(state)}
+    </svg>
+  );
+}
+
 /** `label`: English text instead of the mark's own (rowMarkLabel), translated here. */
 export function RowMark({ mark, label: own }: { mark: RowMarkKind; label?: string | null }) {
   // Every wave starts at the document timeline's origin (startTime 0), so all rows are in the same phase whenever they

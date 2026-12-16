@@ -647,31 +647,6 @@ private fun RunTime(since: Long) {
     Text(text, style = MaterialTheme.typography.labelSmall, color = p.inkFaint, maxLines = 1, softWrap = false)
 }
 
-/** 0..1 for dot [dot] at wall-clock [ms]: a smooth up and down every 1.6 s, a dot every 0.2 s later. */
-internal fun rowWave(ms: Long, dot: Int): Float {
-    val period = 1600.0
-    var p = ((ms - dot * 200L) % 1600L) / period
-    if (p < 0) p += 1.0
-    val tri = if (p < 0.5) p * 2 else (1 - p) * 2
-    return (tri * tri * (3 - 2 * tri)).toFloat()
-}
-
-/** Three waving dots: the app's one sign that an agent works (a task row's mark, the chat's Working line). The wave
- * runs on the wall clock, not on each view's own start, so every working sign waves in step (web `RowMark`: 1.6 s, a
- * dot every 0.2 s). */
-@Composable
-fun WorkWave(modifier: Modifier = Modifier) {
-    val p = LocalPalette.current
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { withFrameNanos { now = System.currentTimeMillis() } } }
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-        for (i in 0..2) {
-            val w = rowWave(now, i)
-            Box(Modifier.offset(y = (-3f * w).dp).size(5.dp).background(p.live.copy(alpha = 0.3f + 0.7f * w), CircleShape))
-        }
-    }
-}
-
 /** The status icon at the start of a task row (web/rowstatus.ts `rowMark`; the desktop's Lucide icons, drawn with the
  * nearest Material ones): a circle ? when it is the person's turn, a key for a passkey, a circled check when done, an
  * alert circle for an error, a gauge for a limit, three waving dots while it works. No filled disc. */

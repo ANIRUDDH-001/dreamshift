@@ -66,6 +66,18 @@ Android (`android/…/Theme.kt`) apps use the same tokens and button kinds. Wher
 A new page or component follows these rules from its first version; screenshots of every UI change (light and dark)
 go into its PR.
 
+## Small elements
+
+Use the parts in `web/ui/parts.tsx`, `ios/Taskdesk/Parts.swift` and `Theme.swift`, and Android's `ui/Parts.kt`.
+The gallery at `#/design` shows the set. Keep the shared cases in `web/ui/parts.cases.json` in sync.
+
+- A **StatusMark** shows the state of a row. Use an outline question for a question (info), an exclamation for a failure (danger), a key for approval (ink), the live wave while working, a clock for later and a muted check in a circle for done. Review has its own symbol. Only a checkbox fills when checked.
+- Use an 8-unit **Dot** in lists or 6 inside text and chips, with a gap of 6. A waiting dot is a ring. Keep group colours chosen by the person.
+- A **Badge** holds a short state word. Use neutral, outline, ok, bad, warn or now, 22 high or 18 in tight spaces. A **Count** holds a number, 16 high and at least 16 wide. Use neutral or strong ink in lists, filters, headers and the sidebar. Keep the platform's red notification badge on iOS tabs, Android's Material navigation bar and the macOS Dock.
+- A **Chip** selects a filter or performs a small action. Use a capsule with an outline when off and ink fill when selected. The two heights are 26/22 on web and 32/28 on phones.
+- Use the platform's own icons. The three sizes for inline text, rows and toolbars are 12/16/20 px on web, caption/body/title3 with Dynamic Type on iOS and 16/20/24 dp on Android. Web icon buttons are 30 px or 24 px for inline actions. Keep 44 pt hit areas on iOS and Material's 48 dp on Android (40 dp for dense toolbars).
+- Centre a symbol on its text. For wrapping labels use **IconRow** with `wrap` on web or **IconLabel** on phones so it stays on the first line. Keep accessible names for standalone marks and icon buttons. Hide decorative icons from screen readers.
+
 ## Design lint
 
 `pnpm design:check` (CI, job "Typecheck, test, build") reads web, iOS and Android and fails on new raw colors,
