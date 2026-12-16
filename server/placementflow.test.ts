@@ -432,6 +432,61 @@ test('memory pressure holds local starts including system turns, then releases t
   }
 });
 
+test('memory pressure: a turn that finishes work under way starts, a plain system turn still waits', async () => {
+  asPerson('ann', () => saveSettings({ useMac: 'off' }));
+  const load = placement.placementDeps.load;
+  placement.placementDeps.load = () => ({ ...load(), psiFull60: 68 });
+  const retry = newTask();
+  const plain = newTask();
+  try {
+    // A crash retry (and a limit handoff, queued messages) goes on with the task's own work: holding it frees nothing.
+    await asPerson('ann', () => runner.send(retry.id, 'Check where you stopped and continue.', 'continue', 'system', undefined, { resume: true, finishing: true }));
+    assert.equal(store.getTask(retry.id)!.placeWait ?? null, null, 'a finishing turn must not wait for memory');
+    assert.equal(texts(retry.id).some((x) => x.startsWith('Waiting for room')), false);
+    // A scheduled run or a reminder is new work: it waits.
+    await asPerson('ann', () => runner.send(plain.id, 'scheduled check', 'continue', 'system'));
+    assert.equal(store.getTask(plain.id)!.placeWait?.reason, placement.MEMORY_WAIT);
+  } finally {
+    runner.stop(retry.id);
+    runner.stop(plain.id);
+    placement.placementDeps.load = load;
+  }
+});
+
+test('memory pressure: the next waiting turn starts about every drain interval, and only while the last 10 s are calm', async () => {
+  asPerson('ann', () => saveSettings({ useMac: 'off' }));
+  const load = placement.placementDeps.load;
+  const drain = placement.LIMITS.memoryDrainMs;
+  placement.LIMITS.memoryDrainMs = 200;
+  let psi60: number | null = 68;
+  let psi10: number | null = 68;
+  placement.placementDeps.load = () => ({ ...load(), psiFull60: psi60, psiFull10: psi10 });
+  const a = newTask();
+  const b = newTask();
+  try {
+    await say(a.id, a.prompt);
+    await say(b.id, b.prompt);
+    assert.ok(store.getTask(a.id)!.placeWait && store.getTask(b.id)!.placeWait);
+    // Oldest first: both may hold the same millisecond.
+    store.updateTask(a.id, { placeWait: { ...store.getTask(a.id)!.placeWait!, since: Date.now() - 60_000 } });
+    // The minute average fell, the last 10 s did not: nothing starts yet.
+    psi60 = 1;
+    await runner.retryPlaceWaits();
+    assert.ok(store.getTask(a.id)!.placeWait, 'starts only when the last 10 s are calm too');
+    psi10 = 0;
+    await runner.retryPlaceWaits();
+    assert.equal(store.getTask(a.id)!.placeWait, null, 'the oldest starts');
+    assert.ok(store.getTask(b.id)!.placeWait, 'one at a time');
+    // No 20 s wait for the next one: the drain timer starts it by itself.
+    await until('second starts after the drain interval', () => store.getTask(b.id)!.placeWait === null);
+  } finally {
+    runner.stop(a.id);
+    runner.stop(b.id);
+    placement.LIMITS.memoryDrainMs = drain;
+    placement.placementDeps.load = load;
+  }
+});
+
 test('a chat that frees the server starts under high memory pressure', async () => {
   const load = placement.placementDeps.load;
   placement.placementDeps.load = () => ({ ...load(), psiFull60: 68 });

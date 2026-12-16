@@ -7,7 +7,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { macTasksOf } from './settings.ts';
-import { NO_WORK, busyReason, cpuOver, serverMemLimit, decide, holdsRepositories, macCpu, macRoom, parseFolder, readPsi, readStat, serverNeed, usedBrowser, waitText, workOf, type Folder } from './placement.ts';
+import { NO_WORK, busyReason, cpuOver, serverMemLimit, decide, holdsRepositories, macCpu, macRoom, memoryCalm, parseFolder, readPsi, readStat, serverNeed, usedBrowser, waitText, workOf, type Folder } from './placement.ts';
 
 const load = (o: Partial<Parameters<typeof busyReason>[0]> = {}) => ({ cpus: 8, cpuPct5: 30, memAvailableMb: 12_000, memTotalMb: 32_768, psiFull60: 0, ...o });
 
@@ -228,4 +228,14 @@ test('workOf: a folder that holds repositories, the checkouts a session touched'
   assert.equal(c.folder?.changed, 1);
   assert.match(serverNeed(task({ sessionId: 's' }), holder, true, '', w)!, /not pushed/);
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('memory: avg10 is read too, and a calm minute with a busy last 10 s is not calm', () => {
+  const psi = 'some avg10=1.00 avg60=2.00 avg300=3.00 total=1\nfull avg10=12.50 avg60=4.25 avg300=1.00 total=2\n';
+  assert.equal(readPsi(psi), 4.25);
+  assert.equal(readPsi(psi, 'avg10'), 12.5);
+  assert.equal(memoryCalm(load({ psiFull60: 4, psiFull10: 12 })), false);
+  assert.equal(memoryCalm(load({ psiFull60: 12, psiFull10: 0 })), false);
+  assert.equal(memoryCalm(load({ psiFull60: 4, psiFull10: 3 })), true);
+  assert.equal(memoryCalm(load({ psiFull60: null })), true, 'no PSI: calm');
 });

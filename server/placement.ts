@@ -34,6 +34,8 @@ export const LIMITS = {
   serverMemMb: 1024,
   /** Busy: memory pressure, the share of time all tasks waited for memory over the last minute (PSI "full avg60"). */
   psiFull: 10,
+  /** After a turn that waited for memory starts, the next one may start this much later (ms), when memory is calm. */
+  memoryDrainMs: 5000,
   /** Room on the computer: its CPU (percent of all cores, last minute) under this. */
   macCpuPct: 80,
   /** Room on the computer: less of its memory in use than this (percent). */
@@ -47,7 +49,8 @@ export const LIMITS = {
 /** How long a task waits for room before it starts on the server anyway (ms). */
 export const placeWaitMs = (env: NodeJS.ProcessEnv = process.env) => (Number(env.TASKDESK_PLACE_WAIT_MIN) || 30) * 60_000;
 
-export type ServerLoad = { cpus: number; cpuPct5: number | null; memAvailableMb: number; memTotalMb: number; psiFull60: number | null };
+/** `psiFull10`: the same pressure over the last 10 s; it says sooner whether a turn started from the wait added pressure. */
+export type ServerLoad = { cpus: number; cpuPct5: number | null; memAvailableMb: number; memTotalMb: number; psiFull60: number | null; psiFull10?: number | null };
 
 /** The free memory (MB) under which the server counts as busy: a share of its total, never under the floor. */
 export const serverMemLimit = (memTotalMb: number, lim = LIMITS) => Math.max(lim.serverMemMb, (memTotalMb * lim.serverMemPct) / 100);
@@ -59,6 +62,11 @@ export const MEMORY_WAIT = 'the server is under high memory pressure';
 /** Linux PSI full measures time when every active task is stalled on memory. */
 export function highMemoryPressure(load: ServerLoad): boolean {
   return load.psiFull60 !== null && load.psiFull60 >= LIMITS.psiFull;
+}
+
+/** Room to start the next turn that waited for memory: no high pressure, also not over the last 10 s. */
+export function memoryCalm(load: ServerLoad): boolean {
+  return !highMemoryPressure(load) && !(load.psiFull10 != null && load.psiFull10 >= LIMITS.psiFull);
 }
 
 /** Why the server counts as busy now, in words; null when it has room. */
@@ -214,9 +222,9 @@ export function cpuOver(list: Stat[], span = 5 * 60_000, min = 4 * 60_000): numb
   return total > 0 ? Math.max(0, Math.min(100, 100 * (1 - (last.idle - first.idle) / total))) : null;
 }
 
-/** PSI "full avg60" of /proc/pressure/memory. */
-export function readPsi(text: string): number | null {
-  const v = /^full .*?avg60=([\d.]+)/m.exec(text)?.[1];
+/** PSI "full avg60" (or avg10) of /proc/pressure/memory. */
+export function readPsi(text: string, avg: 'avg10' | 'avg60' = 'avg60'): number | null {
+  const v = new RegExp(String.raw`^full .*?${avg}=([\d.]+)`, 'm').exec(text)?.[1];
   return v === undefined ? null : Number(v);
 }
 
@@ -241,12 +249,15 @@ export function startLoadSampler() {
 
 export function serverLoad(): ServerLoad {
   let psi: number | null = null;
+  let psi10: number | null = null;
   try {
-    psi = readPsi(fs.readFileSync('/proc/pressure/memory', 'utf8'));
+    const text = fs.readFileSync('/proc/pressure/memory', 'utf8');
+    psi = readPsi(text);
+    psi10 = readPsi(text, 'avg10');
   } catch {
     // no PSI
   }
-  return { cpus: os.availableParallelism(), cpuPct5: cpuOver(samples), memAvailableMb: availableMb(), memTotalMb: Math.round(os.totalmem() / 2 ** 20), psiFull60: psi };
+  return { cpus: os.availableParallelism(), cpuPct5: cpuOver(samples), memAvailableMb: availableMb(), memTotalMb: Math.round(os.totalmem() / 2 ** 20), psiFull60: psi, psiFull10: psi10 };
 }
 
 // ---- The folder on the server ----

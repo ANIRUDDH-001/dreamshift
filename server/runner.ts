@@ -105,7 +105,7 @@ import { limitIsAccountWide, limitStops, noteRateLimit } from './accounts.ts';
 import { MAC, MIRROR, type Place, type PlaceSecrets, agentSocket, sq, fetchFiles, getPlace, isMacPlace, isRemote, prepareFolder, remoteCwd, remoteHome, remoteAgent, remoteSpawner, sshRun, syncMemory, syncMirror } from './places.ts';
 import { serverLabel } from './servername.ts';
 import { MAC_PLACE, macAgentProblem, macCwd, macPlace, macSpawner, prepareMacFolder, sendUploadsToMac } from './macplace.ts';
-import { highMemoryPressure, MEMORY_WAIT, busyReason, decide, macRoom, placementDeps, serverNeed, startLoadSampler, waitText, type Decision as PlaceDecision } from './placement.ts';
+import { LIMITS as PLACE_LIMITS, highMemoryPressure, memoryCalm, MEMORY_WAIT, busyReason, decide, macRoom, placementDeps, serverNeed, startLoadSampler, waitText, type Decision as PlaceDecision } from './placement.ts';
 import { Codex, type ThreadEvent, type ThreadOptions } from '@openai/codex-sdk';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { Acp, Updates, GOOGLE_VERIFICATION, agyLoginArgs, agyBin, agySupportsSteer, isAcpSteerDeclined, allowPermission, guardedPermission, googleModels, bridgeServer, BRIDGE, readOnlyPermission, type AcpChild, type AcpPromptResult } from './antigravity.ts';
@@ -842,16 +842,18 @@ function serverMemoryWait(t: Task) {
 }
 
 let retrying = false;
-/** Every 20 s (and when a computer connects): waiting turns start where there is room now, oldest first. */
+let drainTimer: NodeJS.Timeout | null = null;
+/** Every 20 s (and when a computer connects): waiting turns start where there is room now, oldest first. Turns that
+ *  wait for memory start one at a time; after one starts, the next try comes `LIMITS.memoryDrainMs` (5 s) later, not 20 s. */
 export async function retryPlaceWaits() {
   if (retrying) return;
   retrying = true;
+  let resumedAfterPressure = false;
   try {
     const now = Date.now();
     const waiting = listTasks()
       .filter((t) => t.placeWait && t.status !== 'archived' && !running.has(t.id))
       .sort((a, b) => (isPriority(a, now) ? 0 : 1) - (isPriority(b, now) ? 0 : 1) || a.placeWait!.since - b.placeWait!.since);
-    let resumedAfterPressure = false;
     for (const t of waiting) {
       if (!t.placeWait) continue;
       const attempt: Placement = {};
@@ -867,7 +869,7 @@ export async function retryPlaceWaits() {
         continue;
       }
       if (held.reason === MEMORY_WAIT && (!d || d.where === 'server')) {
-        if (resumedAfterPressure) continue;
+        if (resumedAfterPressure || !memoryCalm(placementDeps.load())) continue;
         resumedAfterPressure = startHeld(t.id, null, 'Starting on this server now that memory pressure has dropped.');
         continue;
       }
@@ -878,6 +880,13 @@ export async function retryPlaceWaits() {
     }
   } finally {
     retrying = false;
+  }
+  if (resumedAfterPressure && !drainTimer && listTasks().some((t) => t.placeWait?.reason === MEMORY_WAIT && t.status !== 'archived' && !running.has(t.id))) {
+    drainTimer = setTimeout(() => {
+      drainTimer = null;
+      void retryPlaceWaits();
+    }, PLACE_LIMITS.memoryDrainMs);
+    drainTimer.unref();
   }
 }
 
@@ -1606,7 +1615,7 @@ const personName = (id: string) => getPerson(id)?.name ?? id;
  *  the agent reads it when its transcript is ready. Every message waits for the voice messages sent before it.
  *  `opts.hold`: the chat shows the message at once, the agent reads it after `hold` (a new task's folder or place
  *  choice); every later message waits for it too. The chat's order is always the order things were sent. */
-export async function send(taskId: string, text: string, mode: Mode, by: UserBy = 'person', askId?: string, opts: { person?: string | null; explain?: string; verbatim?: boolean; voice?: VoiceRef; hold?: Promise<unknown>; /** a person's act hands the task new work (a merge): the event moves on like their message */ handover?: boolean; /** only resumes a stopped turn (store.ts user event `resume`) */ resume?: boolean; /** a question on a card (cardqa.ts): the card shows it with its answer */ cardQ?: CardQRef; /** for the agent only, before the text (the chat shows the text alone): an Inbox chat's first message says which conversation it is about */ context?: string; /** who or what sent it, finer than `by` (a scheduled job): the item's origin (shared/items/chatitem.ts) */ origin?: Origin } = {}) {
+export async function send(taskId: string, text: string, mode: Mode, by: UserBy = 'person', askId?: string, opts: { person?: string | null; explain?: string; verbatim?: boolean; voice?: VoiceRef; hold?: Promise<unknown>; /** a person's act hands the task new work (a merge): the event moves on like their message */ handover?: boolean; /** only resumes a stopped turn (store.ts user event `resume`) */ resume?: boolean; /** a question on a card (cardqa.ts): the card shows it with its answer */ cardQ?: CardQRef; /** for the agent only, before the text (the chat shows the text alone): an Inbox chat's first message says which conversation it is about */ context?: string; /** who or what sent it, finer than `by` (a scheduled job): the item's origin (shared/items/chatitem.ts) */ origin?: Origin; /** the turn finishes work under way (a crash retry): it does not wait for memory (`runTurn`) */ finishing?: boolean } = {}) {
   await untilRewound(taskId);
   let task = getTask(taskId);
   if (!task) return;
@@ -1718,7 +1727,7 @@ export function retryVoiceMessage(taskId: string, evId: string): string | null {
 
 /** The second half of `send`: the event is in the chat; hand `agentText` to the running session or start a turn.
  *  `opts.unlinked`: the text belongs to no chat row of its own (a voice message transcribed again). */
-async function deliver(task: Task, ev: ChatEvent, text: string, agentText: string, mode: Mode, by: UserBy, askId: string | undefined, from: string | null, opts: { explain?: string; unlinked?: boolean }) {
+async function deliver(task: Task, ev: ChatEvent, text: string, agentText: string, mode: Mode, by: UserBy, askId: string | undefined, from: string | null, opts: { explain?: string; unlinked?: boolean; finishing?: boolean }) {
   const taskId = task.id;
   const incog = !!task.incognito;
   const ids = opts.unlinked ? [] : [ev.id];
@@ -1791,12 +1800,12 @@ async function deliver(task: Task, ev: ChatEvent, text: string, agentText: strin
           }
           return;
         }
-        return void (await runTurn(getTask(taskId) ?? task, incog || command ? text2 : text2 + note, mode, by, askId, false, who, ids));
+        return void (await runTurn(getTask(taskId) ?? task, incog || command ? text2 : text2 + note, mode, by, askId, false, who, ids, false, undefined, undefined, !!opts.finishing));
       }
       run.inbox.push(incog || command ? text2 : text2 + note + (by === 'orchestrator' ? '' : stillOpen(taskId)), ids);
       return;
     }
-    await runTurn(task, forAgent, mode, by, askId, false, who, ids, opts.explain !== undefined);
+    await runTurn(task, forAgent, mode, by, askId, false, who, ids, opts.explain !== undefined, undefined, undefined, !!opts.finishing);
   });
 }
 
@@ -1885,7 +1894,10 @@ async function runModelOn(p: Provider, runModel: string | null | undefined, owne
 }
 
 /** `parts`: the waiting messages `text` joins (settleTurn): each waits on its own again when no engine reads them. */
-async function runTurn(task0: Task, text: string, mode: Mode, by: UserBy, askId?: string, redelivered = false, who = ownerName(task0), evIds: string[] = [], explain = false, parts?: Pushed[], admission?: { after: Pushed[] }) {
+/** `finishing`: the turn goes on with work already under way (messages sent during the last turn, the handoff after a
+ *  limit or a failed account, a crash retry). It does not wait for memory: holding it frees nothing (the session is
+ *  open anyway) and keeps the task from ending. New work, scheduled runs and orchestrator steps still wait. */
+async function runTurn(task0: Task, text: string, mode: Mode, by: UserBy, askId?: string, redelivered = false, who = ownerName(task0), evIds: string[] = [], explain = false, parts?: Pushed[], admission?: { after: Pushed[] }, finishing = false) {
   // Messages queued after a "Send now" one: queued in this turn, right after its first message.
   const after = admission?.after ?? (explain ? [] : (queuedAfter.get(task0.id) ?? []));
   if (!explain && !admission) queuedAfter.delete(task0.id);
@@ -1962,7 +1974,7 @@ async function runTurn(task0: Task, text: string, mode: Mode, by: UserBy, askId?
   }
   // The person's Mac has been away longer than the grace: the turn runs on the server (the handover below).
   if (failOverAllowed(task0) && !macConnected(task0.owner ?? null) && macFailoverIn(macAwayFor(task0.owner ?? null)) === 0) task0 = moveToServer(task0.id) ?? task0;
-  if (!admission && serverMemoryWait(task0)) return holdStart(task0, start(), MEMORY_WAIT);
+  if (!admission && !finishing && serverMemoryWait(task0)) return holdStart(task0, start(), MEMORY_WAIT);
   let task = task0;
   const run: Run = {
     abort: new AbortController(),
@@ -5415,7 +5427,7 @@ async function settleTurn(taskId: string, run: Run) {
     updateTask(taskId, { resumeAt: null });
     addEvent(taskId, { kind: 'status', text: 'Claude Code could not go on from the rewind point; the next turn goes on from the end of the session.' });
   }
-  const startPending = () => runTurn(task, pending.map((p) => p.text).join('\n\n'), run.mode, 'person', undefined, true, undefined, pending.flatMap((p) => p.evIds), false, pending);
+  const startPending = () => runTurn(task, pending.map((p) => p.text).join('\n\n'), run.mode, 'person', undefined, true, undefined, pending.flatMap((p) => p.evIds), false, pending, undefined, true);
   if (pending.length && !outcome.aborted && !outcome.error) {
     if (queuedLater.length) queuedAfter.set(taskId, queuedLater);
     await startPending();
@@ -5466,7 +5478,7 @@ async function settleTurn(taskId: string, run: Run) {
       const text = 'The Claude account was switched after a problem with the account. Continue where you stopped.';
       addEvent(taskId, { kind: 'user', text, by: 'system', mode: 'continue', resume: true });
       goOn();
-      await runTurn(task, text, 'continue', 'system');
+      await runTurn(task, text, 'continue', 'system', undefined, false, undefined, [], false, undefined, undefined, true);
       return;
     }
     crashTries.delete(taskId);
@@ -5584,7 +5596,7 @@ async function settleTurn(taskId: string, run: Run) {
         const text = `${from.name} ran out of quota (${outcome.limit.text.replace(/\.?$/, '')}). This chat is back on ${here.name}. Continue where you stopped.`;
         addEvent(taskId, { kind: 'user', text, by: 'system', mode: 'continue', resume: true });
         goOn();
-        await runTurn(cur, text, 'continue', 'system');
+        await runTurn(cur, text, 'continue', 'system', undefined, false, undefined, [], false, undefined, undefined, true);
         return;
       }
       if (to) {
@@ -5600,7 +5612,7 @@ async function settleTurn(taskId: string, run: Run) {
           : `${from.name} ran out of quota (${outcome.limit.text.replace(/\.?$/, '')}). Taskdesk moved this chat to ${to.name}. Continue where you stopped.`;
         addEvent(taskId, { kind: 'user', text, by: 'system', mode: 'continue', resume: true });
         goOn();
-        await runTurn(getTask(taskId) ?? cur, text, 'continue', 'system');
+        await runTurn(getTask(taskId) ?? cur, text, 'continue', 'system', undefined, false, undefined, [], false, undefined, undefined, true);
         return;
       }
     }
@@ -5692,7 +5704,7 @@ async function settleTurn(taskId: string, run: Run) {
       const text = `${from.name} could not finish the turn. Continue where you stopped and check which actions already completed.`;
       addEvent(taskId, { kind: 'user', text, by: 'system', mode: 'continue', resume: true });
       goOn();
-      await runTurn(getTask(taskId)!, text, 'continue', 'system');
+      await runTurn(getTask(taskId)!, text, 'continue', 'system', undefined, false, undefined, [], false, undefined, undefined, true);
       return;
     }
     failedProviderRetry = { from, reason };
@@ -5721,7 +5733,7 @@ async function settleTurn(taskId: string, run: Run) {
         crashTimers.delete(taskId);
         const t = getTask(taskId);
         if (!t || t.status === 'archived' || running.has(taskId) || t.status !== 'working') return;
-        void send(taskId, images !== null ? `Continue where you stopped. This model takes ${most} per request: read pages as text (snapshots, page text) instead of screenshots, and take a screenshot only when you must see the page.` : lost ? 'Continue where you stopped.' : `The ${engine} process stopped unexpectedly. Check where you stopped and continue.`, 'continue', 'system', undefined, { resume: true });
+        void send(taskId, images !== null ? `Continue where you stopped. This model takes ${most} per request: read pages as text (snapshots, page text) instead of screenshots, and take a screenshot only when you must see the page.` : lost ? 'Continue where you stopped.' : `The ${engine} process stopped unexpectedly. Check where you stopped and continue.`, 'continue', 'system', undefined, { resume: true, finishing: true });
       }, secs * 1000);
       timer.unref();
       crashTimers.set(taskId, timer);
