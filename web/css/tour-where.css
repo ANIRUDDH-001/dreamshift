@@ -57,9 +57,6 @@
 /* The install live. */
 .tw-watch .tour-check.tw-pending { color: var(--ink-faint); }
 .tw-watch .tour-check.tw-pending .tour-check-text b { color: var(--ink-faint); font-weight: 500; }
-.tw-watch .tour-check.tw-done .tour-check-mark { background: color-mix(in srgb, var(--live) 16%, transparent); color: var(--add); }
-.tw-watch .tour-check.tw-failed .tour-check-mark { background: var(--danger-soft); color: var(--danger); }
-.tw-watch .tour-check.tw-pending .tour-check-mark { box-shadow: inset 0 0 0 1.5px var(--line); }
 .tw-box { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-card); font-size: var(--fs-sm); color: var(--ink-muted); }
 .tw-box b { color: var(--ink); }
 .tw-box.bad { box-shadow: 0 0 0 1.5px var(--danger); }

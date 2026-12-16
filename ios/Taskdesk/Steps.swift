@@ -48,7 +48,7 @@ struct StepStrip: View {
     }
 }
 
-/// Every step with its mark: done (tick), in progress (spinner), open (empty ring).
+/// Every step with its mark: done (tick), in progress (wave), open (dashed ring).
 struct StepRows: View {
     let plan: [PlanItem]
     /// The rows' own height: the box is exactly that tall, up to 220 pt; a longer list scrolls (a ScrollView alone
@@ -86,11 +86,11 @@ struct StepMark: View {
     var body: some View {
         switch status {
         case .completed:
-            Image(systemName: "checkmark.circle.fill").font(.footnote).foregroundStyle(Palette.live)
+            StatusMark(.done, size: .small)
         case .in_progress:
-            ShimmerMark(size: 12).frame(width: 14, height: 14)
+            StatusMark(.working, size: .inline)
         case .pending:
-            Circle().strokeBorder(Palette.inkFaint, lineWidth: 1.2).frame(width: 13, height: 13)
+            StatusMark(.backlog, size: .small)
         }
     }
 }

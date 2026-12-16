@@ -74,9 +74,9 @@ enum RowStatus {
     static func color(_ k: Kind) -> Color {
         switch k {
         case .work: return Palette.live
-        case .need: return Palette.turn
+        case .need: return Palette.info
         case .bad: return Palette.danger
-        case .limit: return Palette.priority
+        case .limit: return Palette.inkMuted
         case .done, .later, .flow, .idle: return Palette.inkFaint
         }
     }

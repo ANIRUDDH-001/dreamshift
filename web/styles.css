@@ -35,12 +35,6 @@ button > svg, .icon-btn svg, .rowact svg { display: block; flex: none; }
 .chip.tiny { height: 18px; padding: 0 6px; font-size: var(--fs-2xs); }
 
 /* Status marks and spinners */
-.mark { width: 12px; height: 12px; flex: none; border-radius: 50%; display: grid; place-items: center; }
-.mark.needs { background: var(--action); box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--action) 15%, transparent); width: 8px; height: 8px; margin: 2px; }
-.mark.ring { border: 1.5px solid var(--ink-disabled); }
-.mark.done { color: var(--ink-muted); }
-.mark.done svg { width: 13px; height: 13px; }
-.mark.bad { background: var(--danger); width: 8px; height: 8px; margin: 2px; }
 .spark { width: 10px; height: 10px; border-radius: 2px; background: var(--live); animation: spark 1.6s ease-in-out infinite; flex: none; }
 @keyframes spark { 0%, 100% { transform: rotate(0) scale(0.8); opacity: 0.6; } 50% { transform: rotate(90deg) scale(1.05); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .spark { animation: none; } }
@@ -429,7 +423,6 @@ button.pill:hover, button.pill.on { background: var(--surface-hover); color: var
 .kbd-space { width: 18px; flex: none; }
 
 /* Account switch (usage limit). */
-.mark.limit { border: 2px solid var(--danger); width: 10px; height: 10px; margin: 1px; }
 .acct-dialog .pick-list { padding: 1px; max-height: 60vh; display: flex; flex-direction: column; gap: 6px; }
 .acct-row { width: 100%; display: grid; grid-template-columns: 22px 1fr; gap: 4px 10px; padding: 10px 12px; border: 0; border-radius: var(--radius-sm); background: none; box-shadow: 0 0 0 1px var(--line); text-align: left; color: var(--ink); font-size: var(--fs-sm); }
 .acct-row.on { background: var(--surface-hover); }
@@ -480,8 +473,6 @@ button.pill:hover, button.pill.on { background: var(--surface-hover); color: var
 .srow:hover .srow-title { padding-right: 0; }
 
 /* Views: list caption, marks */
-.mark.icon { color: var(--ink-muted); }
-.mark.icon svg { width: 12px; height: 12px; }
 
 /* Bottom left: account + service state */
 
@@ -804,11 +795,7 @@ button.media-tile:focus-visible { outline: 2px solid var(--ink); outline-offset:
 .tour-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-card); }
 .tour-check { display: flex; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); }
 .tour-check:first-child { border-top: 0; }
-.tour-check-mark { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: var(--fs-sm); margin-top: 1px; }
-.tour-check-mark svg { width: 12px; height: 12px; }
-.tour-check.ok .tour-check-mark { background: color-mix(in srgb, var(--live) 16%, transparent); color: var(--add); }
-.tour-check.warn .tour-check-mark { background: var(--surface-strong); color: var(--ink-muted); }
-.tour-check.bad .tour-check-mark { background: var(--danger-soft); color: var(--danger); }
+.tour-check-mark { flex: none; width: 20px; height: 1lh; display: flex; align-items: center; justify-content: center; font-size: var(--fs-sm); } /* a StatusMark (20) centred on the title's first line */
 .tour-wait { align-self: center; color: var(--ink-muted); font-size: var(--fs-sm); }
 .tour-uses { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 4px 0 8px; }
 .tour-uses.stack { grid-template-columns: 1fr; gap: 8px; }
@@ -1709,11 +1696,7 @@ label.set-row { cursor: pointer; }
 
 /* Setup checklist marks and steps (web/SetupChecklist.tsx) */
 .sc-count { margin-top: 3px; font-size: var(--fs-xs); color: var(--ink-muted); }
-.sc-mark { display: inline-grid; place-items: center; width: 16px; height: 16px; flex: none; border-radius: 50%; font-size: var(--fs-xs); font-weight: 700; }
-.sc-mark.skip { background: var(--surface-strong); color: var(--ink-muted); }
 .sc-sm { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; }
-.sc-mark svg { width: 11px; height: 11px; }
-.sc-mark.ok { background: color-mix(in srgb, var(--live) 16%, transparent); color: var(--add); }
 .sc-steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
 .sc-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .sc-actions kbd { margin-left: 4px; }
@@ -2001,7 +1984,6 @@ button.mrow.team-more { border-top: 1px solid var(--line); }
 .sr-quick button { height: 20px; font-size: var(--fs-2xs); font-weight: 400; color: var(--ink-muted); padding: 0 7px; border-radius: var(--radius-xs); }
 .sr-quick button:hover { color: var(--ink); }
 .sr-item.st-declined .sr-head b { color: var(--ink-faint); text-decoration: line-through; font-weight: 500; }
-.sc-mark.no { background: var(--surface-strong); color: var(--ink-faint); }
 .sr-head { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 6px 6px; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
 .sr-head b { font-size: var(--fs-sm); font-weight: 550; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sr-opt { font-size: var(--fs-2xs); color: var(--ink-faint); }
@@ -2438,10 +2420,6 @@ button.mrow.team-more { border-top: 1px solid var(--line); }
 /* A Bot's work list (WorkList.tsx) */
 .work-item, .work-routine { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: start; padding: 7px 9px; margin-bottom: 5px; border-radius: var(--radius-sm); background: var(--surface); box-shadow: var(--shadow-card); }
 .work-item.done .work-title { color: var(--ink-muted); text-decoration: line-through; }
-.work-dot { width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; border: 1.5px solid var(--ink-faint); background: none; padding: 0; display: grid; place-items: center; cursor: pointer; color: #fff; }
-.work-dot.doing { border-color: var(--info); background: conic-gradient(var(--info) 0 50%, transparent 50% 100%); }
-.work-dot.done { background: var(--live); border-color: var(--live); color: var(--on-action); }
-.work-dot.done svg { width: 10px; height: 10px; }
 .work-body { min-width: 0; }
 .work-title { font-size: var(--fs-xs); font-weight: 500; line-height: 18px; color: var(--ink); display: flex; gap: 5px; align-items: center; }
 .work-title a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); }
@@ -2537,7 +2515,6 @@ button.mrow.team-more { border-top: 1px solid var(--line); }
 .is-due { font-size: var(--fs-2xs); color: var(--ink-faint); white-space: nowrap; }
 .is-due.overdue { color: var(--danger); font-weight: 500; }
 .is-due.today { color: #b45309; font-weight: 500; }
-.is-st { flex: none; display: block; }
 .is-prio { flex: none; color: var(--ink-muted); }
 .is-av { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 10px; font-weight: 600; }
 .is-av.person { background: var(--surface-strong); color: var(--ink); }
@@ -3174,25 +3151,7 @@ a.ib-at:hover { text-decoration: underline; }
 .bot-page .face-picker { box-shadow: none; padding: 0; width: auto; max-width: 340px; background: none; }
 .title-face { display: inline-flex; vertical-align: -0.12em; margin-right: 6px; }
 
-/* The round mark at the start of a task row (RowMark in icons.tsx, rule `rowMark` in web/rowstatus.ts): the state at
-   a glance. Filled for what wants the person (?, key, !), tinted for a limit, a grey check when done, quiet else. */
-.rmark, .side-bot-group-icon { width: 18px; height: 18px; flex: none; display: grid; place-items: center; font-size: 0; line-height: 0; color: var(--ink-faint); }
-.rmark .rm-p { display: none; }
-.rmark .rm-i { display: grid; place-items: center; }
-.rmark .rm-i svg, .side-bot-group-icon svg { width: 16px; height: 16px; stroke-width: 2.2; }
-.rmark .rm-w1, .rmark .rm-w2, .rmark .rm-w3 { transform-box: fill-box; transform-origin: center; animation: rmwave 1.6s ease-in-out infinite; }
-.rmark .rm-w2 { animation-delay: 0.2s; } .rmark .rm-w3 { animation-delay: 0.4s; }
-@keyframes rmwave { 0%, 100% { transform: translateY(0); opacity: 0.3; } 50% { transform: translateY(-3px); opacity: 1; } }
-.rmark[data-mark="question"] { color: #2f7cf6; }
-.rmark[data-mark="passkey"] { color: #8b5cf6; }
-.rmark[data-mark="done"] { color: var(--ink-faint); }
-.rmark[data-mark="working"] { color: var(--add); }
-.rmark[data-mark="error"] { color: var(--danger, #e5484d); }
-.rmark[data-mark="limit"] { color: var(--warn); }
-@media (prefers-reduced-motion: reduce) { .rmark .rm-w1, .rmark .rm-w2, .rmark .rm-w3 { animation: none; } }
 /* The phone shows the same one-line rows as the desktop, with bigger icons and touch rows. */
-.phone .rmark, .phone .side-bot-group-icon { width: 26px; height: 26px; }
-.phone .rmark .rm-i svg, .phone .side-bot-group-icon svg { width: 22px; height: 22px; }
 .phone .srow-tm, .phone .srow-run { font-size: var(--fs-xs); }
 /* DatePick (web/DatePick.tsx): our own month calendar instead of the native date input. */
 .date-pick { position: relative; }

@@ -105,12 +105,12 @@ export function Count({ n, tone = "neutral", label, tip, className, children }: 
 
 /** The state of a chat, task, issue, Bot, step or check in a list: one outline symbol per state, its colour from the
  *  state (asks you info, failed danger, an approval ink, working and connected live, the rest muted). `size` 16 in
- *  dense rows, 20 in big ones. With `label` it is announced (role img) and shows it on hover; without, it is
- *  decoration next to words that say the state. A to-do's tick is a <Checkbox>, not a mark. */
-export function StatusMark({ state, size = 16, label, tip, className }: { state: StatusState; size?: StatusMarkSize; label?: string | null; tip?: string; className?: string }) {
-  const a11y = label ? { role: "img", "aria-label": label, title: tip === undefined ? label : undefined } : { "aria-hidden": true as const };
+ *  dense rows, 20 in big ones. With `label` it is announced (role img); without, it is
+ *  decoration next to words that say the state; `tip` or `title` show on hover. A to-do's tick is a <Checkbox>, not a mark. */
+export function StatusMark({ state, size = 16, label, tip, title, className }: { state: StatusState; size?: StatusMarkSize; label?: string | null; tip?: string; title?: string; className?: string }) {
+  const a11y = label ? { role: "img", "aria-label": label } : { "aria-hidden": true as const };
   return (
-    <span className={statusMarkClass(size, className)} data-state={state} data-tip={tip} {...a11y}>
+    <span className={statusMarkClass(size, className)} data-state={state} data-tip={tip} title={title} {...a11y}>
       <StatusGlyph state={state} size={size} />
     </span>
   );

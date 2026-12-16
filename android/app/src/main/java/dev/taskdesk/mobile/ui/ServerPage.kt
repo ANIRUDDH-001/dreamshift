@@ -477,9 +477,9 @@ internal fun LazyListScope.networkAdvanced(b: NetworkBlocks, api: Api, pairing: 
 
     // Advanced: Shared links, folded like the web's (CarePage's fold).
     item {
-        Row(Modifier.fillMaxWidth().clickable { b.advanced = !b.advanced }, verticalAlignment = Alignment.CenterVertically) {
-            Head(tr("Advanced"))
-            Text(if (b.advanced) "▾" else "▸", color = LocalPalette.current.inkFaint, modifier = Modifier.padding(start = 6.dp, top = 18.dp)) // i18n-ignore: a fold mark
+        Row(Modifier.fillMaxWidth().clickable { b.advanced = !b.advanced }.padding(start = 16.dp, top = 24.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Advanced"), style = MaterialTheme.typography.labelLarge, color = LocalPalette.current.inkFaint)
+            Disclosure(b.advanced, Modifier.padding(start = 6.dp))
         }
     }
     if (b.advanced) sharedLinksBlock(api)

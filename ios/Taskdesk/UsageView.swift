@@ -406,7 +406,7 @@ struct AIModelsView: View {
         ScrollView {
             LazyVStack(spacing: 12) {
                 if let error {
-                    Label(error, systemImage: "wifi.exclamationmark").font(.footnote).foregroundStyle(Palette.danger)
+                    Label(error, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Palette.danger)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if let note {
@@ -1878,7 +1878,7 @@ struct AccountSwitchView: View {
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
                     }
                     if let error {
-                        Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Palette.danger)
+                        Label(error, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Palette.danger)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
                     }
                     if accounts == nil && error == nil {

@@ -1,5 +1,6 @@
 package dev.taskdesk.mobile.ui
 
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import dev.taskdesk.mobile.tr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -379,7 +380,7 @@ private fun SimpleIssueRow(i: Issue, list: IssueList, ticked: Boolean, showGroup
         Box(
             Modifier.size(44.dp).clickable(enabled = enabled, onClick = onTick).clearAndSetSemantics { contentDescription = tickLabel },
             contentAlignment = Alignment.Center,
-        ) { StatusGlyph(if (ticked) "done" else "todo", size = 20) }
+        ) { TickMark(ticked) }
         Column(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 i.text, color = if (ticked) p.inkFaint else p.ink, maxLines = 3, overflow = TextOverflow.Ellipsis,
@@ -529,46 +530,17 @@ fun IssueRow(i: Issue, list: IssueList, onClick: () -> Unit) {
     }
 }
 
-/** The web's status icons: dashed circle (backlog), circle (todo), half (in progress), three quarters (in review),
- *  filled with a tick (done), crossed (canceled). */
 @Composable
-fun StatusGlyph(status: String, size: Int = 14) {
-    val p = LocalPalette.current
-    val dark = p.bg.red < 0.5f
-    val color = when (status) {
-        "progress" -> if (dark) Color(0xFFF59E0B) else Color(0xFFB45309)
-        "review" -> if (dark) Color(0xFF60A5FA) else Color(0xFF2563EB)
-        "done" -> if (dark) Color(0xFF4ADE80) else Color(0xFF16A34A)
-        else -> p.inkFaint
+fun StatusGlyph(status: String) {
+    val kind = when (status) {
+        "backlog" -> StatusKind.BACKLOG
+        "progress" -> StatusKind.PROGRESS
+        "review" -> StatusKind.REVIEW
+        "done" -> StatusKind.DONE
+        "canceled" -> StatusKind.CANCELED
+        else -> StatusKind.TODO
     }
-    Canvas(Modifier.size(size.dp).semantics { contentDescription = IssueRules.name(status) }) {
-        val r = this.size.minDimension / 2
-        val w = r * 0.22f
-        val c = Offset(r, r)
-        when (status) {
-            "backlog" -> drawCircle(color, r - w / 2, c, style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(r * 0.45f, r * 0.35f))))
-            "done" -> {
-                drawCircle(color, r, c)
-                val s = Stroke(w * 1.1f)
-                // The tick in the page's colour, cut out like iOS's checkmark.circle.fill: white vanished on the light dark-mode green.
-                drawLine(p.bg, Offset(r * 0.55f, r * 1.02f), Offset(r * 0.88f, r * 1.35f), s.width)
-                drawLine(p.bg, Offset(r * 0.88f, r * 1.35f), Offset(r * 1.45f, r * 0.7f), s.width)
-            }
-            "canceled" -> {
-                drawCircle(color, r, c)
-                drawLine(p.bg, Offset(r * 0.62f, r * 0.62f), Offset(r * 1.38f, r * 1.38f), w * 1.1f)
-                drawLine(p.bg, Offset(r * 1.38f, r * 0.62f), Offset(r * 0.62f, r * 1.38f), w * 1.1f)
-            }
-            else -> {
-                drawCircle(color, r - w / 2, c, style = Stroke(w))
-                val sweep = when (status) { "progress" -> 180f; "review" -> 270f; else -> 0f }
-                if (sweep > 0) {
-                    val inner = r * 0.55f
-                    drawArc(color, -90f, sweep, useCenter = true, topLeft = Offset(r - inner, r - inner), size = Size(inner * 2, inner * 2))
-                }
-            }
-        }
-    }
+    StatusMark(kind, label = IssueRules.name(status))
 }
 
 /** The web's priority icons: a red "!" square (urgent), three bars filled by priority, a dash (none). */

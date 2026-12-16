@@ -803,7 +803,7 @@ export function AskCard({
                       className={`cmd-state ${ok ? "ok" : "failed"}`}
                       data-tip={tr("Last run: exit code {code}", { code: run.exitCode ?? "null" })}
                     >
-                      {ok ? <I.check /> : "✗"} {tr("exit {code}", { code: run.exitCode ?? "" })}
+                      {ok ? <I.check /> : <I.close />} {tr("exit {code}", { code: run.exitCode ?? "" })}
                     </span>
                   )}
                 </div>
@@ -970,7 +970,7 @@ const ACT_ICON: Record<Ev<"activity">["act"], () => ReactNode> = {
   access: I.lock,
   report: I.bug,
   clipboard: I.copy,
-  priority: () => <span aria-hidden="true" style={{ color: "var(--prio)" }}>⚡</span>,
+  priority: () => <span className="prio-zap" aria-hidden="true"><I.zap /></span>,
 };
 
 /** "14:05" today, else "21 Nov, 14:05". */

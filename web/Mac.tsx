@@ -533,7 +533,7 @@ export function MacCmd({
         {notRun && !run && !shown && <NotRun />}
         {run && (
           <span className={`cmd-state ${ok ? "ok" : "failed"}`} data-tip={tr("Last run on the computer: exit code {code}", { code: run.exitCode ?? tr("none") })}>
-            {ok ? <I.check /> : "✗"} {tr("exit {code}", { code: run.exitCode ?? "–" })}
+            {ok ? <I.check /> : <I.close />} {tr("exit {code}", { code: run.exitCode ?? "–" })}
           </span>
         )}
       </div>

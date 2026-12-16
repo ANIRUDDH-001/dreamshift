@@ -50,8 +50,8 @@ import { type Draft, notStarted, readWaiting, rescueStart, saveWaiting } from ".
 import { NEW_TASK_FOCUS, NewSession, newTaskId, openRepeat, type NewTask } from "./NewSession.tsx";
 import { cancelableVoice, retryableVoice, type Recording } from "./voice.ts";
 import { joinSaid, type Dictated } from "./voicetext.ts";
-import { I, RowMark } from "./icons.tsx";
-import { ROW_WORD_TEXT, rowKind, rowMark, rowMarkLabel, rowWord } from "./rowstatus.ts";
+import { I } from "./icons.tsx";
+import { ROW_WORD_TEXT, rowKind, rowMark, rowMarkText, rowWord } from "./rowstatus.ts";
 import { BotFace } from "./BotFace.tsx";
 import { ago, duration, folderName } from "./md.tsx";
 import { agoText } from "./ago.ts";
@@ -151,7 +151,7 @@ import { WORK_EVENT, type WorkEvent, type WorkTab } from "./WorkList.tsx";
 import { BotSettings, BotsBoard, BotsSide, BotTiles, companiesOf, unitsOf, TEMPLATES, type BotTemplate } from "./Bots.tsx";
 import { archivedBots, botsBehind } from "./botlist.ts";
 import type { BuildExtra } from "./HireBot.tsx";
-import { Badge, Button, CloseX, Dot, Empty, IconButton, Notice, Segmented, SkeletonRows, Kbd } from "./ui.tsx";
+import { Badge, Button, CloseX, Dot, Empty, IconButton, Notice, Segmented, SkeletonRows, StatusMark, Kbd } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { FolderHead, MAX_FOLDER_DEPTH } from "./BotFolders.tsx";
 import { builderPrompt } from "./botdir.ts";
@@ -7974,6 +7974,8 @@ export function App() {
   // One sidebar row: the main list and the folded sections use the same layout.
   const rowFor = (t: Task, head: string | null, drawer = false, botProject?: string, drawerId?: string) => {
       const v = viewOf(t, now);
+      const mark = rowMark(t, v, needsYou(t));
+      const markText = tr(rowMarkText(t, mark));
       const run = nextRun(t);
       const theirs = mp && !isMine(t);
       const shown = splitIssueKey(serverText(t.title));
@@ -8064,13 +8066,13 @@ export function App() {
         >
           {isCurrentChat && <span className="srow-selection" aria-hidden="true" />}
           {botDrag && <span className="srow-grip" aria-hidden="true"><I.grip /></span>}
-          {offeredToMe(t, myId()) ? <span className="srow-offer-mark" aria-hidden="true"><I.handover /></span> : <RowMark mark={rowMark(t, v, needsYou(t))} />}
+          {offeredToMe(t, myId()) ? <span className="srow-offer-mark" aria-hidden="true"><I.handover /></span> : <StatusMark className="row-mark" state={mark} label={markText} title={markText} />}
           <span className="srow-text">
             <span className="srow-title">
-              {t.bot && <span className="srow-face" aria-hidden="true"><BotFace face={face || "🤖"} /></span>}
+              {t.bot && <span className="srow-face" aria-hidden="true">{face ? <BotFace face={face} /> : <I.bot />}</span>}
               {isPriority(t, now) && (
                 <span className="srow-prio" title={priorityLeft(t, now) ? tr("Priority, {time} left · ⇧X to change", { time: priorityLeft(t, now) ?? "" }) : tr("Priority · ⇧X to change")} aria-label={tr("Priority")}>
-                  ⚡
+                  <I.zap />
                 </span>
               )}
               {title}
@@ -8094,7 +8096,7 @@ export function App() {
             </span>
           )}
           {((t.bot && anyTimerRow) || (t.busy && t.turnStartedAt && !t.placeWait)) && <span className="srow-col srow-tm">{t.busy && t.turnStartedAt && !t.placeWait && <RowTimer since={t.turnStartedAt} />}</span>}
-          {t.bot && <span className="srow-col srow-bt" title={t.bot.name || tr("Bot")}><BotFace face={face || "🤖"} size={14} /></span>}
+          {t.bot && <span className="srow-col srow-bt" title={t.bot.name || tr("Bot")}>{face ? <BotFace face={face} size={14} /> : <I.bot />}</span>}
           {t.channel === "inbox" && inboxSourceOf.get(t.id) && (
             <span className="srow-col srow-chan">
               <InboxBadge channel={inboxSourceOf.get(t.id)!.channel} connector={inboxSourceOf.get(t.id)!.connector} account={inboxSourceOf.get(t.id)!.account} small />

@@ -300,25 +300,21 @@ enum IssueRules {
         }
     }
 
-    static func statusIcon(_ s: String) -> String {
+    /// A status's mark in the shared set (Parts.swift StatusMark): done is the muted check, review its own symbol.
+    static func statusKind(_ s: String) -> StatusKind {
         switch s {
-        case "backlog": return "circle.dashed"
-        case "todo": return "circle"
-        case "progress": return "circle.lefthalf.filled"
-        case "review": return "circle.righthalf.filled"
-        case "done": return "checkmark.circle.fill"
-        default: return "xmark.circle"
+        case "backlog": return .backlog
+        case "todo": return .todo
+        case "progress": return .progress
+        case "review": return .review
+        case "done": return .done
+        default: return .canceled
         }
     }
 
-    static func statusColor(_ s: String) -> Color {
-        switch s {
-        case "progress": return Color(hex: 0xB45309, dark: 0xF59E0B)
-        case "review": return Color(hex: 0x2563EB, dark: 0x60A5FA)
-        case "done": return Color(hex: 0x16A34A, dark: 0x4ADE80)
-        default: return Palette.inkFaint
-        }
-    }
+    static func statusIcon(_ s: String) -> String { statusKind(s).symbol }
+
+    static func statusColor(_ s: String) -> Color { statusKind(s).color }
 
     static func priorityIcon(_ p: Int) -> String {
         switch p {
@@ -601,8 +597,8 @@ struct IssuesView: View {
                     }
                 } header: {
                     let head = HStack(spacing: 6) {
-                        Image(systemName: l == .done ? "checkmark.circle.fill" : l == .backlog ? "circle.dashed" : "person")
-                            .foregroundStyle(l == .done ? IssueRules.statusColor("done") : Palette.inkMuted)
+                        if l == .people { Image(systemName: "person").foregroundStyle(Palette.inkMuted) }
+                        else { StatusMark(l == .done ? .done : .backlog, size: .small) }
                         Text(IssueRules.laneName(l, who: who, team: team)).foregroundStyle(Palette.ink)
                         Text("\(l == .done ? recent.count : items.count)").foregroundStyle(Palette.inkFaint)
                         if l == .done { Image(systemName: showDone ? "chevron.down" : "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Palette.inkFaint) }
@@ -656,7 +652,7 @@ struct IssuesView: View {
     /// The small mark in front of a group's name: its status or priority icon, a group's color.
     @ViewBuilder private func groupMark(_ key: String) -> some View {
         switch groupBy {
-        case .status: Image(systemName: IssueRules.statusIcon(key)).foregroundStyle(IssueRules.statusColor(key))
+        case .status: StatusMark(IssueRules.statusKind(key), size: .small)
         case .priority: Image(systemName: IssueRules.priorityIcon(Int(key) ?? 0)).foregroundStyle(Palette.inkMuted)
         case .group: Circle().fill(Color(personHex: store.issueList?.groups.first { $0.id == key }?.color ?? "") ?? Palette.inkFaint).frame(width: 7, height: 7)
         case .label where key != IssueRules.noLabel:
@@ -786,10 +782,8 @@ struct IssuesView: View {
         return Button { editing = store.issueList?.issues.first { $0.id == i.id } ?? i } label: {
             HStack(alignment: .top, spacing: 10) {
                 Button { check(i) } label: {
-                    Image(systemName: ticked ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 20))
-                        .foregroundStyle(ticked ? Palette.inkFaint : Palette.inkMuted)
-                        .frame(width: 28, height: 28)
+                    Checkbox(on: ticked)
+                        .frame(minWidth: 28, minHeight: 28)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)

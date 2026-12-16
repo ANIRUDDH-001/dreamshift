@@ -586,8 +586,7 @@ struct TodoImportSourceView: View {
                     if picked.contains(id) { picked.remove(id) } else { picked.insert(id) }
                 } label: {
                     HStack {
-                        Image(systemName: picked.contains(id) ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(picked.contains(id) ? Palette.live : Color.secondary)
+                        Checkbox(on: picked.contains(id))
                         row(id).foregroundStyle(.primary)
                     }
                 }

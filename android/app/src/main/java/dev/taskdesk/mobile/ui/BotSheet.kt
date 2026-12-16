@@ -164,8 +164,11 @@ fun BotSheet(
                         if (open.isEmpty()) Text(tr("Nothing in progress or waiting."), color = p.inkMuted)
                         open.forEach { WorkRow(it) }
                         if (done.isNotEmpty()) {
-                            Text((if (showDone) "▾ " else "▸ ") + tr("Done ({n})", "n" to done.size), color = p.inkMuted,
-                                modifier = Modifier.fillMaxWidth().clickable { showDone = !showDone }.padding(vertical = 4.dp))
+                            Row(Modifier.fillMaxWidth().clickable { showDone = !showDone }.padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Disclosure(showDone)
+                                Text(tr("Done ({n})", "n" to done.size), color = p.inkMuted)
+                            }
                             if (showDone) done.forEach { WorkRow(it) }
                         }
                     }
@@ -195,7 +198,7 @@ fun BotSheet(
                     SheetHead("Bot")
                     SheetGroup {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(e.face, { edit = e.copy(face = it) }, singleLine = true, placeholder = { Text("🤖") }, label = { Text(tr("Face")) },
+                            OutlinedTextField(e.face, { edit = e.copy(face = it) }, singleLine = true, placeholder = { Icon(Glyphs.BotTab, null, Modifier.size(IconSize.inline)) }, label = { Text(tr("Face")) },
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.Center), modifier = Modifier.width(84.dp))
                             OutlinedTextField(e.name, { edit = e.copy(name = it) }, singleLine = true, label = { Text(tr("Name")) },
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words), modifier = Modifier.weight(1f))
@@ -306,7 +309,8 @@ private fun Team(e: BotRules.Edit, people: Map<String, PersonItem>, nameOf: (Str
         Box {
             OutlinedButton(onClick = { open = true }, enabled = e.notify == "manager", contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 modifier = Modifier.semantics { contentDescription = tr("Manager") + ": " + nameOf(e.manager.ifEmpty { e.taskOwner }) }) {
-                Text(nameOf(e.manager.ifEmpty { e.taskOwner }) + "  ▾")
+                Text(nameOf(e.manager.ifEmpty { e.taskOwner }))
+                Disclosure(open)
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 e.ownerChoices().forEach { id -> DropdownMenuItem(text = { Text(nameOf(id)) }, onClick = { open = false; onEdit(e.copy(manager = id)) }) }
@@ -348,7 +352,7 @@ private fun WorkRow(w: TaskItem.WorkItem) {
     val p = LocalPalette.current
     val uri = LocalUriHandler.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(when (w.status) { "done" -> "✓"; "doing" -> "◐"; else -> "○" }, color = when (w.status) { "done" -> p.live; "doing" -> p.info; else -> p.inkFaint })
+        StatusMark(when (w.status) { "done" -> StatusKind.DONE; "doing" -> StatusKind.PROGRESS; else -> StatusKind.TODO })
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
             val url = w.url
             if (url != null) Text(w.title, color = p.ink, modifier = Modifier.clickable { runCatching { uri.openUri(url) } }, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
@@ -404,7 +408,7 @@ private fun LevelPicker(level: Int, onPick: (Int) -> Unit) {
             Text(tr("Level"), modifier = Modifier.weight(1f))
             // i18n-ignore: the number and BotRules' level name (translated there)
             Text("$level · ${BotRules.LEVELS.getOrElse(level) { "" }}", color = p.inkMuted)
-            Text("  ▾", color = p.inkFaint)
+            Disclosure(open)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             BotRules.LEVELS.forEachIndexed { i, l -> DropdownMenuItem(text = { Text("$i · $l") }, onClick = { open = false; onPick(i) }) }

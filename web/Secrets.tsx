@@ -17,6 +17,7 @@ import { NEW_SECRET, OPEN_SECRET, takePendingSecret } from "./secretlink.tsx";
 import { matches, partOf, sortSecrets, usedLabel } from "./secretlist.ts";
 import { useT } from "./i18n.ts";
 import { useConfirm } from "./ConfirmDialog.tsx";
+import { I } from "./icons.tsx";
 
 // i18n-ignore: translated at render
 const LEVELS: { value: SecretLevel; label: string; tip: string }[] = [
@@ -301,7 +302,7 @@ function SecretDetail({ row: r, page, wide, flash, reload, onClose, onSection }:
         </span>
         {wide && (
           <Button variant="ghost" size="sm" onClick={onClose} tip={tr("Close · esc")} aria-label={tr("Close")}>
-            ×
+            <I.close />
           </Button>
         )}
       </div>
