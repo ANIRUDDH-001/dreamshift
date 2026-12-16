@@ -12,7 +12,7 @@ import { isMine } from './team.ts';
 import { getLang, langLocale, t, useT } from './i18n.ts';
 import { STATUS_LABEL, sortWork, type WorkItem, type WorkStatus } from './worklist.ts';
 import { safeHref } from './links.ts';
-import { Button, Dot, Empty, IconButton, Segmented } from "./ui.tsx";
+import { Button, Dot, Empty, IconButton, Segmented, StatusMark } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
 
 export type WorkTab = 'doing' | 'backlog' | 'jobs' | 'done';
@@ -42,7 +42,7 @@ function ItemRow({ task, w, onRemove }: { task: Task; w: WorkItem; onRemove: (w:
   return (
     <div className={`work-item ${w.status}`} data-testid="work-item">
       <IconButton size="sm" className={`work-dot ${w.status}`} label={tr('Move to {status}', { status: tr(STATUS_LABEL[next]) })} tip={tr('{now} · click: {next}', { now: tr(STATUS_LABEL[w.status]), next: tr(STATUS_LABEL[next]) })} onClick={() => (record(tr('Moved “{title}” to {status}', { title: w.title.slice(0, 40), status: tr(STATUS_LABEL[next]) }), () => api.setWork(task.id, { id: w.id, status: w.status })), set(task, { id: w.id, status: next }))}>
-        {w.status === 'done' ? <I.check /> : null}
+        <StatusMark state={w.status === 'done' ? 'done' : w.status === 'doing' ? 'progress' : 'todo'} />
       </IconButton>
       <div className="work-body">
         <div className="work-title">

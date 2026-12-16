@@ -812,7 +812,7 @@ struct TaskListView: View {
                     .transition(.opacity)
             case .offline(let since)?: OfflineNote(since: since).transition(.opacity)
             case .error(let err)?:
-                Label(err, systemImage: "wifi.exclamationmark").font(.footnote).foregroundStyle(Palette.danger)
+                Label(err, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Palette.danger)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(Palette.surfaceStrong, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -1525,8 +1525,7 @@ struct TaskRow: View, Equatable {
         // One line, like the desktop sidebar: the icon, the title, a robot glyph for a Bot, then the run time while it works.
         HStack(alignment: .center, spacing: 12) {
             if offerFrom != nil {
-                Image(systemName: "arrow.right.circle.fill").font(.body.weight(.semibold)).foregroundStyle(Palette.info)
-                    .accessibilityHidden(true)
+                StatusMark(.handover)
             } else {
                 RowMark(mark: RowStatus.mark(task.rowInput))
             }
@@ -1662,34 +1661,24 @@ private struct WorkWaveDots: UIViewRepresentable {
     }
 }
 
-/// The status icon at the start of a task row (web/rowstatus.ts `rowMark`, drawn with SF Symbols).
+/// The status icon at the start of a task row (web/rowstatus.ts `rowMark`): the shared StatusMark set (Parts.swift).
 struct RowMark: View {
     let mark: RowStatus.Mark
 
-    var body: some View {
-        Group {
-            if mark == .working {
-                WorkWave()
-            } else {
-                let (icon, color) = style
-                Image(systemName: icon).font(.system(size: 20, weight: .medium)).foregroundStyle(color)
-            }
-        }
-        .frame(width: 26, height: 26)
-        .accessibilityHidden(true)
-    }
+    var body: some View { StatusMark(RowMark.kind(mark)) }
 
-    private var style: (String, Color) {
+    static func kind(_ mark: RowStatus.Mark) -> StatusKind {
         switch mark {
-        case .question: return ("questionmark.circle", Palette.turn)
-        case .passkey: return ("key", Palette.violet)
-        case .error: return ("exclamationmark.circle", Palette.danger)
-        case .limit: return ("gauge.with.dots.needle.33percent", Palette.priority)
-        case .done: return ("checkmark.circle", Palette.inkFaint)
-        case .later: return ("clock", Palette.inkMuted)
-        case .workflow: return ("arrow.triangle.2.circlepath", Palette.inkMuted)
-        case .archived: return ("archivebox", Palette.inkMuted)
-        case .working, .idle: return ("circle", Palette.inkFaint)
+        case .working: .working
+        case .question: .ask
+        case .passkey: .approve
+        case .error: .failed
+        case .limit: .limit
+        case .done: .done
+        case .later: .later
+        case .workflow: .workflow
+        case .archived: .archived
+        case .idle: .idle
         }
     }
 }

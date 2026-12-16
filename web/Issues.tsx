@@ -16,7 +16,7 @@ import { agoText } from "./ago.ts";
 import { api, type Issue, type IssueFields, type IssueGroup, type IssueList, type IssueStatus, type Task } from "./api.ts";
 import { fold, hasFolded } from "./find.ts";
 import { I } from "./icons.tsx";
-import { Badge, Button, Chip, Dot, Empty, IconButton, Segmented, Select, Kbd, SkeletonRows } from "./ui.tsx";
+import { Badge, Button, Chip, Dot, Empty, IconButton, Segmented, Select, StatusMark, Kbd, SkeletonRows } from "./ui.tsx";
 import { Button as UiButton } from "./components/ui/button.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
@@ -67,39 +67,11 @@ const DAY = 86_400_000;
 /** The service says the person's settings changed (web/App.tsx sends it). */
 const SETTINGS_EVENT = "taskdesk:settings";
 
-export function StatusIcon({ s, size = 14 }: { s: IssueStatus; size?: number }) {
+/** An issue's status as its StatusMark (web/ui/parts.tsx): backlog a dashed ring, todo a ring, in progress half
+ *  filled, review an eye, done a check, canceled a cross; all muted ink (no blue done, no green review). */
+export function StatusIcon({ s }: { s: IssueStatus }) {
   const tr = useT();
-  const c = { backlog: "var(--ink-disabled)", todo: "var(--ink-muted)", progress: "#d97706", review: "#16a34a", done: "var(--info)", canceled: "var(--ink-disabled)" }[s];
-  return (
-    <svg className="is-st" width={size} height={size} viewBox="0 0 14 14" aria-label={tr(STATUS_NAMES[s])} role="img">
-      {s === "backlog" && <circle cx="7" cy="7" r="5.5" fill="none" stroke={c} strokeWidth="1.5" strokeDasharray="2.2 2" />}
-      {s === "todo" && <circle cx="7" cy="7" r="5.5" fill="none" stroke={c} strokeWidth="1.5" />}
-      {s === "progress" && (
-        <>
-          <circle cx="7" cy="7" r="5.5" fill="none" stroke={c} strokeWidth="1.5" />
-          <path d="M7 3.5A3.5 3.5 0 0 1 7 10.5Z" fill={c} />
-        </>
-      )}
-      {s === "review" && (
-        <>
-          <circle cx="7" cy="7" r="5.5" fill="none" stroke={c} strokeWidth="1.5" />
-          <path d="M7 3.5A3.5 3.5 0 1 1 3.5 7H7Z" fill={c} />
-        </>
-      )}
-      {s === "done" && (
-        <>
-          <circle cx="7" cy="7" r="6.25" fill={c} />
-          <path d="M4.5 7.2l1.8 1.8 3.3-3.6" fill="none" stroke="var(--surface)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-        </>
-      )}
-      {s === "canceled" && (
-        <>
-          <circle cx="7" cy="7" r="6.25" fill={c} />
-          <path d="M5 5l4 4M9 5l-4 4" stroke="var(--surface)" strokeWidth="1.5" strokeLinecap="round" />
-        </>
-      )}
-    </svg>
-  );
+  return <StatusMark className="is-st" state={s} label={tr(STATUS_NAMES[s])} />;
 }
 
 /** "+ tag" in a to-do's details: type to filter the tags, ↑ ↓ and Enter or a click pick one; a new name makes the tag.
@@ -802,7 +774,7 @@ export function IssuesPage({ tasks, multi, onOpenTask, flash, onBack, side = fal
           <div className="is-card-meta">
             {shows("status") && (i.status === "review" || (i.status === "progress" && i.assignee !== "agent")) ? (
               <span className="is-stchip">
-                <StatusIcon s={i.status} size={12} />
+                <StatusIcon s={i.status} />
                 {tr(STATUS_NAMES[i.status])}
               </span>
             ) : null}

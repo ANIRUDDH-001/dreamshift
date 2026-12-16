@@ -248,7 +248,7 @@ struct MemoryView: View {
             await load()
             store.show(m == "taskdesk" ? tr("Every model now shares one memory, from its next turn.") : m == "native" ? tr("Each model keeps its own memory from its next turn.") : tr("Memory is off from the next turn."), undo: nil, reopen: nil)
         } catch {
-            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.triangle")
+            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.circle")
         }
     }
 
@@ -261,7 +261,7 @@ struct MemoryView: View {
             store.show(n == 0 ? tr("Nothing new in the models' own memories.") : n == 1 ? tr("{n} note imported from the models' own memories.", ["n": n]) : tr("{n} notes imported from the models' own memories.", ["n": n]), undo: nil, reopen: nil)
             await load()
         } catch {
-            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.triangle")
+            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.circle")
         }
     }
 
@@ -273,7 +273,7 @@ struct MemoryView: View {
             await load()
             store.show(tr("\"{name}\" is back.", ["name": name]), undo: nil, reopen: nil)
         } catch {
-            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.triangle")
+            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.circle")
         }
     }
 }

@@ -1,5 +1,8 @@
 package dev.taskdesk.mobile.ui
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Check
 import dev.taskdesk.mobile.tr
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -422,7 +425,7 @@ fun PastAskCard(e: ChatEvent, answer: Cards.Answer?) {
         e.byOrchestrator == true -> tr("Answered by Taskdesk")
         answer == null && e.answered != true -> tr("Not answered")
         answer == null -> tr("Answered")
-        answer.picked.isNotEmpty() -> "→ " + answer.picked.joinToString(", ") { opts[it].label }
+        answer.picked.isNotEmpty() -> answer.picked.joinToString(", ") { opts[it].label }
         else -> tr("You replied below")
     }
     Column(
@@ -431,9 +434,17 @@ fun PastAskCard(e: ChatEvent, answer: Cards.Answer?) {
     ) {
         if (open) Markdown(e.question.orEmpty()) else Text(e.question.orEmpty().replace(Regex("[*_`#]"), ""), color = p.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (open) opts.forEachIndexed { i, o ->
-            if (!o.isRemind) Text((if (answer?.picked?.contains(i) == true) "✓ " else "   ") + o.label, color = if (answer?.picked?.contains(i) == true) p.ink else p.inkFaint, style = MaterialTheme.typography.bodyMedium)
+            if (!o.isRemind) {
+                val picked = answer?.picked?.contains(i) == true
+                IconLabel(icon = {
+                    if (picked) Icon(Icons.Filled.Check, tr("Selected"), Modifier.size(IconSize.inline), tint = p.ink)
+                    else Spacer(Modifier.size(IconSize.inline))
+                }, style = MaterialTheme.typography.bodyMedium) {
+                    Text(o.label, color = if (picked) p.ink else p.inkFaint, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
-        Text(how, style = MaterialTheme.typography.labelMedium, color = p.ink, fontWeight = FontWeight.Medium)
+        AnswerLine(how, arrow = answer?.picked?.isNotEmpty() == true)
         answer?.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = p.inkMuted) }
     }
 }
@@ -451,9 +462,9 @@ fun PastDoneCard(e: ChatEvent, answer: Cards.DoneAnswer?) {
     ) {
         Text(tr("Done"), style = MaterialTheme.typography.labelMedium, color = p.inkMuted, fontWeight = FontWeight.SemiBold)
         if (open) Markdown(e.summary.orEmpty()) else Text(Cards.firstSentence(e.summary.orEmpty()), color = p.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (picked.isNotEmpty()) Text("→ " + picked.joinToString(", "), style = MaterialTheme.typography.labelMedium, color = p.ink, fontWeight = FontWeight.Medium)
+        if (picked.isNotEmpty()) AnswerLine(picked.joinToString(", "))
         answer?.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = p.inkMuted) }
-        if (open && picked.isEmpty()) steps.forEach { Text("→ ${it.label}", color = p.inkFaint, style = MaterialTheme.typography.bodySmall) }
+        if (open && picked.isEmpty()) steps.forEach { AnswerLine(it.label, muted = true) }
     }
 }
 
@@ -509,4 +520,14 @@ private fun CardForm(cardId: String, fields: List<dev.taskdesk.mobile.api.CardFi
             Button(enabled = ready, onClick = { send(dev.taskdesk.mobile.CardParts.fieldsReply(fields.map { it.label }, values)) }) { Text(tr("Send")) }
         }
     }
+}
+
+@Composable
+private fun AnswerLine(text: String, arrow: Boolean = true, muted: Boolean = false) {
+    val p = LocalPalette.current
+    val style = if (muted) MaterialTheme.typography.bodySmall else MaterialTheme.typography.labelMedium
+    val color = if (muted) p.inkFaint else p.ink
+    val label: @Composable () -> Unit = { Text(text, style = style, color = color, fontWeight = if (muted) null else FontWeight.Medium) }
+    if (arrow) IconLabel(icon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(IconSize.inline), tint = color) }, style = style, text = label)
+    else label()
 }

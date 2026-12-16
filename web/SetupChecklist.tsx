@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type SetupAction, type SetupChecklist as Checklist, type SetupItemView } from "./api.ts";
 import { StarTick } from "./StarPrompt.tsx";
 import { I } from "./icons.tsx";
-import { Button, Progress, Skeleton, SkeletonRows } from "./ui.tsx";
+import { Button, Progress, Skeleton, SkeletonRows, StatusMark } from "./ui.tsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/ui/collapsible.tsx";
 import { SETUP_ITEMS_EVENT, forDevice, progress, progressLine, railGroups, stateLine, withBrowser } from "./setupItems.ts";
 import { clientOs } from "./device.ts";
@@ -63,17 +63,9 @@ export function useSetupChecklist(pollMs: number): [Checklist | null, (c: Checkl
 
 function Mark({ i }: { i: SetupItemView }) {
   const tr = useT();
-  if (i.state === "done")
-    return (
-      // One look for every done item, whoever ticked it: the line under the item says who did it.
-      <span className="sc-mark ok">
-        <I.check />
-      </span>
-    );
+  // One look for every done item, whoever ticked it: the line under the item says who did it.
   if (i.state === "running") return <Skeleton shape="circle" role="status" aria-hidden={false} aria-label={tr("Running in background")} />;
-  if (i.state === "skipped") return <span className="sc-mark skip">–</span>;
-  if (i.state === "declined") return <span className="sc-mark no">×</span>;
-  return <span className="mark ring" />;
+  return <StatusMark state={i.state === "done" ? "done" : i.state === "skipped" ? "skipped" : i.state === "declined" ? "canceled" : "todo"} />;
 }
 
 /**

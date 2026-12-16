@@ -430,8 +430,8 @@ struct TodoRowView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Button(action: tick) {
-                Image(systemName: done ? "checkmark.square.fill" : "square").font(.system(size: 20)).foregroundStyle(done ? Palette.inkFaint : Palette.inkMuted)
-                    .frame(width: 28, height: 28).contentShape(Rectangle())
+                Checkbox(on: done)
+                    .frame(minWidth: 28, minHeight: 28).contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(done ? tr("Not done: {text}", ["text": entry.text]) : tr("Done: {text}", ["text": entry.text]))

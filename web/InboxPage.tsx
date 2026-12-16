@@ -9,9 +9,9 @@
 // the thread, J/K the next and previous thread. Mail shows as it looks (MailBody.tsx). The rules are in inbox-rules.ts.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { api, type InboxAuto, type InboxRemoteHit, type InboxSearchResult, type ProviderStatus } from "./api.ts";
-import { I, RowMark } from "./icons.tsx";
-import type { RowMark as RowMarkKind } from "./rowstatus.ts";
-import { Badge as UiBadge, Button, Chip, CloseX, Empty, IconButton, Notice, Segmented, Select, Shimmer, Switch, Kbd, SkeletonRows } from "./ui.tsx";
+import { I } from "./icons.tsx";
+import { ROW_MARK_TEXT, type RowMark as RowMarkKind } from "./rowstatus.ts";
+import { Badge as UiBadge, Button, Chip, CloseX, Empty, IconButton, Notice, Segmented, Select, Shimmer, StatusMark, Switch, Kbd, SkeletonRows } from "./ui.tsx";
 import { Button as UiButton } from "./components/ui/button.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
@@ -692,7 +692,7 @@ export function InboxList(props: {
             <Hi text={who(t)} marks={m} />
           </span>
           <span className="ib-line">
-            {mark && <RowMark mark={mark} />}
+            {mark && <StatusMark className="row-mark" state={mark} label={tr(ROW_MARK_TEXT[mark])} title={tr(ROW_MARK_TEXT[mark])} />}
             {later ? <span className="ib-tag fyi">{tr("Later")}</span> : noReply.has(t.id) && o.rowView !== "done" ? <span className="ib-tag noreply">{tr("No reply yet")}</span> : rowTag(t, o.rowView, tr)}
             <span className="ib-subj">
               <Hi text={(s?.channel === "slack" && t.subject ? emojify(t.subject, slackEmoji) : t.subject) || (last && readable(last.text).replace(/\s+/g, " ").slice(0, 120)) || tr("Conversation")} marks={m} />
@@ -1007,7 +1007,7 @@ function DraftSettings({ auto, flash }: { auto?: InboxAuto; flash: Flash }) {
     <section className="ib-src ib-auto">
       <div className="ib-src-head">
         <span className="ib-auto-ico" aria-hidden>
-          ✦
+          <I.sparkle />
         </span>
         <div className="ib-src-name">
           <b>{tr("Inbox manager")}</b>
@@ -2025,7 +2025,7 @@ export function InboxThreadPane(props: {
         </div>
         {t.summary && (
           <div className="ib-summary">
-            <span className="ib-spark" aria-hidden>✦</span> {readable(t.summary)}
+            <span className="ib-spark" aria-hidden><I.sparkle /></span> {readable(t.summary)}
           </div>
         )}
         {slack && <SlackPlace view={slack} thread={t.ext.includes(":")} />}

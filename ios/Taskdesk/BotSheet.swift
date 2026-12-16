@@ -276,9 +276,9 @@ struct BotSheet: View {
     /// One item of the work list: a status dot, the title (a link when it has one), its note and who asked.
     private func workRow(_ w: TaskItem.WorkItem) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: w.status == "done" ? "checkmark.circle.fill" : w.status == "doing" ? "circle.lefthalf.filled" : "circle")
-                .foregroundStyle(w.status == "done" ? Palette.live : w.status == "doing" ? Palette.info : Palette.inkMuted)
-                .accessibilityLabel(w.status == "done" ? tr("Done") : w.status == "doing" ? tr("In progress") : tr("Backlog"))
+            StatusMark(w.status == "done" ? .done : w.status == "doing" ? .progress : .todo, size: .inline,
+                       label: w.status == "done" ? tr("Done") : w.status == "doing" ? tr("In progress") : tr("Backlog"))
+                .firstLineCentered(.body)
             VStack(alignment: .leading, spacing: 2) {
                 if let u = w.url.flatMap(URL.init(string:)) { Link(w.title, destination: u).foregroundStyle(Palette.ink) } else { Text(w.title) }
                 if let n = w.note, !n.isEmpty { Text(n).font(.caption).foregroundStyle(Palette.inkMuted) }

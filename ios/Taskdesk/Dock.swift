@@ -165,10 +165,8 @@ struct DockAskCard: View {
                                 }
                                 if multi {
                                     Button { withAnimation(.snappy) { Picks.toggle(i, in: &picked) } } label: {
-                                        Image(systemName: picked.contains(i) ? "checkmark.square.fill" : "square")
-                                            .font(.system(size: 20))
-                                            .foregroundStyle(first ? Palette.onInk : (picked.contains(i) ? Palette.ink : Palette.inkFaint))
-                                            .frame(minWidth: 40, minHeight: 40).contentShape(Rectangle())
+                                        Checkbox(on: picked.contains(i), style: .title3, onInk: first)
+                                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                                     }
                                     .buttonStyle(PressableStyle())
                                     .accessibilityLabel(picked.contains(i) ? tr("Picked") : tr("Pick"))
@@ -282,8 +280,7 @@ struct DockDoneCard: View {
                         let done = t.done == true
                         Button { tick(i, !done) } label: {
                             HStack(alignment: .top, spacing: 10) {
-                                Image(systemName: done ? "checkmark.square.fill" : "square")
-                                    .foregroundStyle(done ? Palette.ink : Palette.inkMuted)
+                                Checkbox(on: done, style: .callout)
                                 Text(t.text).font(.callout).multilineTextAlignment(.leading)
                                     .strikethrough(done).foregroundStyle(done ? Palette.inkMuted : Palette.ink)
                                 Spacer(minLength: 0)
@@ -313,10 +310,8 @@ struct DockDoneCard: View {
                                     .contextMenu { if let explain { Button(tr("Explain"), systemImage: "questionmark.bubble") { explain(i, nil) } } }
                                 if steps.count > 1 {
                                     Button { withAnimation(.snappy) { Picks.toggle(i, in: &picked) } } label: {
-                                        Image(systemName: picked.contains(i) ? "checkmark.square.fill" : "square")
-                                            .font(.system(size: 20))
-                                            .foregroundStyle(first ? Palette.onInk : (picked.contains(i) ? Palette.ink : Palette.inkFaint))
-                                            .frame(minWidth: 40, minHeight: 40).contentShape(Rectangle())
+                                        Checkbox(on: picked.contains(i), style: .title3, onInk: first)
+                                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                                     }
                                     .buttonStyle(PressableStyle())
                                     .accessibilityLabel(picked.contains(i) ? tr("Picked") : tr("Pick"))
