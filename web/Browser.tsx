@@ -13,7 +13,7 @@ import { tabForUrl } from './tabpick.ts';
 import { altGrText } from './keys.ts';
 import { isTyping } from './typing.ts';
 import { recordCant } from './undo.ts';
-import { Button, CloseX, Dot, IconButton, Notice, Skeleton } from "./ui.tsx";
+import { Count, Button, CloseX, Dot, IconButton, Notice, Skeleton } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Label } from "./components/ui/label.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
@@ -855,10 +855,10 @@ export function ServerBrowser({
     >
       <div className="bp-bar">
         <IconButton onClick={() => send({ t: 'back' })} tip={tr('Back · ⌘[')} label={tr('Back')}>
-          ←
+          <I.back />
         </IconButton>
         <IconButton className="hide-narrow bp-fwd" onClick={() => send({ t: 'forward' })} tip={tr('Forward · ⌘]')} label={tr('Forward')}>
-          →
+          <I.forward />
         </IconButton>
         <IconButton onClick={() => send({ t: 'reload' })} tip={tr('Reload')} label={tr('Reload')}>
           ↻
@@ -889,7 +889,7 @@ export function ServerBrowser({
             tip={tr('Files the pages downloaded: save them here or send them to the agent · ⌘⇧J')}
           >
             <span aria-hidden="true">↓</span> {myDownloads[0].state === 'progress' ? `${pct(myDownloads[0])}` : tr('Files')}
-            {dlNew > 0 && <span className="bp-count">{dlNew}</span>}
+            {dlNew > 0 && <Count>{dlNew}</Count>}
           </Button>
         )}
         {mySteps.length > 0 && (
@@ -898,7 +898,7 @@ export function ServerBrowser({
             onClick={toggleSteps}
             tip={tr("The agent's last steps, with a picture of the page after each · ⌘⇧Y")}
           >
-            {tr('Steps')} <span className="bp-count">{mySteps.length}</span>
+            {tr('Steps')} <Count>{mySteps.length}</Count>
           </Button>
         )}
         <IconButton
@@ -953,7 +953,7 @@ export function ServerBrowser({
             <span key={t.id} className={`bp-tab ${t.id === state?.active ? 'on' : ''} ${t.task && t.task !== taskId ? 'other' : ''}`} title={t.task && t.task !== taskId ? tr('A tab of another chat') : undefined}>
               {t.signin && (
                 <IconButton
-                  size="xs"
+                  size="sm"
                   className={`bp-lock ${t.signin}`}
                   label={tr(t.signin === 'filled' ? 'Login filled' : 'Sign-in page')}
                   tip={tr(t.signin === 'filled' ? 'Login filled: ready to sign in' : 'Sign-in page, login not filled yet')}
@@ -1224,8 +1224,8 @@ export function ServerBrowser({
                   <span key={p.id} className="bp-pin" title={p.note || tr('(no note)')}>
                     <b>{p.n}</b>
                     <span className="bp-pin-note">{p.note || tr('(no note)')}</span>
-                    <IconButton size="xs" label={tr('Pin {n} is fixed', { n: p.n })} tip={tr('Fixed: remove this pin')} onClick={() => send({ t: 'unpin', id: p.id })}>
-                      ✓
+                    <IconButton size="sm" label={tr('Pin {n} is fixed', { n: p.n })} tip={tr('Fixed: remove this pin')} onClick={() => send({ t: 'unpin', id: p.id })}>
+                      <I.check />
                     </IconButton>
                   </span>
                 ))}

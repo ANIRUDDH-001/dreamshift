@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import type { Tool } from "./chatitems.ts";
 import { I } from "./icons.tsx";
 import { getLang, useT } from "./i18n.ts";
-import { IconButton } from "./ui.tsx";
+import { Dot, IconButton } from "./ui.tsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/ui/collapsible.tsx";
 import { argLineText, groupText, stepLabel, type GroupStep } from "./toolgroup.ts";
 import { toolArgs, toolItem, type ToolIcon } from "./toolitem.ts";
@@ -66,7 +66,7 @@ export function ToolRow({ t, live = false }: { t: Tool; live?: boolean }) {
         <span className="tstep-ico" aria-hidden>{icon}</span>
         <span className={`trow-sum${running ? " td-shimmer-text" : ""}`}>{text}</span>
         {t.kind === "tool" && <Diffstat added={t.added ?? 0} removed={t.removed ?? 0} />}
-        {failed && <span className="fail-dot" title={tr("A step failed")} />}
+        {failed && <Dot tone="bad" size="sm" label={tr("A step failed")} tip={tr("A step failed")} />}
       </CollapsibleTrigger>
       <CollapsibleContent className="trow-detail">{open && <StepDetail t={t} />}</CollapsibleContent>
     </Collapsible>
@@ -131,7 +131,7 @@ export function ToolGroup({ tools, live }: { tools: Tool[]; live: boolean }) {
       <CollapsibleTrigger className="tgroup-line">
         <span className={working ? "td-shimmer-text" : undefined}>{text}</span>
         <Diffstat added={added} removed={removed} />
-        {failed && <span className="fail-dot" title={tr("A step failed")} />}
+        {failed && <Dot tone="bad" size="sm" label={tr("A step failed")} tip={tr("A step failed")} />}
         <span className="chev">
           <I.chevron />
         </span>

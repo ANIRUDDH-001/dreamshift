@@ -46,7 +46,7 @@ struct VaultView: View {
                 if !isDemo {
                     NavigationLink { SecretsView() } label: {
                         LabeledContent {
-                            if keysNeed > 0 { Text(tr("{n} need you", ["n": keysNeed])).font(.caption.weight(.semibold)).foregroundStyle(.red) }
+                            if keysNeed > 0 { Badge(tr("{n} need you", ["n": keysNeed]), tone: .bad, size: .sm) }
                         } label: {
                             Text(tr(SettingsTree.entry("secrets").key))
                             Text(tr("Keys for programs and connectors"))
@@ -126,7 +126,7 @@ struct ConnectorGrantSections<Middle: View>: View {
 
     var body: some View {
         if let note {
-            Section { Label(note.text, systemImage: note.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(note.ok ? Color.green : Color.red).font(.subheadline) }
+            Section { ResultLabel(text: note.text, ok: note.ok) }
         }
         let open = page.grants.filter { $0.state == "pending" }
         if !open.isEmpty {

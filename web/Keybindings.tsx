@@ -166,7 +166,7 @@ export function KeybindingsPage({ shown, flash, hints }: { shown: (a: KeyAction)
     return (
       <span className="kb-cell">
         {mine && (
-          <IconButton size="xs" label={tr("Back to {keys}", { keys: keyText(keysLabel(a.keys)) })} tip={tr("Back to {keys}", { keys: keyText(keysLabel(a.keys)) })} onClick={() => void apply(a, null)}>
+          <IconButton size="sm" label={tr("Back to {keys}", { keys: keyText(keysLabel(a.keys)) })} tip={tr("Back to {keys}", { keys: keyText(keysLabel(a.keys)) })} onClick={() => void apply(a, null)}>
             <I.rewind />
           </IconButton>
         )}

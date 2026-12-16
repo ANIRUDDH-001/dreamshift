@@ -305,7 +305,7 @@ struct StackDockCard: View {
                     Button {
                         if leftOut.contains(i) { leftOut.removeAll { $0 == i } } else { leftOut.append(i) }
                     } label: {
-                        Label(it.label, systemImage: leftOut.contains(i) ? "square" : "checkmark.square.fill").font(.callout)
+                        Label { Text(it.label) } icon: { Checkbox(on: !leftOut.contains(i), style: .callout) }.font(.callout)
                     }
                     .disabled(!waits).foregroundStyle(Palette.ink)
                 }
@@ -499,10 +499,18 @@ struct StackDockCard: View {
 struct StackStateTag: View {
     let state: String
     var body: some View {
-        Text(tr(Stacks.word(state))).font(.caption2.weight(.semibold))
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .foregroundStyle(state == "open" || state == "withdrawn" ? Palette.inkMuted : Palette.onInk)
-            .background(state == "open" || state == "withdrawn" ? Palette.surfaceHover : Stacks.color(state), in: Capsule())
+        Badge(tr(Stacks.word(state)), tone: StackStateTag.tone(state), size: .sm)
+    }
+
+    /// The badge tone of a card's state: done ok, failed bad, back warn, running now, the rest neutral.
+    static func tone(_ state: String) -> BadgeTone {
+        switch state {
+        case "done": .ok
+        case "failed": .bad
+        case "back": .warn
+        case "running": .now
+        default: .neutral
+        }
     }
 }
 

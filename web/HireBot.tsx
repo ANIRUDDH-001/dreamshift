@@ -159,7 +159,7 @@ export function HireBot({ start, companies, units, onClose, onBuild }: { start?:
     <div className="hire-editor" {...files.dropProps}>
       {files.overlay}
       <div className="hire-editor-head">
-        <span className="hire-bigface">{tpl ? <BotFace face={tpl.face} /> : "✨"}</span>
+        <span className="hire-bigface">{tpl ? <BotFace face={tpl.face} /> : <I.sparkle />}</span>
         <div>
           <b>{tpl ? tr(tpl.name) : tr("Blank Bot")}</b>
           <small>{tpl ? tr(tpl.tagline) : tr("Describe the job in your own words. The Bot works out the rest with you in its chat.")}</small>
@@ -212,12 +212,12 @@ export function HireBot({ start, companies, units, onClose, onBuild }: { start?:
     return (
       <Page title={tr("Hire a Bot")} lede={tr("A Bot is a teammate with a standing job: it wakes up on its own and asks you only when it must. Start blank, or from a ready-made Bot you can adjust.")} onBack={onClose} className="bot-page hire-wide">
         <Card size="sm" ref={blankRef} className="hire-blank" onClick={() => pick()} data-tip={tr("Start blank · ↵")}>
-          <span className="hire-card-face">✨</span>
+          <span className="hire-card-face"><I.sparkle /></span>
           <span className="hire-card-main">
             <b>{tr("Blank Bot")}</b>
             <span className="hire-card-tag">{tr("Describe any job in your own words. The Bot works out its name, schedule and how much it does alone with you in its chat.")}</span>
           </span>
-          <span className="hire-blank-go">{tr("Start →")}</span>
+          <span className="hire-blank-go">{tr("Start")} <I.arrowRight /></span>
         </Card>
         <div className="hire-tplhead">
           <b>{tr("Templates")}</b>
@@ -267,7 +267,7 @@ function Catalog({ tpl, pick, need, onClose, children }: { tpl?: BotTemplate; pi
         <aside className="hire-list" aria-label={tr("Templates")}>
           <Input className="hire-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("Search templates")} aria-label={tr("Search templates")} />
           <button type="button" className={`hire-item${!tpl ? " on" : ""}`} onClick={() => pick()} data-tip={tr("⌥↑ ⌥↓ move through the list")}>
-            <span>✨</span> <span className="hire-item-name">{tr("Blank Bot")}</span>
+            <I.sparkle /> <span className="hire-item-name">{tr("Blank Bot")}</span>
           </button>
           {groups.map(([a, ts]) =>
             ts.length ? (
@@ -336,7 +336,7 @@ function NeedsLine({ needs, need }: { needs: NeedId[]; need: NeedState }) {
     return (
       <span key={n}>
         {i ? ", " : ""}
-        <b className={ok ? "ok" : need ? "miss" : ""}>{tr(NEEDS[n].label)}{ok ? " ✓" : ""}</b>
+        <b className={ok ? "ok" : need ? "miss" : ""}>{tr(NEEDS[n].label)}{ok ? <> <I.check /></> : null}</b>
       </span>
     );
   });

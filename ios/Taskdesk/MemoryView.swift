@@ -171,8 +171,7 @@ struct MemoryView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 6) {
-                                    Text(tr(n.type ?? "note")).font(.caption2.weight(.semibold)).padding(.horizontal, 5).padding(.vertical, 1)
-                                        .background(Palette.live.opacity(0.15), in: Capsule()).accessibilityHint(MemoryWords.typeTip(n.type))
+                                    Badge(tr(n.type ?? "note"), size: .sm).accessibilityHint(MemoryWords.typeTip(n.type))
                                     Text(n.name).font(.subheadline.weight(.medium)).lineLimit(1)
                                 }
                                 Text(n.description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -248,7 +247,7 @@ struct MemoryView: View {
             await load()
             store.show(m == "taskdesk" ? tr("Every model now shares one memory, from its next turn.") : m == "native" ? tr("Each model keeps its own memory from its next turn.") : tr("Memory is off from the next turn."), undo: nil, reopen: nil)
         } catch {
-            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.triangle")
+            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.circle")
         }
     }
 
@@ -261,7 +260,7 @@ struct MemoryView: View {
             store.show(n == 0 ? tr("Nothing new in the models' own memories.") : n == 1 ? tr("{n} note imported from the models' own memories.", ["n": n]) : tr("{n} notes imported from the models' own memories.", ["n": n]), undo: nil, reopen: nil)
             await load()
         } catch {
-            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.triangle")
+            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.circle")
         }
     }
 
@@ -273,7 +272,7 @@ struct MemoryView: View {
             await load()
             store.show(tr("\"{name}\" is back.", ["name": name]), undo: nil, reopen: nil)
         } catch {
-            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.triangle")
+            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.circle")
         }
     }
 }

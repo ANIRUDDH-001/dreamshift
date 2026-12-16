@@ -415,17 +415,14 @@ struct VoiceBubble: View {
                 note(tr("Stopped · not sent to the agent"), icon: "stop.circle")
             case .failed:
                 if !text.isEmpty { words(text) }
-                note(voice.asText == true ? tr("Could not transcribe") : tr("Could not transcribe. The agent got the recording."), icon: "exclamationmark.triangle")
+                note(voice.asText == true ? tr("Could not transcribe") : tr("Could not transcribe. The agent got the recording."), icon: "exclamationmark.circle")
             case .text:
                 words(text.isEmpty ? voice.text ?? "" : text)
             }
             if let action = look.action, let run = action == .cancel ? cancel : retry {
                 Button(action: run) {
-                    Label(action == .cancel ? tr("Cancel") : tr("Transcribe again"), systemImage: action == .cancel ? "xmark" : "arrow.clockwise")
+                    CapsuleLabel(action == .cancel ? tr("Cancel") : tr("Transcribe again"), small: true, icon: action == .cancel ? "xmark" : "arrow.clockwise")
                 }
-                .font(.caption.weight(.semibold)).foregroundStyle(Palette.ink)
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(Palette.surfaceStrong, in: Capsule())
                 .buttonStyle(.plain)
                 .disabled(busy)
                 .opacity(busy ? 0.5 : 1)
@@ -676,7 +673,7 @@ struct VoiceNotSent: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
-            Label(tr("Not sent"), systemImage: "exclamationmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Palette.danger)
+            Label(tr("Not sent"), systemImage: "exclamationmark.circle").font(.caption.weight(.semibold)).foregroundStyle(Palette.danger)
             Text(message).font(.caption2).foregroundStyle(Palette.inkFaint).lineLimit(2).multilineTextAlignment(.trailing)
             HStack(spacing: 6) {
                 if let discard {
@@ -686,10 +683,7 @@ struct VoiceNotSent: View {
                         .accessibilityHint(tr("Deletes the recording"))
                 }
                 if let retry {
-                    Button(action: retry) { Label(tr("Retry"), systemImage: "arrow.clockwise") }
-                        .font(.caption.weight(.semibold)).foregroundStyle(Palette.ink)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Palette.surfaceStrong, in: Capsule())
+                    Button(action: retry) { CapsuleLabel(tr("Retry"), small: true, icon: "arrow.clockwise") }
                         .accessibilityHint(tr("Sends the voice message again"))
                 }
             }

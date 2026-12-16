@@ -29,7 +29,7 @@ import { pickName, splitPicks, type PickedShown } from "./picker.ts";
 import { ArtifactCards, artifactsIn, isArtifact, PICK_NOTE_EVENT, PICKED_EVENT, type PickedDetail, type PickNoteDetail } from "./Artifact.tsx";
 import { SHOT_EVENT, type ShotDetail } from "./shot.ts";
 import { I } from "./icons.tsx";
-import { Badge, Button, Chip, Dialog, IconButton, Kbd, Select } from "./ui.tsx";
+import { Dot, Badge, Button, Chip, Dialog, IconButton, Kbd, Select } from "./ui.tsx";
 import { Button as UiButton } from "./components/ui/button.tsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/ui/collapsible.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./components/ui/dropdown-menu.tsx";
@@ -759,7 +759,7 @@ export function AskCard({
           {ev.options.map((o, i) =>
             o.kind === "remind" ? null : (
               <div key={o.label + i} className={`past-opt${answer?.picked.includes(i) ? " picked" : ""}`}>
-                {answer?.picked.includes(i) ? <I.check /> : <span className="past-dot" />}
+                {answer?.picked.includes(i) ? <I.check /> : <Dot size="sm" />}
                 <span>{o.label}</span>
               </div>
             ),
@@ -803,7 +803,7 @@ export function AskCard({
                       className={`cmd-state ${ok ? "ok" : "failed"}`}
                       data-tip={tr("Last run: exit code {code}", { code: run.exitCode ?? "null" })}
                     >
-                      {ok ? <I.check /> : "✗"} {tr("exit {code}", { code: run.exitCode ?? "" })}
+                      {ok ? <I.check /> : <I.close />} {tr("exit {code}", { code: run.exitCode ?? "" })}
                     </span>
                   )}
                 </div>
@@ -904,7 +904,7 @@ export function DoneCard({ ev, answer }: { ev: Ev<"done">; answer?: DoneAnswer }
           {/* The steps as they were offered, not clickable; the picked one(s) ticked (as AskCard's options). */}
           {steps.map((c, i) => (
             <div key={c.label + i} className={`past-opt${picked.includes(i) ? " picked" : ""}`}>
-              {picked.includes(i) ? <I.check /> : <span className="past-dot" />}
+              {picked.includes(i) ? <I.check /> : <Dot size="sm" />}
               <span>
                 {c.label}
                 {c.kind === "new" && <span className="past-kind"> · {tr("new chat")}</span>}
@@ -970,7 +970,7 @@ const ACT_ICON: Record<Ev<"activity">["act"], () => ReactNode> = {
   access: I.lock,
   report: I.bug,
   clipboard: I.copy,
-  priority: () => <span aria-hidden="true" style={{ color: "var(--prio)" }}>⚡</span>,
+  priority: () => <span className="prio-zap" aria-hidden="true"><I.zap /></span>,
 };
 
 /** "14:05" today, else "21 Nov, 14:05". */
@@ -2763,13 +2763,13 @@ export function Chat(props: {
           {(() => {
             const nl = task.heavyWait ? nowLine(task) : null; // the plain Now line is not shown in the header
             return nl && (
-              <span className={`now-chip ${task.heavyWait ? "heavy-wait" : ""}`} title={nl.title ?? nl.text}>
-                <i className="now-dot" />
+              <Badge className="now-chip" title={nl.title ?? nl.text}>
+                <Dot size="sm" />
                 <span className="chip-text">
                   {nl.text}
                   {nl.of ? ` · ${tr("step {n} of {of}", { n: nl.step ?? "", of: nl.of })}` : ""}
                 </span>
-              </span>
+              </Badge>
             );
           })()}
           {task.placeWait && (

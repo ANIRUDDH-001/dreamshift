@@ -220,7 +220,7 @@ struct PwImportView: View {
 
     private var chooser: some View {
         List {
-            if let result { Section { Label(result, systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.subheadline) } }
+            if let result { Section { ResultLabel(text: result, ok: true) } }
             Section {
                 ForEach(shown) { a in
                     Button { choose(a) } label: {
@@ -352,7 +352,7 @@ struct PwDevicesSection: View {
 
     var body: some View {
         Section {
-            if let note { Label(note.text, systemImage: note.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(note.ok ? Color.green : Color.red).font(.subheadline) }
+            if let note { ResultLabel(text: note.text, ok: note.ok) }
             if let overview {
                 LabeledContent(tr(P.phone), value: overview.phone == true ? tr("Ready") : tr("Not set up"))
                 let computers = overview.computers ?? []
@@ -483,7 +483,7 @@ struct PwCopyInSection: View {
         let vaults = overview.vaults ?? []
         let syncing = vaults.filter { $0.from?.sync == true }
         Section {
-            if let note { Label(note.text, systemImage: note.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(note.ok ? Color.green : Color.red).font(.subheadline) }
+            if let note { ResultLabel(text: note.text, ok: note.ok) }
             if free.isEmpty || vaults.isEmpty {
                 Text(free.isEmpty ? tr("No connected vault that fills at once.") : tr("No vault yet")).foregroundStyle(.secondary)
             } else {

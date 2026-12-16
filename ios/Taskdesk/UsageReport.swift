@@ -282,7 +282,7 @@ struct UsageReportView: View {
                     .pickerStyle(.segmented)
                 }
                 if let error {
-                    Label(error, systemImage: "wifi.exclamationmark").font(.footnote).foregroundStyle(Palette.danger)
+                    Label(error, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Palette.danger)
                     Button(tr("Retry")) { retry += 1 }
                 }
                 if loading {
@@ -479,7 +479,7 @@ private struct ProviderRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(p.label).font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1)
-                    Badge(text: UsageReport.paidAs(p), kind: "")
+                    Badge(UsageReport.paidAs(p))
                     Spacer(minLength: 4)
                     if unknown { Image(systemName: "exclamationmark.triangle").font(.caption).foregroundStyle(Palette.warn).accessibilityLabel(tr("Plan unknown")) }
                     Text(UsageReport.cost(p)).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Palette.ink)

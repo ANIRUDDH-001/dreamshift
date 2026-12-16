@@ -224,14 +224,7 @@ struct LinkChips: View {
                 ForEach(links, id: \.self) { l in
                     if let u = URL(string: l.url) {
                         Link(destination: u) {
-                            HStack(spacing: 5) {
-                                Image(systemName: "link").font(.caption2).foregroundStyle(Palette.inkMuted)
-                                Text(l.label).font(.footnote).lineLimit(1)
-                            }
-                            .padding(.horizontal, 10).frame(height: 28)
-                            .background(Palette.surfaceHover, in: Capsule())
-                            .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 1))
-                            .foregroundStyle(Palette.ink)
+                            ChipText(text: l.label, lead: .icon("link")).chipLook(size: .sm)
                         }
                         .contextMenu { LinkMenu(url: u) } // the other way than Settings › App › Links › Open links in, or Copy
                     }
@@ -437,11 +430,13 @@ struct Dot: View {
     var tone: DotTone = .muted
     var size: PartSize = .md
     var label: String? = nil
+    /// A user-picked colour (a group's, a label's, a person's): wins over the tone.
+    var color: Color? = nil
 
     static func side(_ size: PartSize) -> CGFloat { size == .sm ? 6 : 8 }
 
     var body: some View {
-        let c = PartColor.of(tone.token) ?? Palette.inkFaint
+        let c = color ?? PartColor.of(tone.token) ?? Palette.inkFaint
         Group {
             if tone.ring { Circle().strokeBorder(c, lineWidth: 1.5) } else { Circle().fill(c) }
         }
@@ -502,27 +497,21 @@ struct PartProgress: View {
     }
 }
 
-/// Chip: a round toggle or small action in a row of choices; `on` marks it picked.
+/// Chip: a round toggle or small action in a row of choices; `on` marks it picked. The phones' chips are taller than
+/// the web's (32, sm 28: a finger, not a pointer); the look is the same (Parts.swift `chipLook`, `ChipText`).
 struct Chip<Label: View>: View {
     var on = false
     var size: PartSize = .md
     let action: () -> Void
     @ViewBuilder var label: () -> Label
 
-    static func height(_ size: PartSize) -> CGFloat { size == .sm ? 22 : 26 }
+    static func height(_ size: PartSize) -> CGFloat { size == .sm ? 28 : 32 }
     static var onColors: (fill: String, text: String) { ("ink", "surface") }
     static var offColors: (fill: String, text: String, border: String) { ("surface", "ink-muted", "line") }
 
     var body: some View {
-        let off = Chip.offColors, onc = Chip.onColors
         Button(action: action) {
-            label()
-                .font(.caption.weight(.medium)).lineLimit(1)
-                .padding(.horizontal, size == .sm ? 8 : 10).frame(height: Chip.height(size))
-                .foregroundStyle(PartColor.of(on ? onc.text : off.text) ?? Palette.ink)
-                .background(PartColor.of(on ? onc.fill : off.fill) ?? Palette.surface, in: Capsule())
-                .overlay(Capsule().strokeBorder(PartColor.of(on ? onc.fill : off.border) ?? Palette.line, lineWidth: 1))
-                .contentShape(Capsule())
+            label().chipLook(on: on, size: size)
         }
         .buttonStyle(PressableStyle())
         .accessibilityAddTraits(on ? .isSelected : [])

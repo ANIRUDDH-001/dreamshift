@@ -487,7 +487,7 @@ private fun ViewTiles(tiles: List<ViewTile>, onSegment: (Segment) -> Unit) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(t.icon, null, tint = p.inkMuted, modifier = Modifier.size(20.dp))
-                    if (t.count > 0) Text("${t.count}", style = MaterialTheme.typography.labelMedium, color = p.inkFaint, modifier = Modifier.padding(start = 6.dp))
+                    if (t.count > 0) Count(t.count, modifier = Modifier.padding(start = 6.dp))
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -611,7 +611,7 @@ internal fun TaskRow(t: TaskItem, v: View, unread: Boolean = false, owner: dev.t
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // A handover offered to me: the handover mark instead of the status mark (web/takeover.ts offeredToMe).
-        if (offerFrom != null) Icon(Glyphs.Handover, null, tint = p.info, modifier = Modifier.size(20.dp)) else RowMark(RowStatus.mark(RowStatus.input(t, v)))
+        if (offerFrom != null) StatusMark(StatusKind.HANDOVER) else RowMark(RowStatus.mark(RowStatus.input(t, v)))
         Spacer(Modifier.width(12.dp))
         owner?.let { OwnerBadge(it); Spacer(Modifier.width(6.dp)) }
         // Priority: an amber bolt before the title, and how long it still lasts when it has an end.
@@ -630,11 +630,9 @@ internal fun TaskRow(t: TaskItem, v: View, unread: Boolean = false, owner: dev.t
         if (since != null) {
             Box(Modifier.width(58.dp), contentAlignment = Alignment.CenterEnd) { RunTime(since.toLong()) }
         }
-        if (t.bot != null) Icon(Glyphs.SmartToy, null, tint = VIOLET, modifier = Modifier.padding(start = 6.dp).size(16.dp))
+        if (t.bot != null) Icon(Glyphs.SmartToy, null, tint = p.inkMuted, modifier = Modifier.padding(start = 6.dp).size(16.dp))
     }
 }
-
-private val VIOLET = Color(0xFF8B5CF6)
 
 /** How long a working task's turn has run (12m 04s), ticking once a second. */
 @Composable
@@ -647,56 +645,21 @@ private fun RunTime(since: Long) {
     Text(text, style = MaterialTheme.typography.labelSmall, color = p.inkFaint, maxLines = 1, softWrap = false)
 }
 
-/** 0..1 for dot [dot] at wall-clock [ms]: a smooth up and down every 1.6 s, a dot every 0.2 s later. */
-internal fun rowWave(ms: Long, dot: Int): Float {
-    val period = 1600.0
-    var p = ((ms - dot * 200L) % 1600L) / period
-    if (p < 0) p += 1.0
-    val tri = if (p < 0.5) p * 2 else (1 - p) * 2
-    return (tri * tri * (3 - 2 * tri)).toFloat()
-}
-
-/** Three waving dots: the app's one sign that an agent works (a task row's mark, the chat's Working line). The wave
- * runs on the wall clock, not on each view's own start, so every working sign waves in step (web `RowMark`: 1.6 s, a
- * dot every 0.2 s). */
-@Composable
-fun WorkWave(modifier: Modifier = Modifier) {
-    val p = LocalPalette.current
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { withFrameNanos { now = System.currentTimeMillis() } } }
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-        for (i in 0..2) {
-            val w = rowWave(now, i)
-            Box(Modifier.offset(y = (-3f * w).dp).size(5.dp).background(p.live.copy(alpha = 0.3f + 0.7f * w), CircleShape))
-        }
-    }
-}
-
-/** The status icon at the start of a task row (web/rowstatus.ts `rowMark`; the desktop's Lucide icons, drawn with the
- * nearest Material ones): a circle ? when it is the person's turn, a key for a passkey, a circled check when done, an
- * alert circle for an error, a gauge for a limit, three waving dots while it works. No filled disc. */
 @Composable
 private fun RowMark(mark: RowStatus.Mark) {
-    val p = LocalPalette.current
-    val box = Modifier.size(26.dp)
-    if (mark == RowStatus.Mark.WORKING) {
-        WorkWave(box)
-        return
-    }
-    val (icon, tint) = when (mark) {
-        RowStatus.Mark.QUESTION -> Glyphs.Help to Color(0xFF2F7CF6)
-        RowStatus.Mark.PASSKEY -> Glyphs.Key to VIOLET
-        RowStatus.Mark.ERROR -> Glyphs.ErrorCircle to p.danger
-        RowStatus.Mark.LIMIT -> Glyphs.Speed to p.amber
-        RowStatus.Mark.DONE -> Glyphs.CheckCircle to p.inkFaint
-        RowStatus.Mark.LATER -> Glyphs.Schedule to p.inkMuted
-        RowStatus.Mark.WORKFLOW -> Glyphs.Repeat to p.inkMuted
-        RowStatus.Mark.ARCHIVED -> Glyphs.Archive to p.inkMuted
-        else -> Glyphs.CheckCircle to p.inkFaint
-    }
-    Box(box, contentAlignment = Alignment.Center) { Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp)) }
+    StatusMark(when (mark) {
+        RowStatus.Mark.WORKING -> StatusKind.WORKING
+        RowStatus.Mark.QUESTION -> StatusKind.ASKS
+        RowStatus.Mark.PASSKEY -> StatusKind.APPROVE
+        RowStatus.Mark.ERROR -> StatusKind.FAILED
+        RowStatus.Mark.LIMIT -> StatusKind.LIMIT
+        RowStatus.Mark.DONE -> StatusKind.DONE
+        RowStatus.Mark.LATER -> StatusKind.LATER
+        RowStatus.Mark.WORKFLOW -> StatusKind.WORKFLOW
+        RowStatus.Mark.ARCHIVED -> StatusKind.ARCHIVED
+        RowStatus.Mark.IDLE -> StatusKind.IDLE
+    })
 }
-
 
 /** A segmented control whose segments are as wide as their labels need (weight by length), for five segments on a phone. */
 @Composable

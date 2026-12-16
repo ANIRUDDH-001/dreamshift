@@ -721,7 +721,7 @@ struct PwSplitView: View {
                             if picked.contains(sg.id) { picked.remove(sg.id) } else { picked.insert(sg.id) }
                         } label: {
                             HStack {
-                                Image(systemName: picked.contains(sg.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(picked.contains(sg.id) ? Color.accentColor : Color.secondary)
+                                Checkbox(on: picked.contains(sg.id))
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(sg.title).font(.subheadline).foregroundStyle(.primary)
                                     Text([sg.host ?? "", PwSplitView.category(sg.category)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) // i18n-ignore

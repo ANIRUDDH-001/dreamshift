@@ -633,7 +633,7 @@ struct TaskListView: View {
                             Image(systemName: "archivebox").foregroundStyle(Palette.inkMuted)
                             Text(tr("Ended Bots")).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                             Spacer(minLength: 4)
-                            Text("\(ended.count)").font(.footnote.monospacedDigit()).foregroundStyle(Palette.inkFaint)
+                            Count(ended.count)
                         }
                     }
                     .listRowBackground(Palette.surface)
@@ -700,7 +700,7 @@ struct TaskListView: View {
                     Image(systemName: "folder").font(.subheadline).foregroundStyle(Palette.inkMuted)
                     Text(shown).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
                     Spacer(minLength: 4)
-                    Text("\(count)").font(.footnote.monospacedDigit()).foregroundStyle(Palette.inkFaint)
+                    Count(count)
                 }
                 .padding(.leading, indent)
                 .contentShape(Rectangle())
@@ -812,7 +812,7 @@ struct TaskListView: View {
                     .transition(.opacity)
             case .offline(let since)?: OfflineNote(since: since).transition(.opacity)
             case .error(let err)?:
-                Label(err, systemImage: "wifi.exclamationmark").font(.footnote).foregroundStyle(Palette.danger)
+                Label(err, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Palette.danger)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(Palette.surfaceStrong, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -1013,7 +1013,7 @@ struct TaskListView: View {
                     Text(name).font(.footnote.weight(.semibold)).foregroundStyle(Palette.ink)
                         .lineLimit(1).minimumScaleFactor(0.8)
                     // Something on that page needs the person (a scheduled task with an open card).
-                    if dot { Circle().fill(Palette.ink).frame(width: 6, height: 6) }
+                    if dot { Dot(tone: .accent, size: .sm) }
                 }
                 // The count sits under the name, so a big number never crowds the label. At 0 it hides but keeps
                 // its line, so the three tiles stay aligned.
@@ -1116,7 +1116,7 @@ struct TaskListView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).rotationEffect(.degrees(folded ? 0 : 90))
                         Text(tr(b).uppercased(with: L10n.shared.locale)).font(.caption.weight(.semibold))
-                        if folded { Text("\(inB.count)").font(.caption) }
+                        if folded { Count(inB.count) }
                         Spacer()
                     }
                     .foregroundStyle(b == "Overdue" || b == "Urgent" ? Palette.danger : Palette.inkFaint)
@@ -1525,8 +1525,7 @@ struct TaskRow: View, Equatable {
         // One line, like the desktop sidebar: the icon, the title, a robot glyph for a Bot, then the run time while it works.
         HStack(alignment: .center, spacing: 12) {
             if offerFrom != nil {
-                Image(systemName: "arrow.right.circle.fill").font(.body.weight(.semibold)).foregroundStyle(Palette.info)
-                    .accessibilityHidden(true)
+                StatusMark(.handover)
             } else {
                 RowMark(mark: RowStatus.mark(task.rowInput))
             }
@@ -1662,34 +1661,24 @@ private struct WorkWaveDots: UIViewRepresentable {
     }
 }
 
-/// The status icon at the start of a task row (web/rowstatus.ts `rowMark`, drawn with SF Symbols).
+/// The status icon at the start of a task row (web/rowstatus.ts `rowMark`): the shared StatusMark set (Parts.swift).
 struct RowMark: View {
     let mark: RowStatus.Mark
 
-    var body: some View {
-        Group {
-            if mark == .working {
-                WorkWave()
-            } else {
-                let (icon, color) = style
-                Image(systemName: icon).font(.system(size: 20, weight: .medium)).foregroundStyle(color)
-            }
-        }
-        .frame(width: 26, height: 26)
-        .accessibilityHidden(true)
-    }
+    var body: some View { StatusMark(RowMark.kind(mark)) }
 
-    private var style: (String, Color) {
+    static func kind(_ mark: RowStatus.Mark) -> StatusKind {
         switch mark {
-        case .question: return ("questionmark.circle", Palette.turn)
-        case .passkey: return ("key", Palette.violet)
-        case .error: return ("exclamationmark.circle", Palette.danger)
-        case .limit: return ("gauge.with.dots.needle.33percent", Palette.priority)
-        case .done: return ("checkmark.circle", Palette.inkFaint)
-        case .later: return ("clock", Palette.inkMuted)
-        case .workflow: return ("arrow.triangle.2.circlepath", Palette.inkMuted)
-        case .archived: return ("archivebox", Palette.inkMuted)
-        case .working, .idle: return ("circle", Palette.inkFaint)
+        case .working: .working
+        case .question: .ask
+        case .passkey: .approve
+        case .error: .failed
+        case .limit: .limit
+        case .done: .done
+        case .later: .later
+        case .workflow: .workflow
+        case .archived: .archived
+        case .idle: .idle
         }
     }
 }
@@ -1715,16 +1704,8 @@ struct PriorityHeadsUp: View {
             }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
-                Button(action: later) {
-                    Text(tr("Later")).font(.subheadline.weight(.medium)).foregroundStyle(Palette.inkMuted)
-                        .padding(.horizontal, 14).frame(height: 32)
-                        .background(Palette.surfaceStrong, in: Capsule())
-                }
-                Button(action: open) {
-                    Text(tr("Open")).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.onInk)
-                        .padding(.horizontal, 16).frame(height: 32)
-                        .background(Palette.ink, in: Capsule())
-                }
+                Button(action: later) { CapsuleLabel(tr("Later"), small: true) }
+                Button(action: open) { CapsuleLabel(tr("Open"), primary: true, small: true) }
             }
             .buttonStyle(PressableStyle())
         }
@@ -1789,21 +1770,6 @@ struct TaskRowSkeleton: View {
     }
 }
 
-/// Status of a task: black for a question, red for errors, quiet grey for the rest.
-struct Badge: View {
-    let text: String
-    let kind: String
-    var body: some View {
-        let strong = kind == "ask"
-        let bad = kind == "error" || kind == "limit"
-        Text(text).font(.caption.weight(.semibold))
-            .lineLimit(1).fixedSize() // never wraps letter by letter ("Nee-ds you") on a narrow row
-            .padding(.horizontal, 7).padding(.vertical, 2.5)
-            .background(strong ? Palette.ink : bad ? Palette.dangerSoft : Palette.surfaceStrong, in: Capsule())
-            .foregroundStyle(strong ? Palette.onInk : bad ? Palette.danger : Palette.inkMuted)
-    }
-}
-
 /// The views as capsule chips, like the Mac app.
 struct SectionChips: View {
     @Binding var section: Section4
@@ -1826,22 +1792,15 @@ struct SectionChips: View {
     @ViewBuilder private var chips: some View {
         ForEach(sections) { s in
             let on = s == section
-            Button { if s != section { Haptics.selection() }; withAnimation(.snappy) { section = s } } label: {
+            Chip(on: on, action: { if s != section { Haptics.selection() }; withAnimation(.snappy) { section = s } }) {
                 HStack(spacing: 6) {
                     Text(label(s))
                     if attention(s) {
-                        Circle().fill(on ? Palette.onInk : Palette.ink).frame(width: 7, height: 7)
-                            .accessibilityLabel(tr("needs you"))
+                        Dot(tone: .accent, size: .sm, label: tr("needs you"), color: on ? Palette.onInk : nil)
                     }
                 }
-                .font(.subheadline.weight(.medium))
-                    .padding(.horizontal, 12).frame(height: 32)
-                    .background(on ? Palette.ink : Palette.surface, in: Capsule())
-                    .overlay(Capsule().strokeBorder(on ? .clear : Palette.line, lineWidth: 1))
-                    .foregroundStyle(on ? Palette.onInk : Palette.inkMuted)
-                    .fixedSize()
+                .fixedSize()
             }
-            .buttonStyle(PressableStyle())
             .id(s)
         }
     }

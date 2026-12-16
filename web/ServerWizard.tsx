@@ -5,7 +5,7 @@
 // and web/where.tsx (the desktop app's own page while it has no server) own the flow and the shell; this part draws
 // the server screens, does their desktop calls and handles their keys. Every desktop call is feature-detected.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Dialog, Select, Shimmer, Skeleton, Switch } from './ui.tsx';
+import { Badge, Button, Dialog, Select, Shimmer, Skeleton, StatusMark, Switch } from './ui.tsx';
 import { I } from './icons.tsx';
 import { Input } from './components/ui/input.tsx';
 import { Label } from './components/ui/label.tsx';
@@ -339,7 +339,7 @@ export function ServerWizard({ flow, ctx, go, jump, back, leave, warn, setWarn, 
             <p className="wz-rec-head">
               <I.server />
               <b>{tr('Set up a server for me')}</b>
-              <span className="wz-rec-badge">{tr('Recommended')}</span>
+              <Badge size="sm" tone="now">{tr('Recommended')}</Badge>
             </p>
             <ol className="wz-rec-steps">
               <li>{tr('You pick a hosting company.')}</li>
@@ -426,7 +426,7 @@ export function ServerWizard({ flow, ctx, go, jump, back, leave, warn, setWarn, 
         <div className="tour-uses stack wz-hosts" role="radiogroup" aria-label={tr('Hosting company')}>
           {canRent &&
             HOSTS_SHOWN.map((h, i) => (
-              <TourChoice key={h.id} on={pick === h.id} k={String(i + 1)} title={h.name} icon={<ProviderLogo id={h.id} />} badge={h.id === REC_HOST ? <span className="wz-rec-badge">{tr('Recommended')}</span> : undefined} className="tw-prov-item" onPick={() => setHost(h.id)}>
+              <TourChoice key={h.id} on={pick === h.id} k={String(i + 1)} title={h.name} icon={<ProviderLogo id={h.id} />} badge={h.id === REC_HOST ? <Badge size="sm" tone="now">{tr('Recommended')}</Badge> : undefined} className="tw-prov-item" onPick={() => setHost(h.id)}>
                 {h.id === 'hetzner' && !inEurope(TZ) ? tr('Lowest price in Europe, but much more expensive outside Europe.') : tr(h.note)}
               </TourChoice>
             ))}
@@ -767,7 +767,7 @@ export function ServerWizard({ flow, ctx, go, jump, back, leave, warn, setWarn, 
           <ul className="tour-checks tw-watch">
             {(rented || made || createFailed) && (
               <li className={`tour-check tw-${createFailed ? 'failed' : made || create?.step === 'done' ? 'done' : 'running'}`}>
-                <span className="tour-check-mark">{createFailed ? '!' : made || create?.step === 'done' ? <I.check /> : <Skeleton shape="circle" />}</span>
+                <span className="tour-check-mark">{createFailed ? <StatusMark state="error" size={20} /> : made || create?.step === 'done' ? <StatusMark state="ok" size={20} /> : <Skeleton shape="circle" />}</span>
                 <span className="tour-check-text">
                   <b>{made || create?.step === 'done' ? tr('Server rented at {company}', { company: made?.providerName || create?.providerName || companyName }) : tr('Renting the server at {company}', { company: create?.providerName || companyName })}</b>
                   {!made && create?.busy && <span>{serverText(create.busy)}</span>}
@@ -777,7 +777,7 @@ export function ServerWizard({ flow, ctx, go, jump, back, leave, warn, setWarn, 
             )}
             {steps.map((s) => (
               <li key={s.id} className={`tour-check tw-${s.status}`}>
-                <span className="tour-check-mark">{s.status === 'done' ? <I.check /> : s.status === 'running' ? <Skeleton shape="circle" /> : s.status === 'failed' ? '!' : ''}</span>
+                <span className="tour-check-mark">{s.status === 'running' ? <Skeleton shape="circle" /> : <StatusMark state={s.status === 'done' ? 'ok' : s.status === 'failed' ? 'error' : 'todo'} size={20} />}</span>
                 <span className="tour-check-text">
                   <b>{serverText(s.label)}</b>
                   {s.id === 'start' && v?.server.ip ? <span>{[v.server.ip, v.server.provider !== 'other' ? v.server.providerName : ''].filter(Boolean).join(' · ')}</span> : s.text && s.status !== 'pending' && <span>{serverText(s.text)}</span>}

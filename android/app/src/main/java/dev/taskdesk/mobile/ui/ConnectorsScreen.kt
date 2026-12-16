@@ -1,5 +1,6 @@
 package dev.taskdesk.mobile.ui
 
+import androidx.compose.material.icons.filled.Check
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -450,7 +451,7 @@ fun ConnectorsScreen(
                                         Text(tr(e.about), style = MaterialTheme.typography.bodySmall, color = p.inkMuted)
                                     }
                                     when {
-                                        e.connected != null -> Text(tr("Connected"), color = p.live, style = MaterialTheme.typography.bodySmall)
+                                        e.connected != null -> Badge(tr("Connected"), BadgeTone.ok)
                                         busy == "connect:" + e.id -> BusyMark()
                                         else -> TextButton(onClick = { connect(e) }, enabled = !offline && busy == null) { Text(tr("Connect"), fontWeight = FontWeight.SemiBold) }
                                     }
@@ -530,7 +531,7 @@ fun ConnectorsScreen(
                     ConnectorRules.LEVELS.filter { it in c.levelChoices }.forEach { l ->
                         Row(Modifier.fillMaxWidth().clickable { close(); setLevel(c, l) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(tr(ConnectorRules.levelText(l)), Modifier.weight(1f), color = p.ink, fontWeight = if (l == c.levelNow) FontWeight.SemiBold else FontWeight.Normal)
-                            if (l == c.levelNow) Text("✓", color = p.live) // i18n-ignore: a tick
+                            if (l == c.levelNow) Icon(Icons.Filled.Check, tr("Current"), Modifier.size(IconSize.inline), tint = p.ink)
                         }
                     }
                 }
@@ -676,7 +677,7 @@ private fun SecretRow(s: LoginSecret, page: LoginsPage, busy: Boolean, offline: 
 @Composable
 private fun StatusDot(tone: DotTone) {
     Dot(tone)
-    Spacer(Modifier.width(10.dp))
+    Spacer(Modifier.width(DOT_GAP))
 }
 
 @Composable

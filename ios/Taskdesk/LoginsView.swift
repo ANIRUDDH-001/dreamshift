@@ -48,7 +48,7 @@ struct LoginsView: View {
         // and earlier (ConnectorGrantSections in VaultView.swift).
         List {
             if let note {
-                Section { Label(note.text, systemImage: note.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(note.ok ? Color.green : Color.red).font(.subheadline) }
+                Section { ResultLabel(text: note.text, ok: note.ok) }
             }
             if let error {
                 Section { Text(error).foregroundStyle(.red).font(.subheadline) }
@@ -320,7 +320,7 @@ struct LoginsView: View {
                     }
                     Spacer()
                     if e.connected != nil {
-                        Text(tr("Connected")).font(.caption).foregroundStyle(.green)
+                        Badge(tr("Connected"), tone: .ok, size: .sm)
                     } else if busy == "connect:\(e.id)" {
                         ShimmerMark()
                     } else {
@@ -361,7 +361,7 @@ struct LoginsView: View {
                         }
                         Spacer()
                         if page.connectors.contains(where: { $0.name == h.id }) {
-                            Text(tr("Added")).font(.caption).foregroundStyle(.green)
+                            Badge(tr("Added"), size: .sm)
                         } else if busy == "add:\(h.id)" {
                             ShimmerMark()
                         } else {

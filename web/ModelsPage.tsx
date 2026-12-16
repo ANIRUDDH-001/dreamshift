@@ -759,7 +759,7 @@ export function ModelsPage({ onClose, onSaved, onSignIn }: { onClose: () => void
                     const kind = prov ? logoKey(prov) : cached.providerKind(current.provider);
                     return kind ? <Logo kind={kind} size={14} /> : null;
                   })()}
-                  {current ? (models.length || providers.length ? modelName(models, providers, current) : cached.label(current)) : tr('Model')} <span className="muted">▾</span>
+                  {current ? (models.length || providers.length ? modelName(models, providers, current) : cached.label(current)) : tr('Model')} <span className="muted"><I.chevronDown /></span>
                 </Button>
                 </PopoverTrigger>
                 <PopoverContent className="mpicker" collisionPadding={8}>

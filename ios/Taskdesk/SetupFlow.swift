@@ -418,15 +418,14 @@ struct SetupChoiceRow: View {
     var body: some View {
         Button(action: action) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: multi ? (selected ? "checkmark.square.fill" : "square") : (selected ? "largecircle.fill.circle" : "circle"))
-                    .font(.title3).foregroundStyle(selected ? Palette.ink : Palette.inkFaint)
+                if multi { Checkbox(on: selected, style: .title3) } else {
+                    Image(systemName: selected ? "largecircle.fill.circle" : "circle").font(.title3).foregroundStyle(selected ? Palette.ink : Palette.inkFaint)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                         if !badge.isEmpty {
-                            Text(badge).font(.caption2.weight(.semibold)).foregroundStyle(Palette.live)
-                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                .overlay(Capsule().strokeBorder(Palette.live.opacity(0.5)))
+                            Badge(badge, tone: .outline, size: .sm)
                         }
                     }
                     if !subtitle.isEmpty {

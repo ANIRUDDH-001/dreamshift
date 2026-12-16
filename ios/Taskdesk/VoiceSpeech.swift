@@ -349,7 +349,7 @@ struct SpeechServiceView: View {
             if s.keysHere {
                 LabeledContent(tr("{name} key", ["name": c.label])) {
                     HStack(spacing: 8) {
-                        Badge(text: c.hasKey ? tr("Saved") : tr("Not set"), kind: "")
+                        Badge(c.hasKey ? tr("Saved") : tr("Not set"))
                         Button(c.hasKey ? tr("Change key…") : tr("Add key…")) { changeKey = true }.buttonStyle(.borderless)
                     }
                 }

@@ -151,22 +151,16 @@ struct DockPages: View {
             HStack(spacing: 8) {
                 Spacer()
                 Button { next(skip: true) } label: {
-                    Text(tr("Skip")).font(.subheadline.weight(.medium)).padding(.horizontal, 14).frame(height: 34)
-                        .background(Palette.surfaceHover, in: Capsule())
-                        .foregroundStyle(Palette.ink)
+                    CapsuleLabel(tr("Skip"))
                 }
                 .buttonStyle(PressableStyle())
                 .disabled(sent)
                     .accessibilityHint(tr("Skip this question"))
                 Button { next(skip: false) } label: {
-                    Text(sent ? tr("Sent") : last ? tr("Submit") : tr("Next##step"))
-                        .font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 34)
-                        .background(Palette.ink, in: Capsule())
-                        .foregroundStyle(Palette.onInk)
+                    CapsuleLabel(sent ? tr("Sent") : last ? tr("Submit") : tr("Next##step"), primary: true)
                 }
                 .buttonStyle(PressableStyle())
                 .disabled(!MultiAsk.answered(st) || sent)
-                .opacity(!MultiAsk.answered(st) || sent ? 0.45 : 1)
             }
         }
         .onAppear {
@@ -194,8 +188,9 @@ struct DockPages: View {
         let multi = page.multi == true
         Button { withAnimation(.snappy) { update { $0 = MultiAsk.pick(page, $0, k) } } } label: {
             HStack(alignment: .center, spacing: 10) {
-                Image(systemName: multi ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle"))
-                    .font(.system(size: 18)).foregroundStyle(on ? Palette.ink : Palette.inkFaint)
+                if multi { Checkbox(on: on, style: .title3) } else {
+                    Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.title3).foregroundStyle(on ? Palette.ink : Palette.inkFaint)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(label).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading)
                         .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
