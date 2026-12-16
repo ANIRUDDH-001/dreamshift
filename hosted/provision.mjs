@@ -22,7 +22,7 @@ import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PLANS, PROVIDERS, checkSlug, secretName, userData, overCap, isUp, capOf, checkOwnerName, reuseRefusal, destroyRefusal, serverName } from './lib.mjs';
+import { PLANS, PROVIDERS, checkSlug, secretName, userData, overCap, isUp, capOf, checkOwnerName, reuseRefusal, destroyRefusal, serverName, customerState } from './lib.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const claim = createRequire(import.meta.url)(join(ROOT, 'electron/setupclaim.cjs'));
@@ -240,8 +240,9 @@ function list() {
   if (!existsSync(CUSTOMERS)) return say('no customers yet');
   for (const f of readdirSync(CUSTOMERS).filter((x) => x.endsWith('.json'))) {
     const r = JSON.parse(readFileSync(join(CUSTOMERS, f), 'utf8'));
-    const state = r.destroyedAt ? 'destroyed' : r.joinedAt ? 'joined' : r.readyAt ? 'ready' : 'installing';
-    say(`${r.customer.padEnd(20)} ${state.padEnd(10)} ${r.plan.padEnd(6)} ${r.provider} ${r.instance} ${r.ip || ''}`);
+    const state = customerState(r);
+    const until = state === 'cancelling' && r.cancelDate ? ` ends ${r.cancelDate}` : '';
+    say(`${r.customer.padEnd(20)} ${state.padEnd(11)} ${r.plan.padEnd(6)} ${r.provider} ${r.instance} ${r.ip || ''}${until}`);
   }
   const spent = ledger().reduce((s, e) => s + e.eur, 0);
   say(`\nserver spend in the ledger: €${spent.toFixed(2)} of the €${config().capEur ?? 30} cap on new servers`);
@@ -250,7 +251,10 @@ function list() {
 async function destroy(slug, o) {
   const rec = readRecord(slug);
   if (!rec) die(`no customer ${slug}`);
-  if (rec.destroyedAt) die(`${slug} was destroyed at ${rec.destroyedAt}`);
+  if (rec.deletedAt || rec.destroyedAt || rec.wipedAt || rec.cancelDate) {
+    const until = rec.cancelDate ? ` The server stays at the provider until ${rec.cancelDate}.` : '';
+    die(`${slug} already ended (${customerState(rec)}).${until}`);
+  }
   if (!rec.instance) die(`${slug} has no server id (a create that failed); check the provider's panel`);
   if (o.yes !== true) die(`this wipes ${slug}'s server (${rec.provider} ${rec.instance}) and every file on it; run again with --yes`);
   const P = PROVIDERS[rec.provider];
@@ -277,7 +281,13 @@ async function destroy(slug, o) {
     await PROVIDERS[rec.provider].dropSshKey(http, rec.debugKeyId).catch((e) => say(`    debug key: ${e.message}`));
     say('    debug SSH key removed at the provider');
   }
-  writeRecord({ ...rec, destroyedAt: new Date().toISOString(), pooled: Boolean(o.pool) });
+  const at = new Date().toISOString();
+  const next = { ...rec, wipedAt: at, pooled: Boolean(o.pool) };
+  if (d.deleted) {
+    next.deletedAt = at;
+    next.destroyedAt = at;
+  } else if (d.cancelled) next.cancelDate = (inst && inst.cancelDate) || rec.cancelDate || null;
+  writeRecord(next);
 }
 
 const o = args(process.argv.slice(2));

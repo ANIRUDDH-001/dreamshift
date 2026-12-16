@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { userData, checkSlug, secretName, overCap, contabo, hetzner, PLANS, checkOwnerName, capOf, reuseRefusal, destroyRefusal } from './lib.mjs';
+import { userData, checkSlug, secretName, overCap, contabo, hetzner, PLANS, checkOwnerName, capOf, reuseRefusal, destroyRefusal, customerState, recordEnded } from './lib.mjs';
 
 const TOKEN = 'tdc1_' + 'A'.repeat(22) + '_' + 'b'.repeat(43);
 
@@ -62,6 +62,8 @@ test('reuse only a pooled server no customer uses; destroy only the customer’s
   assert.match(reuseRefusal({ ...pool, name: 'taskdesk-acme' }, []), /not taskdesk-pool/);
   assert.match(reuseRefusal(pool, [{ customer: 'acme', instance: '42' }]), /acme still uses it/);
   assert.equal(reuseRefusal(pool, [{ customer: 'old', instance: '42', destroyedAt: 'x' }]), '');
+  assert.equal(reuseRefusal(pool, [{ customer: 'old', instance: '42', wipedAt: 'x', cancelDate: '2027-01-07' }]), '');
+  assert.equal(recordEnded({ wipedAt: 'x', cancelDate: '2027-01-07' }), true);
   assert.match(reuseRefusal({ ...pool, cancelDate: '2027-01-07' }, []), /cancelled/);
   assert.equal(reuseRefusal({ ...pool, cancelDate: '2027-01-07' }, [], { allowCancelled: true }), '');
   assert.match(reuseRefusal(null, []), /does not know/);
@@ -130,6 +132,15 @@ test('find a server by name after a failed create call', async () => {
   assert.deepEqual(await contabo.findByName(f.http, 'taskdesk-acme'), ['9']);
   f = fake({ 'GET /servers?name=taskdesk-acme': { servers: [{ id: 5 }] } });
   assert.deepEqual(await hetzner.findByName(f.http, 'taskdesk-acme'), ['5']);
+});
+
+test('a scheduled Contabo cancel is not shown as deletion', () => {
+  assert.equal(customerState({ provider: 'contabo', destroyedAt: '2026-12-10T00:25:49.685Z', joinedAt: 'x' }), 'cancelling');
+  assert.equal(customerState({ provider: 'contabo', wipedAt: 'x', cancelDate: '2027-01-07', pooled: false }), 'cancelling');
+  assert.equal(customerState({ provider: 'hetzner', destroyedAt: 'x', joinedAt: 'x' }), 'destroyed');
+  assert.equal(customerState({ provider: 'hetzner', deletedAt: 'x' }), 'destroyed');
+  assert.equal(customerState({ provider: 'contabo', pooled: true, wipedAt: 'x' }), 'pooled');
+  assert.equal(customerState({ joinedAt: 'x' }), 'joined');
 });
 
 test('hetzner has no reinstall method so destroy and create --reuse treat it as non-pooled', () => {

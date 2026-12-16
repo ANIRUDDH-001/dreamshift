@@ -48,10 +48,31 @@ export function capOf(flag, configured) {
 export function reuseRefusal(inst, records = [], { allowCancelled = false } = {}) {
   if (!inst) return 'the provider does not know this server';
   if (inst.name !== POOL_NAME) return `it is named "${inst.name}", not ${POOL_NAME} (destroy --pool puts a server into the pool)`;
-  const user = records.find((r) => !r.destroyedAt && String(r.instance) === String(inst.id));
+  const user = records.find((r) => !recordEnded(r) && String(r.instance) === String(inst.id));
   if (user) return `customer ${user.customer} still uses it`;
   if (inst.cancelDate && !allowCancelled) return `it is cancelled (ends ${inst.cancelDate}); a customer's data would end with it`;
   return '';
+}
+
+/** A customer record no longer uses its server: wiped, cancelling, or deleted. */
+export function recordEnded(r) {
+  return !!(r && (r.deletedAt || r.destroyedAt || r.wipedAt || r.cancelDate));
+}
+
+/**
+ * What `list` prints. A Contabo cancel wipes the disk and keeps the server until `cancelDate`.
+ * That is `cancelling`, not `destroyed`. `destroyed` is only a server the provider has deleted.
+ */
+export function customerState(r) {
+  if (r.deletedAt) return 'destroyed';
+  if (r.pooled) return 'pooled';
+  if (r.cancelDate || r.wipedAt) return 'cancelling';
+  // Older Contabo rows stored only destroyedAt after a cancel. Contabo does not delete on cancel.
+  if (r.destroyedAt && r.provider === 'contabo') return 'cancelling';
+  if (r.destroyedAt) return 'destroyed';
+  if (r.joinedAt) return 'joined';
+  if (r.readyAt) return 'ready';
+  return 'installing';
 }
 
 /** Whether destroy may wipe this server: it must still carry this customer's name (never another customer's server). */
@@ -156,7 +177,7 @@ export const contabo = {
       const before = await this.get(http, id).catch(() => null);
       if (!(before && before.cancelDate)) await http('POST', `/v1/compute/instances/${id}/cancel`, {});
     }
-    return { wiped: true, cancelled: !pool };
+    return { wiped: true, cancelled: !pool, deleted: false };
   },
   /** Servers with this display name (to find one whose create call failed after the provider made it). */
   async findByName(http, name) {
@@ -186,7 +207,7 @@ export const hetzner = {
   },
   async destroy(http, id) {
     await http('DELETE', `/servers/${id}`);
-    return { wiped: true, cancelled: true };
+    return { wiped: true, cancelled: true, deleted: true };
   },
   async findByName(http, name) {
     const r = await http('GET', `/servers?name=${encodeURIComponent(name)}`);

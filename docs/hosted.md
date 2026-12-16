@@ -65,8 +65,10 @@ code until the first device is connected. The customer pastes it on the
 desktop app's start page (or File › Server › Add Server…), and is the server's admin. The code is for a computer: the phone
 app gets its own code on that computer afterwards (Settings › Environments › Taskdesk network › Add a phone).
 
-`node hosted/provision.mjs list` shows every customer, its state (installing, ready, joined, destroyed), the server
-and the spend against the cap.
+`node hosted/provision.mjs list` shows every customer, its state (installing, ready, joined, pooled,
+cancelling, destroyed), the server and the spend against the cap. `cancelling` means the disk is wiped and the
+provider still has the server until the cancel date (Contabo bills the rest of the month). `destroyed` means the
+provider deleted the server (Hetzner). A scheduled cancel is not a deletion.
 
 `--reuse` takes only a server named `taskdesk-pool` that no live customer record uses and that is not cancelled
 (`--allow-cancelled` for a test server only: a cancelled server ends with the customer's data at the end of its term).
@@ -85,6 +87,9 @@ node hosted/provision.mjs destroy acme --yes --pool   # wipe now, keep the serve
 Before this, the customer takes their data with them (their own backup, or a copy of the folders SETUP.md "Backups
 and restore" names). `destroy` first reinstalls the server blank, so the data is gone at once even though Contabo
 keeps a cancelled server until the end of its paid month, waits until that reinstall is done, then cancels it.
+The customer record then stores `wipedAt` and `cancelDate`. `list` shows `cancelling` and the end date. It does
+not show `destroyed`, and it does not set `destroyedAt`, because the server is still at Contabo. Hetzner `DELETE`
+removes the server at once; that record gets `deletedAt` and `list` shows `destroyed`.
 
 ## Security notes
 
@@ -121,5 +126,6 @@ server, since no release had it yet): Contabo's first boot with its own
 package upgrade took about 11 minutes, the Taskdesk install about 13, the network, first person and invite link about 2
 more. The invite link came back through the setup relay; a device connected with it over the Taskdesk network and was the
 server's admin on the stable channel; 10 minutes later the server deleted its report and marked the token used.
-`destroy` wiped the server (no Taskdesk data, no way in) and kept it cancelled. Creating a brand-new Contabo server
-(the `POST` path) is covered by the fake-API test only.
+`destroy` wiped the server (no Taskdesk data, no way in) and scheduled the cancel. The server stayed at Contabo
+until the cancel date. `list` shows that as `cancelling`, not `destroyed`. Creating a brand-new Contabo server
+(the `POST` path) is covered by the fake-API test only. No new server was created for this correction.
