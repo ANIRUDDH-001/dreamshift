@@ -159,7 +159,13 @@
 @keyframes rim-coin-turn { 30% {transform:scaleX(.4)} 62% {transform:scaleX(1)} }
 @keyframes rim-leaf-sway { 25% {transform:rotate(-10deg)} 70% {transform:rotate(8deg)} }
 @keyframes bot-zzz-float { 0%, 100% { transform: translate(0, 1.5px); opacity: .45; } 50% { transform: translate(1.5px, -2.5px); opacity: 1; } }
-@keyframes bot-work-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.8px); } }
+@keyframes bot-work-bob {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  22% { transform: translate(2.2px, -2.4px) rotate(4.5deg); }
+  48% { transform: translate(0.4px, -3.2px) rotate(1deg); }
+  74% { transform: translate(-2.2px, -1.8px) rotate(-4.5deg); }
+  90% { transform: translate(-0.6px, .8px) rotate(-1deg); }
+}
 @keyframes bot-c-halo { 0% { transform: scale(1); opacity: .7; } 70%, 100% { transform: scale(1.85); opacity: 0; } }
 
 .bot-zzz-1, .bot-zzz-2, .rim-c-halo {
@@ -173,21 +179,35 @@
 .bot-title-toggle .rim-v-c { --badge-bg: var(--surface); }
 .bot-title-toggle:hover .rim-v-c, .bot-title-toggle[aria-expanded=true] .rim-v-c { --badge-bg: var(--surface-hover); }
 .rim-Asleep.rim-v-c .rim-head { opacity: .82; }
-/* Onboarding-mint Bot palette (Light & Dark): keeps dark eyes/mouth on soft mint faces like the onboarding mascot. */
+/* Onboarding-mint Bot palette (Light & Dark): keeps dark eyes/mouth on soft pastel faces like the onboarding mascot. */
 .rim-v-c {
   --rim-c-ring: var(--ink);
   --rim-c-ink: #18181b; /* design-lint: allow dark eyes/mouth on onboarding mint face */
   --rim-c-face: #a7f3d0; /* design-lint: allow onboarding mascot mint fill (matches web/Logo.tsx) */
 }
+.rim-v-c[data-c-color="teal"] { --rim-c-face: #a9e8dc; /* design-lint: allow Bot settings pastel teal */ }
+.rim-v-c[data-c-color="blue"] { --rim-c-face: #bfd8f8; /* design-lint: allow Bot settings pastel blue */ }
+.rim-v-c[data-c-color="purple"] { --rim-c-face: #d4caf6; /* design-lint: allow Bot settings pastel purple */ }
+.rim-v-c[data-c-color="pink"] { --rim-c-face: #f4c4da; /* design-lint: allow Bot settings pastel pink */ }
+.rim-v-c[data-c-color="red"] { --rim-c-face: #f5c6c2; /* design-lint: allow Bot settings pastel red */ }
+.rim-v-c[data-c-color="orange"] { --rim-c-face: #f8d3b4; /* design-lint: allow Bot settings pastel orange */ }
+.rim-v-c[data-c-color="yellow"] { --rim-c-face: #f7e3a8; /* design-lint: allow Bot settings pastel yellow */ }
 :where([data-theme="dark"]) .rim-v-c {
   --rim-c-ring: var(--ink);
   --rim-c-ink: #18181b; /* design-lint: allow dark eyes/mouth on onboarding mint face */
   --rim-c-face: #7adba6; /* design-lint: allow dark-mode onboarding mascot mint fill */
 }
+:where([data-theme="dark"]) .rim-v-c[data-c-color="teal"] { --rim-c-face: #74d4c4; /* design-lint: allow dark-mode pastel teal */ }
+:where([data-theme="dark"]) .rim-v-c[data-c-color="blue"] { --rim-c-face: #8ab8ec; /* design-lint: allow dark-mode pastel blue */ }
+:where([data-theme="dark"]) .rim-v-c[data-c-color="purple"] { --rim-c-face: #b2a2eb; /* design-lint: allow dark-mode pastel purple */ }
+:where([data-theme="dark"]) .rim-v-c[data-c-color="pink"] { --rim-c-face: #e695b8; /* design-lint: allow dark-mode pastel pink */ }
+:where([data-theme="dark"]) .rim-v-c[data-c-color="red"] { --rim-c-face: #ea948d; /* design-lint: allow dark-mode pastel red */ }
+:where([data-theme="dark"]) .rim-v-c[data-c-color="orange"] { --rim-c-face: #eba976; /* design-lint: allow dark-mode pastel orange */ }
+:where([data-theme="dark"]) .rim-v-c[data-c-color="yellow"] { --rim-c-face: #e9c86f; /* design-lint: allow dark-mode pastel yellow */ }
 @media (prefers-reduced-motion: no-preference) {
   .bot-zzz-1 { animation: bot-zzz-float 2.4s ease-in-out infinite; }
   .bot-zzz-2 { animation: bot-zzz-float 2.4s ease-in-out 0.65s infinite; }
-  .rim-Working.rim-v-c .rim-head { animation: bot-work-bob 1.4s ease-in-out infinite; }
+  .rim-Working.rim-v-c .rim-head { transform-box: fill-box; transform-origin: center; animation: bot-work-bob 1.65s ease-in-out infinite; }
   .rim-c-halo { animation: bot-c-halo 1.8s ease-out infinite; }
 }
 .bot-settings-section { border-top: 1px solid var(--line); padding-block: 4px; }
@@ -210,7 +230,8 @@
   .goal-card .icon-btn { width:34px; height:34px; }
 }
 .face-glyphs button > svg.rim { width: 56px; height: 56px; }
-.seg button > svg.rim { width: 21px; height: 21px; }
+.seg button > svg.rim { width: 28px; height: 28px; flex: none; }
+.pt-icon > svg.rim { width: 26px; height: 26px; }
 
 .bot-label-row { display: inline-flex; align-items: center; gap: 6px; }
 .bot-select { display: block; width: 100%; }
@@ -340,7 +361,7 @@
   inset: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 2px 12px 20px;
+  padding: 8px 12px 20px;
   scrollbar-width: thin;
   scrollbar-color: var(--line-soft) transparent;
   transition: opacity 280ms var(--ease), transform 280ms var(--ease), filter 280ms var(--ease);
@@ -709,6 +730,14 @@
 
 /* Small tiles */
 .bento-tile.bento-small { gap: 8px; min-height: 104px; }
+.bento-tile.bento-team-row,
+.bento-tile.btn.bento-team-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  min-height: 0;
+}
 .bento-small-bottom {
   margin-top: auto;
   display: flex;
@@ -901,6 +930,20 @@
 .bento-field > label { font-size: var(--fs-xs); font-weight: 500; color: var(--ink-muted); }
 .bento-input-row { display: flex; gap: 8px; align-items: center; }
 .bento-av-hero { align-items: center; gap: 14px; padding: 18px 12px 14px; }
+.bento-swatches { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.bento-sw.btn {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0;
+  background: var(--rim-c-face);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / 0.14);
+  transition: transform 200ms var(--bento-spring), box-shadow 150ms;
+}
+.bento-sw.btn:hover { background: var(--rim-c-face); transform: scale(1.12); }
+.bento-sw.btn.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
 .bento-themes { display: flex; gap: 6px; justify-content: center; }
 .bento-th.btn {
   width: 44px;

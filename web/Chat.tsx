@@ -3059,7 +3059,7 @@ export function Chat(props: {
             aria-expanded={props.botDetailsExpanded}
             aria-controls={props.botDetailsExpanded ? `bot-details-${task.id}` : undefined}
             tip={tr("Bot details")}>
-            <span className="title-face title-bot"><BotFace size={30} state={expression(task)} alert={botAlertOf(task)} face={titleBot.face} rowHover /></span>
+            <span className="title-face title-bot"><BotFace size={28} state={expression(task)} alert={botAlertOf(task)} face={titleBot.face} rowHover /></span>
             <span className="bot-title-name">{titleBot.name}</span>
             <I.chevronDown />
           </Button>
@@ -3090,9 +3090,9 @@ export function Chat(props: {
               onClick={() => (props.onBack ? setTitleOpen((v) => !v) : canDo(task, "rename") && setRenaming(true))}
               tip={tipFor(task, "rename", tr("Rename"))}
             >
-              {task.channel === "whatsapp" && <span className="title-face"><BotFace face="g:smile:green" /></span>}
-              {task.channel === "inbox" && task.title === "Inbox manager" && <span className="title-face"><BotFace face="g:inbox:blue" /></span>}
-              {!task.channel && task.bot && <span className="title-face title-bot"><BotFace size={34} state={expression(task)} alert={botAlertOf(task)} face={task.bot.face} /></span>}
+              {task.channel === "whatsapp" && <span className="title-face"><BotFace size={28} state={expression(task)} alert={botAlertOf(task)} face={task.bot?.face || "g:smile"} /></span>}
+              {task.channel === "inbox" && task.title === "Inbox manager" && <span className="title-face"><BotFace size={28} state={expression(task)} alert={botAlertOf(task)} face={task.bot?.face || "g:smile"} /></span>}
+              {!task.channel && task.bot && <span className="title-face title-bot"><BotFace size={28} state={expression(task)} alert={botAlertOf(task)} face={task.bot.face} /></span>}
               {task.channel === "whatsapp" ? tr("Personal Assistant") : task.channel === "inbox" && task.title === "Inbox manager" ? tr("Inbox manager") : botTitleText(serverText(task.title), task.bot)}
             </Button>
           )}

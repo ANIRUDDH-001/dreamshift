@@ -51,31 +51,10 @@ export type Bot = {
 
 export type Spend = { at: number; usd: number; what: string };
 
-const themes: [RegExp, string, string][] = [
-  [/\b(health|doctor|medical|patient\w*|clinic\w*|fitness|arzt|gesundheit)\b/i, 'doctor', 'red'],
-  [/\b(financ\w*|bank\w*|invoices?|accounting|budget\w*|spend\w*|revenue|expenses?|payroll|rechnungen)\b/i, 'banker', 'yellow'],
-  [/\b(ci|code|github|prs?|software|developer|tests?|builds?|bugs?|repositories|pull requests?)\b/i, 'developer', 'teal'],
-  [/\b(infrastructure|servers?|uptime|devops|deploy\w*|construction)\b/i, 'builder', 'blue'],
-  [/\b(growth|garden\w*|plants?|sales|leads?|marketing|conversion)\b/i, 'gardener', 'green'],
-  [/\b(mail|emails?|inbox|messages?)\b/i, 'inbox', 'orange'],
-  [/\b(calendar|meetings?|appointments?|schedule|termine)\b/i, 'calendar', 'purple'],
-  [/\b(design|art|graphics?)\b/i, 'palette', 'pink'],
-  [/\b(research|science|experiments?)\b/i, 'flask', 'teal'],
-  [/\b(support|tickets?)\b/i, 'ticket', 'orange'],
-];
+export const DEFAULT_BOT_FACE = 'g:smile';
 
-export function automaticFace(topic: string, existing: string[]) {
-  const match = themes.find(([pattern]) => pattern.test(topic));
-  const glyph = match?.[1] ?? 'checklist';
-  const colors = new Set([match?.[2] ?? 'purple', 'blue', 'green', 'orange', 'red', 'teal', 'yellow', 'purple', 'pink']);
-  const used = existing.map(face => {
-    const [, icon, color, theme] = face.split(':');
-    return color || themes.find(([, key]) => key === (theme || icon))?.[2] || 'purple';
-  });
-  const count = (color: string) => used.filter(c => c === color).length;
-  const color = [...colors].sort((a, b) => count(a) - count(b))[0];
-  return ['doctor', 'banker', 'developer', 'builder', 'gardener'].includes(glyph)
-    ? `g:smile:${color}:${glyph}` : `g:${glyph}:${color}`;
+export function automaticFace(_topic = '', _existing: string[] = []) {
+  return DEFAULT_BOT_FACE;
 }
 
 export { slugOf };
@@ -293,13 +272,31 @@ export function assistantStats(
   const lastAt = chat.length ? Math.max(...chat.map((e) => e.at)) : null;
   const where = wa.via?.length ? wa.via.join(', ') : 'WhatsApp';
   const job = `Your personal assistant in ${where}: travel and bookings, reminders, mails and the daily summary. You talk to it there; it runs there.`;
+  const baseBot: Bot = {
+    ...(t.bot?.goal ? { goal: t.bot.goal, moreGoals: t.bot.moreGoals } : {}),
+    name: t.bot?.name || 'Personal Assistant',
+    face: t.bot?.face || DEFAULT_BOT_FACE,
+    job: t.bot?.job || job,
+    budget: t.bot?.budget ?? 0,
+    level: t.bot?.level ?? 1,
+    dir: t.bot?.dir ?? '',
+    since: t.bot?.since ?? t.createdAt,
+    spends: t.bot?.spends ?? [],
+    ...(t.bot?.company ? { company: t.bot.company } : {}),
+    ...(t.bot?.unit ? { unit: t.bot.unit } : {}),
+    ...(t.bot?.team?.length ? { team: t.bot.team } : {}),
+    ...(t.bot?.manager ? { manager: t.bot.manager } : {}),
+    ...(t.bot?.notify === 'team' ? { notify: 'team' as const } : {}),
+    metric: { text: `${fromYou + fromAssistant} messages this week · ${routines.length} routine${routines.length === 1 ? '' : 's'}`, at: now },
+  };
+  const spent = spentThisMonth(baseBot, now, tz);
   return {
     id: t.id,
     title: t.title,
-    bot: { name: 'Personal Assistant', face: 'g:smile:green', job, budget: 0, level: 1, dir: '', since: t.createdAt, metric: { text: `${fromYou + fromAssistant} messages this week · ${routines.length} routine${routines.length === 1 ? '' : 's'}`, at: now } },
-    spent: 0,
-    budget: 0,
-    budgetState: 'ok',
+    bot: baseBot,
+    spent,
+    budget: baseBot.budget,
+    budgetState: budgetState(baseBot.budget, spent),
     aiCost,
     shipped: 0,
     lastWake: lastAt,

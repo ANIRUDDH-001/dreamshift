@@ -148,7 +148,7 @@ import { LaterPage, SCHEDULED_ACT, ScheduledPage, type ScheduledAct } from "./Ta
 import { SidePane } from "./Side.tsx";
 import { clampShare, openTodoCount, readSide } from "./side.ts";
 import { WORK_EVENT, type WorkEvent, type WorkTab } from "./WorkList.tsx";
-import { BotSettings, BotTiles, companiesOf, unitsOf, TEMPLATES, type BotTemplate } from "./Bots.tsx";
+import { BotSettings, companiesOf, unitsOf, TEMPLATES, type BotTemplate } from "./Bots.tsx";
 import { archivedBots, botsBehind } from "./botlist.ts";
 import type { BuildExtra } from "./HireBot.tsx";
 import { Badge, Button, CloseX, Count, Dot, Empty, Highlight, IconButton, Notice, SearchEmpty, SearchField, Segmented, Select, SetRowsSkeleton, SidebarRow, StatusMark, Kbd } from "./ui.tsx";
@@ -3066,7 +3066,28 @@ export function App() {
   const task = sideMove ? sideMove.main : taskOpen;
   // On wide screens the Bot Bento sidebar is always open by default; on narrow/phone screens it stays closed until tapped.
   const wideDetails = useMedia("(min-width: 981px)");
-  const botId = task?.bot && !task.channel ? task.id : null;
+  const fixedBotStats = task && (task.channel === "whatsapp" || (task.channel === "inbox" && !task.listed))
+    ? bots.find((b) => b.id === task.id)
+    : undefined;
+  const isFixedBot = !!task && (task.channel === "whatsapp" || (task.channel === "inbox" && !task.listed && !inbox?.threads.some((th) => th.task === task.id)));
+  const botTask = useMemo(() => {
+    if (!task) return null;
+    if (!isFixedBot) return task;
+    const baseBot = fixedBotStats?.bot ?? {
+      name: task.channel === "whatsapp" ? tr("Personal Assistant") : tr("Inbox manager"),
+      face: "g:smile",
+      job: task.channel === "whatsapp"
+        ? tr("Your personal assistant in WhatsApp: travel and bookings, reminders, mails and the daily summary. You talk to it there; it runs there.")
+        : tr("Goes through every new message of your Inbox: archives what your sorting rules say, writes drafts where a reply makes sense, and sums up what you need to know."),
+      budget: 0,
+      level: 1 as const,
+      dir: "",
+      since: task.createdAt,
+      spends: [],
+    };
+    return { ...task, bot: { ...baseBot, ...(task.bot ?? {}) } };
+  }, [task, isFixedBot, fixedBotStats, tr]);
+  const botId = botTask?.bot ? botTask.id : null;
   const [botPanel, setBotPanel] = useState<{ id: string; open: boolean } | null>(null);
   const [botInitialView, setBotInitialView] = useState<{ view: BentoViewKind; param?: string; nonce: number } | null>(null);
   useEffect(() => setBotPanel(null), [botId]);
@@ -3284,7 +3305,7 @@ export function App() {
       .sort((a, b) => (a.channel === "whatsapp" ? -1 : 0) - (b.channel === "whatsapp" ? -1 : 0))
       .flatMap((b) => {
         const t = allById.get(b.id);
-        return t && t.status !== "archived" ? [{ ...t, bot: { ...b.bot, company: PERSONAL_PROJECT, unit: "" } }] : [];
+        return t && t.status !== "archived" ? [{ ...t, bot: { ...b.bot, ...(t.bot ?? {}), company: PERSONAL_PROJECT, unit: "" } }] : [];
       });
   }, [bots, allById]);
   // Ended Bots: the same rule and the same people as All Bots' "Ended Bots" (web/botlist.ts), so both list the same.
@@ -7686,7 +7707,7 @@ export function App() {
     <Chat
       stepsMode={stepsMode}
       key={task.id}
-      task={task}
+      task={botTask ?? task}
       onBotDetails={botId ? togglePanel : undefined}
       botDetailsExpanded={!!botId && (wideDetails ? detailsShown : panel)}
       setupSession={setupTaskOpen}
@@ -7739,7 +7760,6 @@ export function App() {
       onSwitchAccount={() => setAccounts(true)}
       onMoveTask={placesShown && !task.incognito && canDo(task, "place") ? () => setPlacesOpen(true) : undefined}
       top={() => {
-        const b = task.bot || task.channel ? bots.find((x) => x.id === task.id) : undefined;
         const activeSched = !task.bot && !task.channel ? (task.workflow?.jobs ?? []).filter((j) => !j.paused) : [];
         const firstJob = activeSched[0];
         const firstJobName = firstJob ? firstJob.title || schedTitle(firstJob.prompt) : "";
@@ -7784,9 +7804,9 @@ export function App() {
             onClose={(t) => (t.id === task.id ? void archive() : void mutate(t.id, patches.archive(), () => api.action(t.id, "archive")).catch((e) => flash((e as Error).message)))}
           />
         );
-        const botTop = botId && !wideDetails && !detailsHere ? (
+        const botTop = botId && botTask && !wideDetails && !detailsHere ? (
           <BotTopBento
-            task={task}
+            task={botTask}
             stats={bots.find((x) => x.id === task.id)}
             onExpand={(view, param) => {
               setBotInitialView(view ? { view, param, nonce: Date.now() } : null);
@@ -7794,14 +7814,9 @@ export function App() {
             }}
           />
         ) : null;
-        return botTop || b || schedStrip || tabs ? (
+        return botTop || schedStrip || tabs ? (
           <>
             {botTop}
-            {b && (
-              <div className="bot-tiles-wrap">
-                <BotTiles b={b} now={now} onSettings={() => (b.channel === "inbox" ? openInboxChannels() : b.channel ? setSettings(assistantSection()) : setBotEdit(task.id))} />
-              </div>
-            )}
             {schedStrip}
             {tabs}
           </>
@@ -8559,7 +8574,7 @@ export function App() {
                       onPointerCancel: stopBotPointer,
                       label: (
                         <>
-                          <BotFace face="g:smile" size={21} mascot rowHover />
+                          <BotFace face="g:smile" size={28} mascot rowHover />
                           {tr("Bots")}
                         </>
                       ),
@@ -9094,7 +9109,7 @@ export function App() {
                 onPointerCancel={stopBotPointer}
               >
                 <span className="pt-icon">
-                  <BotFace face="g:smile" size={21} mascot rowHover />
+                  <BotFace face="g:smile" size={26} mascot rowHover />
                   {loaded && botsNeedCount > 0 && <span className="pt-badge">{botsNeedCount}</span>}
                 </span>
                 {tr("Bots")}
@@ -9302,13 +9317,20 @@ export function App() {
         ))}
       </RightPanel>
       {hire && <HireBot key={hire.start?.id ?? "new"} start={hire.start} companies={companyChoices} units={unitsOf(myBots)} onClose={() => setHire(null)} onBuild={buildBot} />}
-      {botId && task && (detailsHere || (panel && !wideDetails && !pageView && !creating && (!phone || phoneChat))) && (
+      {botId && botTask && (detailsHere || (panel && !wideDetails && !pageView && !creating && (!phone || phoneChat))) && (
         <BotDetails
-          key={task.id}
-          task={task}
-          stats={bots.find((b) => b.id === task.id)}
+          key={botTask.id}
+          task={botTask}
+          stats={bots.find((b) => b.id === botTask.id)}
           sheet={!wideDetails}
           initialView={botInitialView}
+          onChannelSettings={
+            botTask.channel === "inbox"
+              ? openInboxChannels
+              : botTask.channel === "whatsapp"
+                ? () => setSettings(assistantSection())
+                : undefined
+          }
           onClose={() => {
             setPanel(false);
             setBotInitialView(null);

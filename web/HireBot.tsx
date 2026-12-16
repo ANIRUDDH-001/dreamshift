@@ -1,11 +1,7 @@
 // Hire a Bot (⇧N, #/bots/new[/<template>]): Bento Tiles creation board with FLIP zoom-in detail layers.
 import {
-  BOT_FORM_THEMES,
   BotFace,
-  botFormOf,
   followBotPointer,
-  makeFace,
-  parseFace,
   stopBotPointer,
 } from "./BotFace.tsx";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -129,7 +125,7 @@ const EASE = "cubic-bezier(.2, 0, 0, 1)";
 const FULL_CLIP = "inset(0px 0px 0px 0px round 0px)";
 
 type Rect = { t: number; l: number; r: number; b: number; w: number; h: number };
-type DetailKind = "look" | "templates" | "level" | "budget" | "team";
+type DetailKind = "templates" | "level" | "budget" | "team";
 type StackEntry = { id: number; view: DetailKind; originRect?: Rect; originRadius?: number };
 
 function clipOf(r: Rect, rad = 12): string {
@@ -142,16 +138,16 @@ function reducedMotion(): boolean {
 
 function guessLook(text: string): { name: string; face: string } {
   const s = text.toLowerCase();
-  if (/\b(health|doctor|medical|clinic|fitness|workout|sleep|habit|arzt)\b/.test(s)) return { name: "Pulse", face: "g:smile:red:doctor" }; // i18n-ignore: a name
-  if (/\b(financ|bank|invoice|budget|spend|revenue|account|cost|bill|cloud)\b/.test(s)) return { name: "Ledger", face: "g:smile:yellow:banker" }; // i18n-ignore: a name
-  if (/\b(ci|code|github|pr|bug|test|build|repo|deploy|sentry)\b/.test(s)) return { name: "Patch", face: "g:smile:teal:developer" }; // i18n-ignore: a name
-  if (/\b(server|infra|uptime|devops|release)\b/.test(s)) return { name: "Bolt", face: "g:smile:blue:builder" }; // i18n-ignore: a name
-  if (/\b(growth|sales|lead|marketing|seo|conversion|garden)\b/.test(s)) return { name: "Sprout", face: "g:smile:green:gardener" }; // i18n-ignore: a name
-  if (/\b(mail|email|inbox|support|ticket|reply|triage)\b/.test(s)) return { name: "Relay", face: "g:inbox:orange" }; // i18n-ignore: a name
-  if (/\b(research|competitor|news|brief|scout|market|analys)\b/.test(s)) return { name: "Scout", face: "g:flask:teal" }; // i18n-ignore: a name
-  if (/\b(security|dependenc|vuln|cert|audit)\b/.test(s)) return { name: "Sentinel", face: "g:owl:orange" }; // i18n-ignore: a name
-  if (/\b(design|art|brand|ui|figma)\b/.test(s)) return { name: "Canvas", face: "g:palette:pink" }; // i18n-ignore: a name
-  return { name: "", face: "g:smile:purple:rim" };
+  if (/\b(health|doctor|medical|clinic|fitness|workout|sleep|habit|arzt)\b/.test(s)) return { name: "Pulse", face: "g:smile" }; // i18n-ignore: a name
+  if (/\b(financ|bank|invoice|budget|spend|revenue|account|cost|bill|cloud)\b/.test(s)) return { name: "Ledger", face: "g:smile" }; // i18n-ignore: a name
+  if (/\b(ci|code|github|pr|bug|test|build|repo|deploy|sentry)\b/.test(s)) return { name: "Patch", face: "g:smile" }; // i18n-ignore: a name
+  if (/\b(server|infra|uptime|devops|release)\b/.test(s)) return { name: "Bolt", face: "g:smile" }; // i18n-ignore: a name
+  if (/\b(growth|sales|lead|marketing|seo|conversion|garden)\b/.test(s)) return { name: "Sprout", face: "g:smile" }; // i18n-ignore: a name
+  if (/\b(mail|email|inbox|support|ticket|reply|triage)\b/.test(s)) return { name: "Relay", face: "g:smile" }; // i18n-ignore: a name
+  if (/\b(research|competitor|news|brief|scout|market|analys)\b/.test(s)) return { name: "Scout", face: "g:smile" }; // i18n-ignore: a name
+  if (/\b(security|dependenc|vuln|cert|audit)\b/.test(s)) return { name: "Sentinel", face: "g:smile" }; // i18n-ignore: a name
+  if (/\b(design|art|brand|ui|figma)\b/.test(s)) return { name: "Canvas", face: "g:smile" }; // i18n-ignore: a name
+  return { name: "", face: "g:smile" };
 }
 
 function GoArrow({ className }: { className?: string }) {
@@ -255,7 +251,7 @@ export function HireBot({
   const [tpl, setTpl] = useState<BotTemplate | undefined>(start);
   const [want, setWant] = useState(start ? tr(start.job) : "");
   const [name, setName] = useState(initialPreset?.name ?? (start ? tr(start.name) : ""));
-  const [face, setFace] = useState(initialPreset?.face ?? start?.face ?? "g:smile:purple:rim");
+  const [face, setFace] = useState("g:smile");
   const [faceTouched, setFaceTouched] = useState(!!start);
   const [level, setLevel] = useState<0 | 1 | 2 | 3>(3);
   const [budget, setBudget] = useState<number>();
@@ -316,7 +312,7 @@ export function HireBot({
     try {
       const suggested = !faceTouched && want.trim() ? guessLook(want) : null;
       const finalName = name.trim() || suggested?.name || "";
-      const finalFace = face || suggested?.face || "g:smile:purple:rim";
+      const finalFace = "g:smile";
       const multi = isMultiplayer();
       const chosen: BuildExtra["chosen"] = {
         ...(finalName ? { name: finalName } : {}),
@@ -356,7 +352,7 @@ export function HireBot({
       setTpl(undefined);
       setWant("");
       setName("");
-      setFace("g:smile:purple:rim");
+      setFace("g:smile");
       setFaceTouched(false);
       return;
     }
@@ -364,7 +360,7 @@ export function HireBot({
     setTpl(p.tpl);
     setWant(tr(p.job));
     setName(p.name);
-    setFace(p.face);
+    setFace("g:smile");
     setFaceTouched(true);
     if (closeAfter) closeDetail();
   };
@@ -392,8 +388,6 @@ export function HireBot({
     return () => window.removeEventListener("keydown", on, true);
   }, [detail, closeDetail, voice, onClose, busy]);
 
-  const parsedFace = parseFace(face);
-  const activeForm = botFormOf(parsedFace?.glyph || "rim");
   const accentCss = "var(--live)";
 
   const multi = isMultiplayer();
@@ -407,15 +401,13 @@ export function HireBot({
   const routingValue = notify === "team" && team.length > 0 ? "__team__" : manager || me;
 
   const detailTitle = detail
-    ? detail.view === "look"
-      ? tr("Avatar & look")
-      : detail.view === "templates"
-        ? tr("Templates")
-        : detail.view === "level"
-          ? tr("Permission")
-          : detail.view === "budget"
-            ? tr("Budget")
-            : tr("Team")
+    ? detail.view === "templates"
+      ? tr("Templates")
+      : detail.view === "level"
+        ? tr("Permission")
+        : detail.view === "budget"
+          ? tr("Budget")
+          : tr("Team")
     : tr("New Bot");
 
   const budgetPct = Math.min(100, Math.round(((budget ?? 0) / 500) * 100));
@@ -471,20 +463,13 @@ export function HireBot({
                   <div className="bento-grid">
                     {/* Hero identity tile */}
                     <div className="bento-tile bento-static bento-span2 bento-hire-id">
-                      <Button
-                        variant="ghost"
-                        className="bento-hire-av-btn"
-                        aria-label={tr("Customize avatar")}
-                        onClick={(e) => openDetail("look", e.currentTarget.closest(".bento-tile") as HTMLElement)}
+                      <span
+                        key={hopKey}
+                        className="bento-avatar-box bento-hire-av"
+                        style={{ "--bento-face": accentCss } as CSSProperties}
                       >
-                        <span
-                          key={hopKey}
-                          className="bento-avatar-box bento-hire-av"
-                          style={{ "--bento-face": accentCss } as CSSProperties}
-                        >
-                          <BotFace face={face} size={44} state="Idle" rowHover />
-                        </span>
-                      </Button>
+                        <BotFace face={face} size={44} state="Idle" rowHover />
+                      </span>
                       <div className="bento-hire-id-main">
                         <Input
                           id="hire-name"
@@ -502,15 +487,6 @@ export function HireBot({
                         />
                         {activePreset && <span className="bento-hire-tag">{tr(activePreset.label)}</span>}
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="bento-hire-look-btn"
-                        onClick={(e) => openDetail("look", e.currentTarget.closest(".bento-tile") as HTMLElement)}
-                      >
-                        <span>{tr("Edit Look")}</span>
-                        <GoArrow className="bento-go-inline" />
-                      </Button>
                     </div>
 
                     {/* Job tile */}
@@ -571,7 +547,7 @@ export function HireBot({
                               className="bento-starter-av"
                               style={{ "--bento-av-accent": "var(--live)" } as CSSProperties}
                             >
-                              <BotFace face={p.face} size={26} rowHover />
+                              <BotFace face="g:smile" size={26} rowHover />
                             </span>
                             <span className="bento-starter-lbl">{tr(p.label)}</span>
                           </Button>
@@ -660,53 +636,6 @@ export function HireBot({
                 {/* Zoomed detail layer */}
                 {detail && (
                   <HireDetailLayer entry={detail} closing={closingDetail}>
-                    {detail.view === "look" && (
-                      <div className="bento-dv">
-                        <div className="bento-tile bento-static bento-av-hero">
-                          <span
-                            key={hopKey}
-                            className="bento-avatar-box bento-avatar-hero"
-                            style={{ "--bento-face": accentCss } as CSSProperties}
-                          >
-                            <BotFace face={face} size={68} state="Idle" rowHover />
-                          </span>
-                          <div className="bento-themes">
-                            {BOT_FORM_THEMES.map((t) => {
-                              const active = activeForm === botFormOf(t);
-                              return (
-                                <Button
-                                  key={t}
-                                  variant="ghost"
-                                  aria-label={t}
-                                  aria-pressed={active}
-                                  className={`bento-th${active ? " on" : ""}`}
-                                  onClick={() => {
-                                    setFace(makeFace(t, ""));
-                                    setFaceTouched(true);
-                                    bumpHop();
-                                  }}
-                                >
-                                  <BotFace face={makeFace(t, "")} size={30} state="Idle" />
-                                </Button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                        <div className="bento-tile bento-static">
-                          <div className="bento-field">
-                            <Label htmlFor="hire-look-name">{tr("Name")}</Label>
-                            <Input
-                              id="hire-look-name"
-                              maxLength={40}
-                              placeholder={tr("e.g. Patch")}
-                              value={name}
-                              onChange={(e) => setName(e.target.value)}
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
                     {detail.view === "templates" && (
                       <div className="bento-dv">
                         <div className="bento-hire-tpl-grid">
@@ -724,7 +653,7 @@ export function HireBot({
                                   className="bento-starter-av"
                                   style={{ "--bento-av-accent": "var(--live)" } as CSSProperties}
                                 >
-                                  <BotFace face={p.face} size={32} rowHover />
+                                  <BotFace face="g:smile" size={32} rowHover />
                                 </span>
                                 <span className="bento-hire-tpl-name">{tr(p.label)}</span>
                               </Button>

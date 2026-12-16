@@ -31,7 +31,7 @@ import { openModel } from './openmodels.ts';
 import type { BotStats } from './bots.ts';
 
 export const MANAGER_NAME = 'Inbox manager';
-export const MANAGER_FACE = 'g:inbox:blue';
+export const MANAGER_FACE = 'g:smile';
 
 /** The provider and the cheaper model the Inbox's agents run on: the person's choice, else their default provider's
  *  cheaper model (Sonnet on Claude, the fast model of a Codex or Antigravity subscription, a mini/flash-class model
@@ -173,17 +173,24 @@ export function managerStats(t: Task, d: Pick<ReturnType<typeof readInbox>, 'thr
     id: t.id,
     title: t.title,
     bot: {
-      name: MANAGER_NAME,
-      face: MANAGER_FACE,
-      job: 'Goes through every new message of your Inbox: archives what your sorting rules say, writes drafts where a reply makes sense, and sums up what you need to know.',
-      budget: 0,
-      level: 1,
-      dir: '',
-      since: t.createdAt,
+      ...(t.bot?.goal ? { goal: t.bot.goal, moreGoals: t.bot.moreGoals } : {}),
+      name: t.bot?.name || MANAGER_NAME,
+      face: t.bot?.face || MANAGER_FACE,
+      job: t.bot?.job || 'Goes through every new message of your Inbox: archives what your sorting rules say, writes drafts where a reply makes sense, and sums up what you need to know.',
+      budget: t.bot?.budget ?? 0,
+      level: t.bot?.level ?? 1,
+      dir: t.bot?.dir ?? '',
+      since: t.bot?.since ?? t.createdAt,
+      spends: t.bot?.spends ?? [],
+      ...(t.bot?.company ? { company: t.bot.company } : {}),
+      ...(t.bot?.unit ? { unit: t.bot.unit } : {}),
+      ...(t.bot?.team?.length ? { team: t.bot.team } : {}),
+      ...(t.bot?.manager ? { manager: t.bot.manager } : {}),
+      ...(t.bot?.notify === 'team' ? { notify: 'team' as const } : {}),
       metric: { text: `${looked.length} looked at this week · ${archived} archived · ${drafts} drafts ready`, at: now },
     },
     spent: 0,
-    budget: 0,
+    budget: t.bot?.budget ?? 0,
     budgetState: 'ok',
     aiCost,
     shipped: 0,

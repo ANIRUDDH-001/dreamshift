@@ -351,14 +351,14 @@ test('a dedicated goal wake-up reserves one attempt before dispatch and ordinary
   assert.equal(updated.goal?.remaining,2);
 });
 
-test('automatic Bot faces respect the topic, unused colors and explicit choices', () => {
+test('automatic Bot faces default to onboarding mint while respecting explicit choices', () => {
   const used = ['g:smile::banker', 'g:builder', 'g:inbox:orange'];
   const body = { name: 'Ledger', job: 'Check invoices' };
   const b = bots.botFrom(body, null, 'abcdef12', 1000, used);
   assert.ok(!('error' in b));
-  assert.match(b.face, /^g:smile:(red|green|purple|pink|teal):banker$/);
-  assert.equal(bots.automaticFace('Pull requests', []), 'g:smile:teal:developer');
-  assert.equal(bots.automaticFace('Clinic', []), 'g:smile:red:doctor');
+  assert.equal(b.face, 'g:smile');
+  assert.equal(bots.automaticFace('Pull requests', []), 'g:smile');
+  assert.equal(bots.automaticFace('Clinic', []), 'g:smile');
   const chosen = bots.botFrom({ ...body, face: 'g:inbox:orange' }, null, 'abcdef12', 1000, used);
   assert.ok(!('error' in chosen));
   assert.equal(chosen.face, 'g:inbox:orange');

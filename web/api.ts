@@ -175,7 +175,7 @@ export type Task = {
   /** Multiplayer: the person the task belongs to; absent in single-user mode. */
   owner?: string;
   /** Multiplayer: a task or Bot its owner offered to another person (server/handover.ts). */
-  ownerOffer?: { to: string; from: string; at: number; taken?: boolean; bot?: boolean } | null;
+  ownerOffer?: { to: string; from: string; at: number; taken?: boolean; bot?: boolean; routeQuestions?: 'owner' | 'keep' } | null;
   /** Multiplayer: people who follow a task a Bot started (its manager and team; server store.ts). */
   followers?: string[];
   /** Multiplayer: who started the task. */
@@ -968,7 +968,7 @@ const rawApi = {
   bot: (id: string) => call<{ bot: Bot | null }>('GET', `/api/tasks/${id}/bot`),
   /** Make a task a Bot or change it (only the fields given): name, face (emoji), job, budget (USD a month of company spend, 0 = every payment is a card),
    *  level (0 watch and tell, 1 propose, 2 merge on green, 3 deploy), metric (the Bot's own status line). */
-  setBot: (id: string, bot: { goal?: { action: string; id: string; chart?: string; chartOverride?: import('../server/goaltypes.ts').Chart | null; description?: string; target?: number; direction?: string; firstCheck?: number }; name?: string; face?: string; job?: string; company?: string; unit?: string; budget?: number; level?: number; metric?: string; team?: string[]; manager?: string | null; notify?: 'manager' | 'team'; owner?: string }) => call<{ ok: boolean; bot: Bot }>('POST', `/api/tasks/${id}/bot`, bot),
+  setBot: (id: string, bot: { goal?: { action: string; id: string; chart?: string; chartOverride?: import('../server/goaltypes.ts').Chart | null; description?: string; target?: number; direction?: string; firstCheck?: number }; name?: string; face?: string; job?: string; company?: string; unit?: string; budget?: number; level?: number; metric?: string; team?: string[]; manager?: string | null; notify?: 'manager' | 'team'; owner?: string; routeQuestions?: 'owner' | 'keep' }) => call<{ ok: boolean; bot: Bot }>('POST', `/api/tasks/${id}/bot`, bot),
   previewGoalTracking: (id: string, goalId: string) => call<{ firstCheck: number; timeZone: string }>('POST', `/api/tasks/${id}/bot`, { goal: { action: 'preview-track', id: goalId } }),
   /** Offer a task or Bot to another person, or take an outstanding offer back by choosing its current owner. */
   handoverTask: (id: string, to: string) => call<{ ok: boolean; offered: string | null }>('POST', `/api/tasks/${id}/handover`, { to }),
