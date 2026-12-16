@@ -22,9 +22,9 @@ import { can, capsOf, foreignSession, unsupported, type Engine } from './engines
 import { execFileSync } from 'node:child_process';
 import { query, tool, createSdkMcpServer, forkSession, getSessionMessages, type McpServerConfig, type Options, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { loadRows, observeAntigravityTurn, observeUsage, recordCodexUsage, type UsageKind } from './usagelog.ts';
+import { loadLedgerRows, loadRows, observeAntigravityTurn, observeUsage, recordCodexUsage, type UsageKind } from './usagelog.ts';
 import { codexUsageRows, type CodexUsageRow } from '../kit/lib/codexusage.mjs';
-import { botChatNote, botTitle, botNote, budgetLine, familyOf, spentOf, statsOf, weekStart } from './bots.ts';
+import { aiLimitCap, botChatNote, botTitle, botNote, budgetLine, familyOf, monthStart, spentOf, statsOf, tokensOf, weekStart } from './bots.ts';
 import { nonBotScheduleNote } from './straycron.ts';
 import { agentAppend, engineWords, type EngineWords, cardNudge, careNightlyNote, careRepairPrompt, claudeMemoryNote, freshRunNote, inboxManagerNote, inboxThreadNote, memoryNote, openStepsNote, orchestratorSystem, otherEngineNote, STEP_LIST_NOTE, stepListReminder, whatsappNote } from './prompts.ts';
 import { planOf } from '../web/plan.ts';
@@ -7880,6 +7880,10 @@ export function tick() {
     const next = jobs.map((j) => (j.nextRunAt <= now && !j.paused && !waits(j) ? { ...j, nextRunAt: nextCron(j.cron, Math.max(now, now + MIN_GAP - 60_000), jobZone(t, j)) ?? now + 3_600_000, lastRunAt: free && !j.gate ? now : j.lastRunAt } : j));
     updateTask(t.id, { workflow: { jobs: next } });
     if (!free) continue;
+    if (t.bot?.aiLimit && botAiLimitReached(t, now)) {
+      noteAiLimitPaused(t, now);
+      continue;
+    }
     if (!job.gate) {
       bumpTally(t.id, job.id, 'checks');
       // Nightly care on a quiet night (nothing new, no open failure, the update fine): no model call (retro.ts).
@@ -8085,6 +8089,24 @@ function noteLast(taskId: string, jobId: string, lastText: string) {
 /** A Bot's and its workers' AI use this week (dollars, list-price equivalent): shown, never capped. */
 export function botSpent(taskId: string, now = Date.now()): number {
   return spentOf(familyOf(taskId, listTasks()), loadRows(weekStart(now, personZone(getTask(taskId)?.owner)), now));
+}
+
+const aiLimitNotedMonth = new Map<string, number>();
+
+/** True when a Bot has an optional monthly AI usage limit set and has reached its monthly token cap across all providers. */
+export function botAiLimitReached(t: Pick<Task, 'id' | 'owner' | 'bot'>, now = Date.now()): boolean {
+  const cap = aiLimitCap(t.bot?.aiLimit);
+  if (cap <= 0) return false;
+  const start = monthStart(now, personZone(t.owner));
+  const used = tokensOf(familyOf(t.id, listTasks()), loadLedgerRows(start, now));
+  return used >= cap;
+}
+
+function noteAiLimitPaused(t: Task, now: number) {
+  const start = monthStart(now, personZone(t.owner));
+  if (aiLimitNotedMonth.get(t.id) === start) return;
+  aiLimitNotedMonth.set(t.id, start);
+  activity(t.id, 'schedule', `Scheduled runs paused: monthly AI usage limit (${t.bot?.aiLimit}) reached`);
 }
 
 /** Starts a scheduled run: in the task's own session, or (fresh) in a new short one of its own. */

@@ -10,13 +10,13 @@ import { readConfig, summary } from '../whatsapp.ts';
 import { chatTaskId, linkedLabels } from '../channels.ts';
 import { readChat } from '../chatlog.ts';
 import { inBotTeam } from '../../web/view.ts';
-import { loadRows } from '../usagelog.ts';
+import { loadLedgerRows } from '../usagelog.ts';
 import { botsShown } from '../settings.ts';
 import { autoOf, readInbox } from '../inbox.ts';
 import { managerStats } from '../inboxmanager.ts';
-import { assistantStats, familyOf, spentOf, statsOf, weekStart, type BotStats } from '../bots.ts';
+import { assistantStats, familyOf, monthStart, spentOf, statsOf, tokensOf, weekStart, type BotStats } from '../bots.ts';
 import { personZone } from '../cronzone.ts';
-import type { UsageRow } from '../usagelog.ts';
+import type { LedgerRow, UsageRow } from '../usagelog.ts';
 
 export function register(router: Router) {
   router.add(async (ctx, req, res, url) => {
@@ -53,36 +53,53 @@ function botsFor(person: string | null, everyone: boolean): BotStats[] {
   // (Two days before the server's Monday were not enough: on a Sunday evening in Los Angeles a UTC server is already
   // in its Monday, and the owner's week began six days before that.)
   const owners = new Set([...mine.map((t) => t.owner), ...(pa ? [getTask(pa.task.id)?.owner] : []), ...(im ? [getTask(im.task.id)?.owner] : [])]);
-  const rows = owners.size ? loadRows(Math.min(...[...owners].map((o) => weekStart(now, personZone(o)))), now) : [];
+  const earliest = owners.size ? Math.min(...[...owners].flatMap((o) => [weekStart(now, personZone(o)), monthStart(now, personZone(o))])) : now;
+  const ledger = owners.size ? loadLedgerRows(earliest, now) : [];
+  const usageRows: UsageRow[] = ledger.filter((r): r is UsageRow => 'm' in r);
   const weekOf = (owner: string | null | undefined): UsageRow[] => {
     const since = weekStart(now, personZone(owner));
-    return rows.filter((r) => r.t >= since);
+    return usageRows.filter((r) => r.t >= since);
   };
-  const bots = mine.map((t) => statsOf(t, getEvents(t.id), spentOf(familyOf(t.id, all), weekOf(t.owner)), now, personZone(t.owner)));
+  const monthOf = (owner: string | null | undefined): LedgerRow[] => {
+    const since = monthStart(now, personZone(owner));
+    return ledger.filter((r) => r.t >= since);
+  };
+  const bots = mine.map((t) => {
+    const fam = familyOf(t.id, all);
+    return statsOf(t, getEvents(t.id), spentOf(fam, weekOf(t.owner)), now, personZone(t.owner), tokensOf(fam, monthOf(t.owner)));
+  });
   bots.sort((a, b) => Number(b.needsYou) - Number(a.needsYou) || a.bot.name.localeCompare(b.bot.name));
   // The personal assistant (the WhatsApp chat, hidden in the task lists) comes last, as its own kind of Bot.
-  if (pa) bots.push(pa(spentOf(familyOf(pa.task.id, all), weekOf(getTask(pa.task.id)?.owner)), now));
+  if (pa) {
+    const owner = getTask(pa.task.id)?.owner;
+    const fam = familyOf(pa.task.id, all);
+    bots.push(pa(spentOf(fam, weekOf(owner)), now, tokensOf(fam, monthOf(owner))));
+  }
   // The Inbox manager (inboxmanager.ts) after it, while it is on.
-  if (im) bots.push(im(spentOf(familyOf(im.task.id, all), weekOf(getTask(im.task.id)?.owner)), now));
+  if (im) {
+    const owner = getTask(im.task.id)?.owner;
+    const fam = familyOf(im.task.id, all);
+    bots.push(im(spentOf(fam, weekOf(owner)), now, tokensOf(fam, monthOf(owner))));
+  }
   return bots;
 }
 
 /** The person's WhatsApp chat task, if they have one: its stats for the Bots views (read only; nothing changes in
  *  how the chat works). */
-function assistantOf(person: string | null): ((aiCost: number, now: number) => BotStats) & { task: { id: string } } | null {
+function assistantOf(person: string | null): ((aiCost: number, now: number, aiTokens?: number) => BotStats) & { task: { id: string } } | null {
   const cfg = readConfig(person);
   const id = chatTaskId(person);
   const t = id ? getTask(id) : undefined;
   if (!t || t.channel !== 'whatsapp' || t.status === 'archived' || (person !== null && t.owner !== person)) return null;
   const s = summary(person);
   const chat = readChat(person, Date.now() - 8 * 86_400_000);
-  const fn = (aiCost: number, now: number) =>
-    assistantStats(t, chat, { linked: linkedLabels(person).length > 0, via: linkedLabels(person), state: s.state, number: s.number, allowed: s.allowed, guests: Object.keys(cfg.guests ?? {}).length }, aiCost, now, personZone(t.owner));
+  const fn = (aiCost: number, now: number, aiTokens = 0) =>
+    assistantStats(t, chat, { linked: linkedLabels(person).length > 0, via: linkedLabels(person), state: s.state, number: s.number, allowed: s.allowed, guests: Object.keys(cfg.guests ?? {}).length }, aiCost, now, personZone(t.owner), aiTokens);
   return Object.assign(fn, { task: { id: t.id } });
 }
 
 /** The person's Inbox manager, while it is on (Inbox › Channels and style): its stats for the Bots views (read only). */
-function managerOf(person: string | null): ((aiCost: number, now: number) => BotStats) & { task: { id: string } } | null {
+function managerOf(person: string | null): ((aiCost: number, now: number, aiTokens?: number) => BotStats) & { task: { id: string } } | null {
   let d: ReturnType<typeof readInbox>;
   try {
     d = readInbox(person);
@@ -92,6 +109,6 @@ function managerOf(person: string | null): ((aiCost: number, now: number) => Bot
   const t = d.manager ? getTask(d.manager) : undefined;
   const on = autoOf(person).on;
   if (!t || !on || t.status === 'archived' || (person !== null && t.owner !== person)) return null;
-  const fn = (aiCost: number, now: number) => managerStats(t, d, on, aiCost, now);
+  const fn = (aiCost: number, now: number, aiTokens = 0) => managerStats(t, d, on, aiCost, now, aiTokens);
   return Object.assign(fn, { task: { id: t.id } });
 }

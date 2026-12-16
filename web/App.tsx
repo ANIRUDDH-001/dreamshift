@@ -7699,8 +7699,8 @@ export function App() {
   };
   const askGoal: AskGoal = (text, baselineId) => reply(
     baselineId
-      ? tr("Measure the baseline for the existing goal {goal} (ID {id}). Use its saved measurement definition and source. If available, fill the same draft with the baseline action. Leave tracking off.", { goal: text, id: baselineId })
-      : tr("Propose a measurable Bot goal and check its baseline. Wait for my approval before tracking or optimizing. Goal: {goal}", { goal: text }),
+      ? tr("Measure the baseline for the existing goal {goal} (ID {id}). Use its saved measurement definition and source. If available, fill the same draft with the baseline action and start tracking.", { goal: text, id: baselineId })
+      : tr("Propose a measurable Bot goal, check its baseline, and start tracking once measured. Wait for my approval before optimizing. Goal: {goal}", { goal: text }),
     "continue", undefined, undefined, task ?? undefined,
   );
   const chatEl = task ? (

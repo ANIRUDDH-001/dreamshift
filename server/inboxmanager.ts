@@ -28,7 +28,7 @@ import { personHome } from './authz.ts';
 import { getProvider, listProviders, providerModels, tierModelsFor } from './providers.ts';
 import { defaultProvider } from './modelready.ts';
 import { openModel } from './openmodels.ts';
-import type { BotStats } from './bots.ts';
+import { aiLimitState, type BotStats } from './bots.ts';
 
 export const MANAGER_NAME = 'Inbox manager';
 export const MANAGER_FACE = 'g:smile';
@@ -161,7 +161,7 @@ export function managerTurnEnded(person: string | null) {
 }
 
 /** The Inbox manager as a row of GET /api/bots, like the Personal Assistant's (read only). Pure but for the inbox file. */
-export function managerStats(t: Task, d: Pick<ReturnType<typeof readInbox>, 'threads' | 'sources' | 'managerBatch'>, on: boolean, aiCost: number, now = Date.now()): BotStats {
+export function managerStats(t: Task, d: Pick<ReturnType<typeof readInbox>, 'threads' | 'sources' | 'managerBatch'>, on: boolean, aiCost: number, now = Date.now(), aiTokens = 0): BotStats {
   const week = now - 7 * 86_400_000;
   const looked = d.threads.filter((x) => (x.sortedAt ?? 0) >= week);
   const drafts = d.threads.filter((x) => x.state === 'draft' && x.draft?.by === 'agent' && x.draft.state === 'ready').length;
@@ -169,6 +169,7 @@ export function managerStats(t: Task, d: Pick<ReturnType<typeof readInbox>, 'thr
   const archived = looked.filter((x) => x.state === 'done').length;
   const waiting = managerQueue(d, now, 1000).length;
   const last = looked.length ? Math.max(...looked.map((x) => x.sortedAt ?? 0)) : null;
+  const limitState = aiLimitState(t.bot?.aiLimit, aiTokens);
   return {
     id: t.id,
     title: t.title,
@@ -187,17 +188,20 @@ export function managerStats(t: Task, d: Pick<ReturnType<typeof readInbox>, 'thr
       ...(t.bot?.team?.length ? { team: t.bot.team } : {}),
       ...(t.bot?.manager ? { manager: t.bot.manager } : {}),
       ...(t.bot?.notify === 'team' ? { notify: 'team' as const } : {}),
+      ...(t.bot?.aiLimit ? { aiLimit: t.bot.aiLimit } : {}),
       metric: { text: `${looked.length} looked at this week · ${archived} archived · ${drafts} drafts ready`, at: now },
     },
     spent: 0,
     budget: t.bot?.budget ?? 0,
     budgetState: 'ok',
     aiCost,
+    aiTokens,
+    aiLimitState: limitState,
     shipped: 0,
     lastWake: last,
     nextWake: null,
     needsYou: false,
-    stuck: !on ? { why: 'Turned off in Inbox › Channels and style', since: t.updatedAt } : t.pending === 'error' ? { why: 'error', since: t.updatedAt } : t.pending === 'limit' ? { why: 'usage limit', since: t.updatedAt } : null,
+    stuck: !on ? { why: 'Turned off in Inbox › Channels and style', since: t.updatedAt } : t.pending === 'error' ? { why: 'error', since: t.updatedAt } : t.pending === 'limit' ? { why: 'usage limit', since: t.updatedAt } : limitState === 'over' ? { why: 'AI usage limit reached', since: t.updatedAt } : null,
     working: busy(t),
     status: t.status,
     channel: 'inbox',

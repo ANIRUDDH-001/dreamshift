@@ -10,7 +10,7 @@ import {
   type MouseEvent,
 } from "react";
 import { charts, metrics, type Chart, type Goal } from "../server/goaltypes.ts";
-import { api, type Bot, type BotStats, type Task, type WorkflowJob } from "./api.ts";
+import { api, type AiLimitLevel, type Bot, type BotStats, type Task, type WorkflowJob } from "./api.ts";
 import {
   BentoBigChart,
   BentoSparkline,
@@ -68,6 +68,7 @@ export type BentoViewKind =
   | "profile"
   | "level"
   | "budget"
+  | "ailimit"
   | "work"
   | "shipped"
   | "team";
@@ -727,7 +728,7 @@ function NewGoalView({
           <BotFace face={bot.face} size={22} />
         </span>
         <span className="bento-helper-text">
-          {tr("{name} finds a metric, measures a baseline and asks you before tracking.", { name: bot.name })}
+          {tr("{name} finds a metric, measures a baseline and starts tracking it.", { name: bot.name })}
         </span>
       </div>
 
@@ -1119,6 +1120,144 @@ function BudgetView({ task, stats, onBack }: { task: Task; stats?: BotStats; onB
           </div>
         )}
       </div>
+
+      {mine && (
+        <div className="bento-sticky-foot">
+          <Button variant="ghost" disabled={busy} onClick={onBack}>
+            {tr("Cancel")}
+          </Button>
+          <Button variant="primary" busy={busy} disabled={busy || !dirty} onClick={() => void save()}>
+            {tr("Save")}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const AI_LIMIT_PRESETS: { id: AiLimitLevel; label: string; capLabel: string; cap: number; hint: string }[] = [
+  { id: "low", label: "Low", capLabel: "10M / mo", cap: 10_000_000, hint: "Light checks & triage" }, // i18n-ignore: translated where rendered
+  { id: "medium", label: "Medium", capLabel: "50M / mo", cap: 50_000_000, hint: "Daily work & summaries" }, // i18n-ignore: translated where rendered
+  { id: "high", label: "High", capLabel: "150M / mo", cap: 150_000_000, hint: "Heavy coding & research" }, // i18n-ignore: translated where rendered
+];
+
+function formatTokens(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1).replace(/\.0$/, "")}M`;
+  if (n >= 1_000) return `${Math.round(n / 1_000)}k`;
+  return String(Math.round(n));
+}
+
+function AiLimitView({
+  task,
+  stats,
+  onBack,
+}: {
+  task: Task;
+  stats?: BotStats;
+  onBack: () => void;
+}) {
+  const tr = useT();
+  const bot = task.bot!;
+  const mine = isMine(task);
+  const [selected, setSelected] = useState<AiLimitLevel | null>(bot.aiLimit ?? null);
+  const [busy, setBusy] = useState(false);
+
+  const tokens = stats?.aiTokens ?? 0;
+  const preset = selected ? AI_LIMIT_PRESETS.find((p) => p.id === selected) ?? null : null;
+  const cap = preset?.cap ?? 0;
+  const pct = cap > 0 ? Math.min(100, Math.round((tokens / cap) * 100)) : 0;
+  const over = cap > 0 && tokens >= cap;
+  const near = cap > 0 && !over && tokens >= cap * 0.8;
+  const dirty = selected !== (bot.aiLimit ?? null);
+
+  const save = async () => {
+    if (busy || !mine) return;
+    setBusy(true);
+    try {
+      await api.setBot(task.id, { aiLimit: selected });
+      flash(selected ? tr("AI usage limit saved") : tr("AI usage limit turned off"));
+      onBack();
+    } catch (e) {
+      flash((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="bento-dv">
+      <div className="bento-tile bento-static bento-ailimit-hero">
+        <div className="bento-tile-h">
+          <span className="bento-ico purple">
+            <I.gauge />
+          </span>
+          <span>{tr("AI usage this month")}</span>
+          <span className="bento-tile-h-right">
+            {!selected ? (
+              <span className="bento-badge sm">{tr("Off")}</span>
+            ) : over ? (
+              <span className="bento-badge sm off">{tr("Limit reached")}</span>
+            ) : near ? (
+              <span className="bento-badge sm off">{tr("Near limit")}</span>
+            ) : (
+              <span className="bento-badge sm ok">{tr("Within limit")}</span>
+            )}
+          </span>
+        </div>
+        <div className="bento-ailimit-num">
+          <span className="bento-big">
+            {formatTokens(tokens)}
+            <small>{cap > 0 ? `/ ${formatTokens(cap)} ${tr("tokens")}` : tr("tokens")}</small>
+          </span>
+          {cap > 0 && <span className="bento-ailimit-pct">{pct}%</span>}
+        </div>
+        {cap > 0 && (
+          <div className="bento-ai-bar" aria-hidden="true">
+            <i className={over ? "over" : near ? "near" : ""} style={{ width: `${Math.max(pct, tokens > 0 ? 3 : 0)}%` }} />
+          </div>
+        )}
+      </div>
+
+      {mine && (
+        <div className="bento-tile bento-static">
+          <div className="bento-tile-h">
+            <span>{tr("Monthly AI limit")}</span>
+            <span className="bento-tile-h-right">
+              <Switch
+                checked={selected !== null}
+                aria-label={tr("Enable monthly AI usage limit")}
+                onChange={(on) => setSelected(on ? (bot.aiLimit ?? "medium") : null)}
+              />
+            </span>
+          </div>
+          <div className="bento-ailimit-grid" role="radiogroup" aria-label={tr("Monthly AI limit")}>
+            {AI_LIMIT_PRESETS.map((p) => {
+              const active = selected === p.id;
+              return (
+                <Button
+                  key={p.id}
+                  variant="ghost"
+                  role="radio"
+                  aria-checked={active}
+                  className={`bento-ailimit-opt${active ? " on" : ""}`}
+                  onClick={() => setSelected(p.id)}
+                >
+                  <span className="bento-ailimit-opt-n">{tr(p.label)}</span>
+                  <span className="bento-ailimit-opt-c">{tr(p.capLabel)}</span>
+                </Button>
+              );
+            })}
+          </div>
+          <div className="bento-lv-hint">
+            <I.info />
+            <span>
+              {preset
+                ? tr("{hint}. Pauses scheduled runs when reached. You can still message {name} anytime. Resets on the 1st.", { hint: tr(preset.hint), name: bot.name })
+                : tr("Unlimited by default. Turn on to cap scheduled runs each month.")}
+            </span>
+          </div>
+        </div>
+      )}
 
       {mine && (
         <div className="bento-sticky-foot">
@@ -1770,6 +1909,24 @@ export function BotDetails({ task, stats, sheet, onClose, ask, onChannelSettings
       : [],
   );
   const [closingId, setClosingId] = useState<number | null>(null);
+  const [runningOpen, setRunningOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("td-bento-running-open") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const toggleRunning = () => {
+    setRunningOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("td-bento-running-open", next ? "1" : "0");
+      } catch {
+        /* ignore storage errors */
+      }
+      return next;
+    });
+  };
   const nextId = useRef(initialView ? 2 : 1);
   const vpRef = useRef<HTMLDivElement>(null);
   const lastInitialNonce = useRef(initialView?.nonce ?? 0);
@@ -1877,6 +2034,8 @@ export function BotDetails({ task, stats, sheet, onClose, ask, onChannelSettings
         return tr("Permission");
       case "budget":
         return tr("Spend");
+      case "ailimit":
+        return tr("AI usage limit");
       case "work":
         return tr("Work");
       case "shipped":
@@ -1985,6 +2144,8 @@ export function BotDetails({ task, stats, sheet, onClose, ask, onChannelSettings
         return <PermissionView task={task} />;
       case "budget":
         return <BudgetView task={task} stats={stats} onBack={goBack} />;
+      case "ailimit":
+        return <AiLimitView task={task} stats={stats} onBack={goBack} />;
       case "work":
         return <WorkView task={task} autoAdd={entry.autoAddWork} />;
       case "shipped":
@@ -2096,18 +2257,20 @@ export function BotDetails({ task, stats, sheet, onClose, ask, onChannelSettings
                   <GoArrow />
                   <span className="bento-g-name">{g.metric}</span>
                   <span className="bento-g-row">
-                    <span className="bento-big">
+                    <span className="bento-big bento-g-val">
                       {latest == null ? "—" : formatGoalValue(latest, g.unit, true)}
                       {latest != null && showUnitSmall && <small>{g.unit}</small>}
                     </span>
-                    {!active && (
-                      <span className="bento-badge sm bento-paused-pill" title={tr("Tracking paused")}>
-                        <I.pause />
+                    <span className="bento-g-badges">
+                      {!active && (
+                        <span className="bento-badge sm bento-paused-pill" title={tr("Tracking paused")}>
+                          <I.pause />
+                        </span>
+                      )}
+                      <span className={`bento-badge sm ${ok ? "ok" : "off"}`}>
+                        {ok ? <I.check /> : <I.target />}
+                        {formatGoalTarget(g, true)}
                       </span>
-                    )}
-                    <span className={`bento-badge sm ${ok ? "ok" : "off"}`}>
-                      {ok ? <I.check /> : <I.target />}
-                      {formatGoalTarget(g, true)}
                     </span>
                   </span>
                   <BentoSparkline goal={g} />
@@ -2149,11 +2312,21 @@ export function BotDetails({ task, stats, sheet, onClose, ask, onChannelSettings
               </Button>
             )}
 
-            {/* RUNNING Section */}
-            <div className="bento-sec">
+            {/* RUNNING Section (collapsible) */}
+            <Button
+              variant="ghost"
+              className="bento-sec bento-sec-toggle"
+              aria-expanded={runningOpen}
+              onClick={toggleRunning}
+            >
               <span>{tr("RUNNING")}</span>
-            </div>
+              <span className={`bento-sec-chev${runningOpen ? " open" : ""}`} aria-hidden="true">
+                <I.chevronDown />
+              </span>
+            </Button>
 
+            {runningOpen && (
+              <>
             {/* Channel settings tile for fixed Bots (Personal Assistant / Inbox manager) */}
             {onChannelSettings && stats?.ib && (
               <Button
@@ -2339,11 +2512,11 @@ export function BotDetails({ task, stats, sheet, onClose, ask, onChannelSettings
               </Button>
             )}
 
-            {/* Team Tile (compact single-row when spanning 2 cols or only 1 person) */}
-            {!hasChatGraph || teamAvatars.length <= 1 ? (
+            {/* Team Tile (compact single-row when spanning full width; vertical when paired next to Chart in chat) */}
+            {!hasChatGraph ? (
               <Button
                 variant="ghost"
-                className={`bento-tile bento-nav bento-team-row${!hasChatGraph ? " bento-span2" : ""}`}
+                className="bento-tile bento-nav bento-team-row bento-span2"
                 data-bento-key="team"
                 aria-label={tr("Team")}
                 onClick={handleTileClick("team", undefined, "team")}
@@ -2390,7 +2563,42 @@ export function BotDetails({ task, stats, sheet, onClose, ask, onChannelSettings
               </Button>
             )}
 
-            {/* Dashed button for unset Monthly budget (matching Set a goal / New Bot) */}
+            {/* AI Usage Limit Tile (when enabled) */}
+            {bot.aiLimit && (() => {
+              const preset = AI_LIMIT_PRESETS.find((p) => p.id === bot.aiLimit) ?? AI_LIMIT_PRESETS[1];
+              const aiTokens = stats?.aiTokens ?? 0;
+              const aiPct = Math.min(100, Math.round((aiTokens / preset.cap) * 100));
+              const aiState = stats?.aiLimitState ?? (aiTokens >= preset.cap ? "over" : aiTokens >= preset.cap * 0.8 ? "near" : "ok");
+              return (
+                <Button
+                  variant="ghost"
+                  className={`bento-tile ${mine ? "bento-nav" : "bento-static"} bento-ailimit-tile bento-span2`}
+                  data-bento-key="ailimit"
+                  aria-label={`${tr("AI usage limit")}: ${tr(preset.label)} (${aiPct}%)`}
+                  onClick={mine ? handleTileClick("ailimit", undefined, "ailimit") : undefined}
+                >
+                  {mine && <GoArrow />}
+                  <span className="bento-tile-top">
+                    <span className="bento-ico purple">
+                      <I.gauge />
+                    </span>
+                    <span className="bento-t-label">{tr("AI usage limit")}</span>
+                    <span className={`bento-badge sm ${aiState === "ok" ? "ok" : "off"}`}>
+                      {aiState === "over" ? tr("Reached") : tr(preset.label)}
+                    </span>
+                  </span>
+                  <span className="bento-ai-bar" aria-hidden="true">
+                    <i className={aiState === "over" ? "over" : aiState === "near" ? "near" : ""} style={{ width: `${Math.max(aiPct, aiTokens > 0 ? 3 : 0)}%` }} />
+                  </span>
+                  <span className="bento-ailimit-foot">
+                    <span>{formatTokens(aiTokens)} / {formatTokens(preset.cap)} {tr("tokens")}</span>
+                    <span>{aiPct}% · {tr("Resets 1st")}</span>
+                  </span>
+                </Button>
+              );
+            })()}
+
+            {/* Dashed buttons for unset Monthly budget & AI usage limit (matching Set a goal / New Bot) */}
             {!hasBudgetTile && mine && (
               <Button
                 variant="outline"
@@ -2400,6 +2608,18 @@ export function BotDetails({ task, stats, sheet, onClose, ask, onChannelSettings
               >
                 <I.plus /> {tr("Add monthly budget")}
               </Button>
+            )}
+            {!bot.aiLimit && mine && (
+              <Button
+                variant="outline"
+                className="bento-dashed-btn bento-span2"
+                data-bento-key="ailimit"
+                onClick={handleTileClick("ailimit", undefined, "ailimit")}
+              >
+                <I.plus /> {tr("Add AI usage limit")}
+              </Button>
+            )}
+              </>
             )}
           </div>
         </div>

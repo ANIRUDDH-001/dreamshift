@@ -363,3 +363,26 @@ test('automatic Bot faces default to onboarding mint while respecting explicit c
   assert.ok(!('error' in chosen));
   assert.equal(chosen.face, 'g:inbox:orange');
 });
+
+test('optional monthly AI usage limit presets validate, count all provider tokens, and detect near/over states', () => {
+  const base = bots.botFrom({ name: 'Watch', job: 'Check logs' }, null, 'bot-ai-1', 1000);
+  assert.ok(!('error' in base));
+  assert.equal(base.aiLimit, undefined);
+  const low = bots.botFrom({ aiLimit: 'low' }, base, 'bot-ai-1', 1000);
+  assert.ok(!('error' in low));
+  assert.equal(low.aiLimit, 'low');
+  const cleared = bots.botFrom({ aiLimit: null }, low, 'bot-ai-1', 1000);
+  assert.ok(!('error' in cleared));
+  assert.equal(cleared.aiLimit, undefined);
+  assert.ok('error' in bots.botFrom({ aiLimit: 'extreme' }, base, 'bot-ai-1', 1000));
+  const used = bots.tokensOf(new Set(['bot-ai-1', 'worker-1']), [
+    { t: 1000, task: 'bot-ai-1', k: 'workflow', m: 'claude-sonnet-4-6', i: 1_000_000, o: 200_000, cr: 5_000_000, cw: 300_000 },
+    { t: 1100, task: 'worker-1', antigravityTokens: 2_000_000 },
+    { t: 1200, task: 'other-bot', antigravityTokens: 99_000_000 },
+  ]);
+  assert.equal(used, 8_500_000);
+  assert.equal(bots.aiLimitState(undefined, used), 'ok');
+  assert.equal(bots.aiLimitState('low', 7_900_000), 'ok');
+  assert.equal(bots.aiLimitState('low', 8_500_000), 'near');
+  assert.equal(bots.aiLimitState('low', 10_000_000), 'over');
+});
