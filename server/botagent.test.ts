@@ -113,10 +113,10 @@ test('a session can turn itself into a Bot through the api tool using /api/tasks
   assert.equal(res.isError, undefined, res.content[0]?.text);
   const updated = store.getTask(t.id)!;
   assert.equal(updated.bot?.name, 'Growth Bot');
-  assert.equal(updated.bot?.face, '🚀');
+  assert.equal(updated.bot?.face, 'g:smile');
   assert.equal(updated.bot?.level, 1);
   assert.equal(updated.bot?.company, 'Acme');
-  assert.equal(updated.title, '🚀 Growth Bot');
+  assert.equal(updated.title, 'Growth Bot');
 });
 
 test('a new Bot gets its folder on disk, and its agent reads it with GET /api/tasks/self/bot', async () => {
