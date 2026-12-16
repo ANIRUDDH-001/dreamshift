@@ -124,18 +124,29 @@ struct TaskListView: View {
         var id = UUID()
     }
 
-    /// The page of the Chats tab a task's view belongs to: Chats (`input`: Needs you and Working), or one of the tile
-    /// pages Later, Scheduled (`workflows`) and Archived. There are no view chips any more, so Working is always in Chats.
-    private func chipOf(_ v: Section4) -> Section4 { v == .working || v == .todos ? .input : v }
+    /// The person's setting "Show working chats separately" (`workingChip` on the server, Settings › Chats): Chats then
+    /// has two segments, Needs you (`input`) and Working (`working`), like Android and the web at phone width. Off
+    /// (default): one list, Working below Needs you.
+    private var split: Bool { store.me?.workingChip == true }
+    /// The page of the Chats tab a task's view belongs to: Chats (`input`: Needs you and Working; with `split` its
+    /// Working segment for a working task), or one of the tile pages Later, Scheduled (`workflows`) and Archived.
+    private func chipOf(_ v: Section4) -> Section4 { v == .todos ? .input : v == .working ? (split ? .working : .input) : v }
+    /// Chats is open (either of its segments), not a tile page.
+    private var isChats: Bool { section == .input || section == .working }
     /// One of the tile pages (Later, Scheduled, Archived) is open instead of Chats.
-    private var onTilePage: Bool { section != .input }
+    private var onTilePage: Bool { !isChats }
+    /// The chats of the open Chats segment below the pins: Needs you then Working, or (with `split`) only the segment's.
+    private var chatsRows: [TaskItem] {
+        if section == .working { return unpinned(store.working) }
+        return split ? unpinned(store.needsInput) : unpinned(store.needsInput) + unpinned(store.working)
+    }
     /// What the open page lists: Chats is Pinned, Needs you, then Working.
     private var list: [TaskItem] {
-        section == .input ? offers + pins + unpinned(store.needsInput) + unpinned(store.working) : offers + unpinned(store.list(section))
+        isChats ? offers + pins + chatsRows : offers + unpinned(store.list(section))
     }
-    /// My Pinned group (web/pins.ts): on top of Chats; its tasks are left out below it. The tile pages list their view's
-    /// tasks as they are.
-    private var pins: [TaskItem] { section == .input ? store.pinnedTasks.filter { !store.isOffered($0) } : [] }
+    /// My Pinned group (web/pins.ts): on top of Chats (both segments); its tasks are left out below it. The tile pages
+    /// list their view's tasks as they are.
+    private var pins: [TaskItem] { isChats ? store.pinnedTasks.filter { !store.isOffered($0) } : [] }
     /// Handovers offered to me (web/takeover.ts withOffers): on top of every page but Archive, above the pins, in a
     /// group of their own; left out below it.
     private var offers: [TaskItem] { section == .archived ? [] : store.offeredTasks }
@@ -350,6 +361,14 @@ struct TaskListView: View {
         } message: { Text(store.failure ?? "") }
         // Where the person was (LastOpen): saved on every change, opened again on a cold start.
         .modifier(LastOpenTracking(selected: selected, tab: tab, fetched: store.fetched, reopen: reopenLast, save: saveLast))
+        // "Show working chats separately" turned off: the Working segment is gone, Chats lists both again. The shots'
+        // `-demoSection working` waits for the setting, which loads after the launch.
+        .onChange(of: split) { _, on in
+            if !on && section == .working { section = .input }
+            #if DEBUG
+            if on && UserDefaults.standard.string(forKey: "demoSection") == "working" { section = .working }
+            #endif
+        }
         #if DEBUG
         .onAppear(perform: demo)
         #endif
@@ -790,6 +809,7 @@ struct TaskListView: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
         }
+        if split && isChats { chatsSegments.id("list-top-seg") }
         if store.shadowing {
             // The list on screen is old and a new one is on its way (Store.shadowing): shadow rows in its place.
             ForEach(0 ..< 8, id: \.self) { i in
@@ -866,13 +886,13 @@ struct TaskListView: View {
         if !pins.isEmpty { Section { ForEach(pins) { t in row(t) } } header: { listHead(tr("Pinned"), pins.count) } }
         if Projects.shows(store.projects) {
             // Sorted by projects (the person's choice on the computer): one section per project, then the chats in none.
-            projectRows(section == .input ? unpinned(store.needsInput) + unpinned(store.working) : unpinned(store.list(section)))
+            projectRows(isChats ? chatsRows : unpinned(store.list(section)))
             if section == .archived {
                 Color.clear.frame(height: 0).listRowBackground(Color.clear).listRowSeparator(.hidden)
                     .task { await store.loadArchive(first: true) }
             }
-            if section == .input { viewTiles }
-        } else if section == .input {
+            if isChats { viewTiles }
+        } else if isChats {
             nowRows
             viewTiles
         } else {
@@ -895,7 +915,7 @@ struct TaskListView: View {
     @ViewBuilder private func projectRows(_ chats: [TaskItem]) -> some View {
         let byId = Dictionary(chats.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let folded = foldedProjects.split(separator: "|").map(String.init)
-        let sections = Projects.sections(chats, store.projects, folded: folded, showEmpty: section == .input)
+        let sections = Projects.sections(chats, store.projects, folded: folded, showEmpty: isChats)
         ForEach(sections, id: \.projectId) { sec in
             Section {
                 ForEach(sec.ids.compactMap { byId[$0] }) { t in row(t) }
@@ -947,9 +967,11 @@ struct TaskListView: View {
     /// Active: what needs me on top, what works below it, each under a small head. Needs you is one section in one
     /// place whether or not something works (a task that starts or stops never makes it anew); while something works
     /// and nothing needs me it says so.
+    /// With `split` each segment shows only its own section, without a head (the segment names it).
     @ViewBuilder private var nowRows: some View {
-        let needs = unpinned(store.needsInput), working = unpinned(store.working)
-        if !needs.isEmpty || !working.isEmpty {
+        let needs = section == .working ? [] : unpinned(store.needsInput)
+        let working = split && section == .input ? [] : unpinned(store.working)
+        if !needs.isEmpty || (!split && !working.isEmpty) {
             Section {
                 ForEach(needs) { t in row(t) }
                 if needs.isEmpty && store.loaded {
@@ -957,12 +979,26 @@ struct TaskListView: View {
                         .font(.subheadline).foregroundStyle(Palette.inkFaint).frame(maxWidth: .infinity).padding(.vertical, 8)
                         .listRowBackground(Palette.surface)
                 }
-            } header: { listHead(tr("Needs you"), needs.count) }
+            } header: { if !split { listHead(tr("Needs you"), needs.count) } }
         }
         if !working.isEmpty {
-            Section { ForEach(working) { t in row(t) } } header: { listHead(tr("Working"), working.count) }
+            Section { ForEach(working) { t in row(t) } } header: { if !split { listHead(tr("Working"), working.count) } }
         }
     }
+
+    /// Chats' two segments with "Show working chats separately" on: Needs you · Working, each with its count.
+    private var chatsSegments: some View {
+        Picker(tr("View"), selection: Haptics.ticking($section)) {
+            Text(Self.segmentLabel(tr("Needs you"), store.needsInput.count)).tag(Section4.input)
+            Text(Self.segmentLabel(tr("Working"), store.working.count)).tag(Section4.working)
+        }
+        .pickerStyle(.segmented)
+        .controlSize(.large)
+        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 6, trailing: 0))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+    static func segmentLabel(_ name: String, _ n: Int) -> String { n > 0 ? "\(name) \(n)" : name }
 
     /// The tile row's id (the shots scroll to it).
     static let tilesId = "view-tiles"
@@ -971,6 +1007,7 @@ struct TaskListView: View {
     /// there is none (shadow rows, an empty page).
     private var topRow: String? {
         if ServerInfo.tailscaleNotice(tailscale: store.pairing?.overTailscale == true) != nil { return "list-top-note" }
+        if split && isChats { return "list-top-seg" }
         if store.shadowing { return nil }
         if let t = offers.first { return t.id }
         if let t = pins.first { return t.id }
