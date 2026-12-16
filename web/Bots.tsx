@@ -11,7 +11,7 @@ import { api, type BotStats, type Task } from "./api.ts";
 import { quiet, record } from "./undo.ts";
 import { I } from "./icons.tsx";
 import { Avatar } from "./Team.tsx";
-import { Badge, Button, Card, Chip, Dot, IconButton, InfoTip, Progress, Segmented, Select } from "./ui.tsx";
+import { Count, Badge, Button, Card, Chip, Dot, IconButton, InfoTip, Progress, Segmented, Select } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
 import { Label } from "./components/ui/label.tsx";
@@ -187,7 +187,7 @@ export function BotsSide({ bots: all, selected, board, onBoard, onOpen, onHire, 
         <button type="button" className="bots-head-btn" onClick={onBoard} data-tip={tr("All Bots · G B")}>
           <I.orchestrator />
           <span>{tr("Bots")}</span>
-          {needing > 0 ? <span className="count strong" title={tr("Bots that need you")}>{needing}</span> : bots.length > 0 && <span className="count">{bots.length}</span>}
+          {needing > 0 ? <Count tone="strong" title={tr("Bots that need you")}>{needing}</Count> : bots.length > 0 && <Count>{bots.length}</Count>}
         </button>
         <IconButton size="sm" className="bots-fold" onClick={fold} aria-expanded={open} label={open ? tr("Fold Bots") : tr("Show the Bots")} tip={open ? tr("Fold") : tr("Show the Bots")}>
           <span className={`chev${open ? " down" : ""}`}>

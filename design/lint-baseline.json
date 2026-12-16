@@ -184,8 +184,7 @@
     "radius-raw": 2
   },
   "web/css/widgets.css": {
-    "color-raw": 4,
-    "font-size-raw": 1,
+    "color-raw": 3,
     "radius-raw": 2,
     "z-index-raw": 3
   },
@@ -196,13 +195,13 @@
     "svg-inline": 2
   },
   "web/styles.css": {
-    "color-raw": 128,
+    "color-raw": 121,
     "css-unset": 6,
     "font-size-raw": 23,
-    "radius-raw": 118,
+    "radius-raw": 111,
     "selector-dup": 10,
     "selector-slow": 3,
-    "styles-rule": 2427,
+    "styles-rule": 2393,
     "z-index-raw": 27
   }
 }

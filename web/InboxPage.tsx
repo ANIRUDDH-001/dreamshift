@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Rea
 import { api, type InboxAuto, type InboxRemoteHit, type InboxSearchResult, type ProviderStatus } from "./api.ts";
 import { I } from "./icons.tsx";
 import { ROW_MARK_TEXT, type RowMark as RowMarkKind } from "./rowstatus.ts";
-import { Badge as UiBadge, Button, Chip, CloseX, Empty, IconButton, Notice, Segmented, Select, Shimmer, StatusMark, Switch, Kbd, SkeletonRows } from "./ui.tsx";
+import { Count, Dot, Badge as UiBadge, Button, Chip, CloseX, Empty, IconButton, Notice, Segmented, Select, Shimmer, StatusMark, Switch, Kbd, SkeletonRows } from "./ui.tsx";
 import { Button as UiButton } from "./components/ui/button.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
@@ -179,13 +179,13 @@ const STATE_TAG: Record<string, { cls: string; label: string }> = {
 /** The row's one pill: what is going on now (researching, sending, failed), else the state. In the Inbox the group header
  *  already says Needs you / Drafts ready / Handled / FYI, so only a pill that adds something shows there. */
 function rowTag(t: InboxThread, view: string, tr: (k: string) => string) {
-  if (t.researching && !t.draft) return <span className="ib-tag work">{tr("Researching")}</span>;
-  if (t.draft?.state === "sending") return <span className="ib-tag draft">{tr("Sending…")}</span>;
-  if (t.draft?.state === "failed") return <span className="ib-tag urg">{tr("Not sent")}</span>;
-  if (t.waits && !t.draft && view !== "inbox") return <span className="ib-tag need">{tr("Needs you")}</span>;
-  if (view === "inbox") return t.draft && t.state !== "draft" ? <span className="ib-tag draft">{tr("Draft ready")}</span> : null;
+  if (t.researching && !t.draft) return <UiBadge tone="neutral" size="sm">{tr("Researching")}</UiBadge>;
+  if (t.draft?.state === "sending") return <UiBadge tone="outline" size="sm">{tr("Sending…")}</UiBadge>;
+  if (t.draft?.state === "failed") return <UiBadge tone="bad" size="sm">{tr("Not sent")}</UiBadge>;
+  if (t.waits && !t.draft && view !== "inbox") return <UiBadge tone="now" size="sm">{tr("Needs you")}</UiBadge>;
+  if (view === "inbox") return t.draft && t.state !== "draft" ? <UiBadge tone="outline" size="sm">{tr("Draft ready")}</UiBadge> : null;
   const tag = STATE_TAG[t.state];
-  return tag ? <span className={`ib-tag ${tag.cls}`}>{t.state === "draft" ? tr("Draft ready") : tr(tag.label)}</span> : null;
+  return tag ? <UiBadge size="sm" tone={tag.cls === "urg" ? "bad" : tag.cls === "need" ? "now" : tag.cls === "draft" ? "outline" : "neutral"}>{t.state === "draft" ? tr("Draft ready") : tr(tag.label)}</UiBadge> : null;
 }
 
 /** The row's gray text: what the agent is doing or needs, else its summary, else the newest message. */
@@ -686,14 +686,14 @@ export function InboxList(props: {
       <div key={t.id} className={`ib-row-wrap ${o.leaving ? "leaving" : ""}`}>
         {o.head && <div className="ib-group">{o.head}</div>}
         <div role="option" data-key={t.id} aria-selected={o.sel} className={`ib-row ${o.sel ? "sel" : ""} ${t.unread ? "unread" : ""}`} onClick={() => (o.rowView === "search" && (keptScur = t.id), props.onOpen(t.id))} onMouseMove={() => !o.sel && o.hover()} onMouseEnter={() => isSlackT(t) && prefetchSlack([t], 1)}>
-          <span className="ib-udot" aria-hidden />
+          <Dot size="sm" tone="info" className="ib-udot" />
           <SrcBadge s={s} small />
           <span className="ib-who">
             <Hi text={who(t)} marks={m} />
           </span>
           <span className="ib-line">
             {mark && <StatusMark className="row-mark" state={mark} label={tr(ROW_MARK_TEXT[mark])} title={tr(ROW_MARK_TEXT[mark])} />}
-            {later ? <span className="ib-tag fyi">{tr("Later")}</span> : noReply.has(t.id) && o.rowView !== "done" ? <span className="ib-tag noreply">{tr("No reply yet")}</span> : rowTag(t, o.rowView, tr)}
+            {later ? <UiBadge tone="neutral" size="sm">{tr("Later")}</UiBadge> : noReply.has(t.id) && o.rowView !== "done" ? <UiBadge tone="warn" size="sm">{tr("No reply yet")}</UiBadge> : rowTag(t, o.rowView, tr)}
             <span className="ib-subj">
               <Hi text={(s?.channel === "slack" && t.subject ? emojify(t.subject, slackEmoji) : t.subject) || (last && readable(last.text).replace(/\s+/g, " ").slice(0, 120)) || tr("Conversation")} marks={m} />
             </span>
@@ -739,13 +739,13 @@ export function InboxList(props: {
           onMouseMove={() => !sel && setScur(key)}
           data-tip={outside ? tr("Open in Slack · ↵") : tr("Bring it into the Inbox and open it · ↵")}
         >
-          <span className="ib-udot" aria-hidden />
+          <Dot size="sm" tone="info" className="ib-udot" />
           <SrcBadge s={s} small />
           <span className="ib-who">
             <Hi text={h.from || tr("Unknown")} marks={marks} />
           </span>
           <span className="ib-line">
-            {opening === key ? <span className="ib-tag work">{tr("Opening…")}</span> : outside ? <span className="ib-tag fyi">{tr("Open in Slack")} ↗</span> : null}
+            {opening === key ? <UiBadge tone="neutral" size="sm">{tr("Opening…")}</UiBadge> : outside ? <UiBadge tone="neutral" size="sm">{tr("Open in Slack")}<I.external /></UiBadge> : null}
             <span className="ib-subj">
               <Hi text={h.subject} marks={marks} />
             </span>
@@ -859,7 +859,7 @@ export function InboxList(props: {
               {sources.map((s) => (
                 <Chip on={src === s.id} key={s.id} onClick={() => setSource(src === s.id ? null : s.id)}>
                   <SrcBadge s={s} small /> {s.label || s.account}
-                  {!!counts.get(s.id) && <span className="ib-n">{counts.get(s.id)}</span>}
+                  {!!counts.get(s.id) && <Count>{counts.get(s.id)}</Count>}
                 </Chip>
               ))}
             </div>
@@ -1181,9 +1181,9 @@ function Channels({ sources, auto, rules, flash }: { sources: InboxSource[]; aut
           </div>
           <div className="ib-style">
             <div className="ib-style-head">
-              <span className={`ib-tag ${s.styleState === "ready" ? "auto" : s.styleState === "failed" ? "urg" : s.styleState === "studying" ? "draft" : "need"}`}>
+              <UiBadge size="sm" tone={s.styleState === "failed" ? "bad" : s.styleState === "ready" ? "neutral" : "warn"}>
                 {s.styleState === "ready" ? tr("Style ready") : s.styleState === "studying" ? <span className="td-shimmer-text">{tr("Studying your style…")}</span> : s.styleState === "failed" ? tr("Could not study") : tr("Style not studied")}
-              </span>
+              </UiBadge>
               {s.style && (
                 <span className="muted">
                   {s.style.by === "person" ? tr("edited by you") : tr("from {n} of your messages", { n: s.style.samples })} · {ago(s.style.at)}
@@ -2015,10 +2015,10 @@ export function InboxThreadPane(props: {
               {labelNames
                 .filter((l) => labels.has(l.id))
                 .map((l) => (
-                  <span key={l.id} className="ib-label-chip">
-                    <span className="ib-label-dot" style={l.color ? { background: l.color } : undefined} />
+                  <UiBadge key={l.id}>
+                    <Dot size="sm" color={l.color || undefined} />
                     {l.name}
-                  </span>
+                  </UiBadge>
                 ))}
             </span>
           )}
@@ -2064,7 +2064,7 @@ export function InboxThreadPane(props: {
         <ThreadTiming thread={t.id} outbox={outbox} flash={flash} />
         <div className={`ib-draft ${t.draft?.state === "failed" ? "failed" : ""} ${t.draft ? "" : "empty"}`}>
           <div className="ib-draft-head">
-            {(t.draft || !isMail) && <span className="ib-tag draft">{t.draft ? (t.draft.by === "person" ? tr("Your draft") : tr("Draft")) : tr("Reply")}</span>}
+            {(t.draft || !isMail) && <UiBadge tone="outline" size="sm">{t.draft ? (t.draft.by === "person" ? tr("Your draft") : tr("Draft")) : tr("Reply")}</UiBadge>}
             {t.draft?.by === "agent" && (
               <span className="ib-by">
                 {tr("by its agent")}

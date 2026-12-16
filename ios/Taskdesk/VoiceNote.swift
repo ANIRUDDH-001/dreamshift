@@ -421,11 +421,8 @@ struct VoiceBubble: View {
             }
             if let action = look.action, let run = action == .cancel ? cancel : retry {
                 Button(action: run) {
-                    Label(action == .cancel ? tr("Cancel") : tr("Transcribe again"), systemImage: action == .cancel ? "xmark" : "arrow.clockwise")
+                    CapsuleLabel(action == .cancel ? tr("Cancel") : tr("Transcribe again"), small: true, icon: action == .cancel ? "xmark" : "arrow.clockwise")
                 }
-                .font(.caption.weight(.semibold)).foregroundStyle(Palette.ink)
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(Palette.surfaceStrong, in: Capsule())
                 .buttonStyle(.plain)
                 .disabled(busy)
                 .opacity(busy ? 0.5 : 1)
@@ -686,10 +683,7 @@ struct VoiceNotSent: View {
                         .accessibilityHint(tr("Deletes the recording"))
                 }
                 if let retry {
-                    Button(action: retry) { Label(tr("Retry"), systemImage: "arrow.clockwise") }
-                        .font(.caption.weight(.semibold)).foregroundStyle(Palette.ink)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Palette.surfaceStrong, in: Capsule())
+                    Button(action: retry) { CapsuleLabel(tr("Retry"), small: true, icon: "arrow.clockwise") }
                         .accessibilityHint(tr("Sends the voice message again"))
                 }
             }

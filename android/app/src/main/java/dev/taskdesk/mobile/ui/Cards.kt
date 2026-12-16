@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -185,7 +184,7 @@ fun OpenAskCard(card: ChatEvent, a: CardActions) {
             reminds.forEach { i ->
                 val o = opts[i]
                 val tag = RemindTimes.preview(o.at, o.atMs) ?: o.label
-                AssistChip(onClick = { a.remindOption(card, i) }, label = { Text(tag) }, leadingIcon = { Icon(Icons.Filled.Notifications, null, Modifier.size(16.dp)) })
+                ActionChip(tag, onClick = { a.remindOption(card, i) }, icon = Icons.Filled.Notifications)
             }
         }
         card.commands.orEmpty().forEachIndexed { i, c ->
@@ -397,7 +396,7 @@ fun OpenDoneCard(card: ChatEvent, a: CardActions) {
             chips.forEach { i ->
                 val st = steps[i]
                 val tag = RemindTimes.preview(st.at, st.atMs) ?: st.label
-                AssistChip(onClick = { a.remindStep(i) }, label = { Text(tag) }, leadingIcon = { Icon(Icons.Filled.Notifications, null, Modifier.size(16.dp)) })
+                ActionChip(tag, onClick = { a.remindStep(i) }, icon = Icons.Filled.Notifications)
             }
         }
         // Wrap between buttons first. At large font sizes the reminder itself can grow taller.

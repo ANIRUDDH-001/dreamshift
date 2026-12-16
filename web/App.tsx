@@ -151,7 +151,7 @@ import { WORK_EVENT, type WorkEvent, type WorkTab } from "./WorkList.tsx";
 import { BotSettings, BotsBoard, BotsSide, BotTiles, companiesOf, unitsOf, TEMPLATES, type BotTemplate } from "./Bots.tsx";
 import { archivedBots, botsBehind } from "./botlist.ts";
 import type { BuildExtra } from "./HireBot.tsx";
-import { Badge, Button, CloseX, Dot, Empty, IconButton, Notice, Segmented, SkeletonRows, StatusMark, Kbd } from "./ui.tsx";
+import { Count, Badge, Button, CloseX, Dot, Empty, IconButton, Notice, Segmented, SkeletonRows, StatusMark, Kbd } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { FolderHead, MAX_FOLDER_DEPTH } from "./BotFolders.tsx";
 import { builderPrompt } from "./botdir.ts";
@@ -7648,7 +7648,7 @@ export function App() {
         const schedStrip = firstJob ? (
           <div className="sched-strip" role="status">
             <div className="sched-pill">
-              <span className="sched-dot" aria-hidden />
+              <Dot tone="ok" />
               <span className="sched-strip-text">
                 {activeSched.length === 1 ? cronText(firstJob.cron, true) : tr("{n} schedules", { n: activeSched.length })}
                 <span className="sched-pill-note"> · {tr("keeps running even if archived")}</span>
@@ -8404,12 +8404,10 @@ export function App() {
                 <Icon />
                 <span>{tr(TAB_NAME[t.id])}</span>
                 {rows.length > 0 && (
-                  <span className="count">{rows.length}</span>
+                  <Count>{rows.length}</Count>
                 )}
                 {t.id === "workflows" && rows.some((r) => needsYouShown(r)) && (
-                  <span className="count strong" title={tr("Scheduled chats that need you")}>
-                    {rows.filter((r) => needsYouShown(r)).length}
-                  </span>
+                  <Count tone="strong" title={tr("Scheduled chats that need you")}>{rows.filter((r) => needsYouShown(r)).length}</Count>
                 )}
               </button>
               </div>
@@ -8418,7 +8416,7 @@ export function App() {
           {inboxOn && <div className="side-row"><button type="button" className={`side-item${inboxPage && !creating ? " sel" : ""}`} onClick={showInbox} data-tip={tr("Inbox: mail and chats · G M")}>
             <I.tray />
             <span>{tr("Inbox")}</span>
-            {!!inbox && inboxNeeds(inbox.threads, now) > 0 && <span className="count strong">{inboxNeeds(inbox.threads, now)}</span>}
+            {!!inbox && inboxNeeds(inbox.threads, now) > 0 && <Count tone="strong">{inboxNeeds(inbox.threads, now)}</Count>}
           </button>
           </div>}
           {(phone || sideShown("todos")) && <YourTodos
@@ -8461,7 +8459,7 @@ export function App() {
                     <>
                       <I.message />
                       {tr("Chats")}
-                      {loaded && byTab.input.length > 0 && <span className="count strong">{byTab.input.length}</span>}
+                      {loaded && byTab.input.length > 0 && <Count tone="strong">{byTab.input.length}</Count>}
                     </>
                   ),
                 },
@@ -8695,7 +8693,7 @@ export function App() {
                           >
                             <span className="side-bot-group-icon"><I.folder /></span>
                             <span className="side-bot-group-label">{label}</span>
-                            <span className="side-drawer-n thin">{countOf(n)}</span>
+                            <Count className="side-drawer-n">{countOf(n)}</Count>
                             <span className="side-drawer-chev"><I.chevron /></span>
                           </button>
                         </div>
@@ -8751,7 +8749,7 @@ export function App() {
                           >
                             <span className="side-bot-group-icon"><I.folder /></span>
                             <span className="side-bot-group-label">{label}</span>
-                            <span className="side-drawer-n thin">{countOf(n)}</span>
+                            <Count className="side-drawer-n">{countOf(n)}</Count>
                             <span className="side-drawer-chev"><I.chevron /></span>
                           </button>
                         </FolderHead>
@@ -8832,7 +8830,7 @@ export function App() {
                       >
                         <span className="side-bot-group-icon"><I.folder /></span>
                         <span className="side-bot-group-label">{head === NO_FOLDER ? tr(NO_FOLDER) : head}</span>
-                        <span className="side-drawer-n thin">{counts.get(head) ?? 0}</span>
+                        <Count className="side-drawer-n">{counts.get(head) ?? 0}</Count>
                         {id && <span className="side-drawer-chev"><I.chevron /></span>}
                       </button>
                     </div>
@@ -8902,9 +8900,9 @@ export function App() {
                       <span className="side-drawer-chev"><I.chevron /></span>
                       <span className="side-drawer-label">{tr(g.label)}</span>
                       {g.thin ? (
-                        <span className="side-drawer-n">{g.count ?? g.rows.length}</span>
+                        <Count className="side-drawer-n">{g.count ?? g.rows.length}</Count>
                       ) : (
-                        g.rows.length > 0 && <span className="side-drawer-n">{g.rows.length}</span>
+                        g.rows.length > 0 && <Count className="side-drawer-n">{g.rows.length}</Count>
                       )}
                     </button>
                     <div className="side-drawer-body" aria-hidden={!open}>
@@ -8994,7 +8992,7 @@ export function App() {
           const text = !keys ? (conn === 1 ? tr("A connector needs you") : tr("{n} connectors need you", { n: conn })) : !conn ? (keys === 1 ? tr("A key needs you") : tr("{n} keys need you", { n: keys })) : conn === 1 && keys === 1 ? tr("A key and a connector need you") : tr("{n} keys and connectors need you", { n: conn + keys });
           return (
             <button type="button" className="logins-warn" onClick={() => (conn ? setLoginsOpen(true) : setSettings("secrets"))} data-tip={conn ? tr("Connectors · ⇧M") : tr("Keys · G K")} aria-keyshortcuts={conn ? ariaKeys("⇧M") : undefined}>
-              <span className="team-state" />
+              <Dot tone="bad" />
               {text}
               <Kbd hint>{conn ? "⇧M" : "G K"}</Kbd>
             </button>
@@ -9845,7 +9843,7 @@ function ReconnectBanner({ state, onRetry }: { state: { since: number; nextAt: n
   const left = state.nextAt ? Math.max(0, Math.ceil((state.nextAt - now) / 1000)) : 0;
   return (
     <div className={`netbar ${offline ? "off" : ""}`} role="status" aria-live="polite" data-verdict={verdict}>
-      <span className="netbar-dot" aria-hidden="true" />
+      <Dot tone="accent" className="netbar-dot" />
       <strong>{title}</strong>
       {hint && <span className="netbar-hint">{hint}</span>}
       {net && net.checks.length > 0 && (
