@@ -111,9 +111,9 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { Acp, Updates, GOOGLE_VERIFICATION, agyLoginArgs, agyBin, agySupportsSteer, isAcpSteerDeclined, allowPermission, guardedPermission, googleModels, bridgeServer, BRIDGE, readOnlyPermission, type AcpChild, type AcpPromptResult } from './antigravity.ts';
 import { agentSpec, wrapperMode, antigravityModel, fullAccessCalls, lowReasoningCalls, modelCall, readOnlyCalls, resumeWay, sessionModels, traitCalls, withConfig, withInstructions, type AcpAgentSpec, type AcpCall, type AcpSession } from './acpagents.ts';
 import { acpSpawn, remember } from './acpprobe.ts';
-import { type Provider, KINDS, accountOf, accountsOf as providerAccountsOf, baseIdOf, knownAccountEmails, orderedAccountsOf, agentKeyEnv, cannotRunText, claudeCannotRun, refusedModel, codexAccountEnv, agyRun, needsKey, providerStatus, providerModels, loginCommandsOf, signedInQuiet, tierModelsFor, claudeEnv, claudeSettings, codexBin, codexCli, credentialToUse, elsewhereProblem, engineOf, getProvider, runsElsewhere, listProviders, ownerSession, portableSession, readKey, readKeyFor, readSharedKeyFor } from './providers.ts';
+import { type Provider, KINDS, accountOf, accountsOf as providerAccountsOf, codexWorkspace, codexWorkspaceOf, noteCodexWorkspace, baseIdOf, knownAccountEmails, orderedAccountsOf, agentKeyEnv, cannotRunText, claudeCannotRun, refusedModel, codexAccountEnv, agyRun, needsKey, providerStatus, providerModels, loginCommandsOf, signedInQuiet, tierModelsFor, claudeEnv, claudeSettings, codexBin, codexCli, credentialToUse, elsewhereProblem, engineOf, getProvider, runsElsewhere, listProviders, ownerSession, portableSession, readKey, readKeyFor, readSharedKeyFor } from './providers.ts';
 import { blocksReloginProvider, codexReloginTargets, reloginRunner, requestCodexRelogin } from './relogin.ts';
-import { LimitBook, byRoom, cappedUntil, exhaustedUntil, limitMarkOf, limitNote, moveUpTarget, walkOrder, quotaText, resetsIn, roomOf, signedOutError } from './fallback.ts';
+import { LimitBook, byRoom, cappedUntil, exhaustedUntil, limitMarkOf, limitNote, moveUpTarget, walkOrder, quotaText, resetsAt, resetsIn, roomOf, signedOutError } from './fallback.ts';
 import { autoSwitchOf, looksReady, providersInOrder, smallAskProvider, subscriptionOf, subscriptionsFor } from './modelready.ts';
 import {
   type ChatEvent,
@@ -203,13 +203,83 @@ export const TRANSIENT_LIMIT = /in-flight requests|retry after in-flight/i;
 const TRANSIENT_RETRIES = 6;
 /** Tries per task after a transient limit; cleared after a turn that worked. */
 const transientTries = new Map<string, number>();
-/** Providers other than Claude that hit their quota, per person: a limited task skips them (fallback.ts). */
-const providerLimits = new LimitBook();
+/** Providers other than Claude that hit their quota, per person: a limited task skips them (fallback.ts). Kept in
+ *  `<data>/provider-limits.json` with the credit stops (`creditsOut`), so a restart (an update every few minutes on a
+ *  server) does not forget them: no status check sees credits, spend caps, an API key's balance or an agent's error,
+ *  and without the file every waiting task would try each of them again. */
+const LIMITS_FILE = path.join(DATA_DIR, 'provider-limits.json');
+let limitsSave: ReturnType<typeof setTimeout> | null = null;
+function saveLimits() {
+  if (limitsSave) return;
+  limitsSave = setTimeout(() => {
+    limitsSave = null;
+    try {
+      const tmp = `${LIMITS_FILE}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify({ limits: providerLimits.entries(), credits: [...creditsOut].map(([k, w]) => [k, [...w]]) }), { mode: 0o600 });
+      fs.renameSync(tmp, LIMITS_FILE);
+    } catch {}
+  }, 200);
+  limitsSave.unref?.();
+}
+const providerLimits = new LimitBook(saveLimits);
 /** Only a sign-in stop may be lifted before its runtime limit expires. */
 const signedOutLimits = new LimitBook();
 /** Short-lived cooldown for providers whose live status reported 0 % room left, so exhausted accounts ahead in the
  *  fallback order are not re-probed on every task or tick. Kept separate from `providerLimits` so UI reset times stay untouched. */
 const probeExhausted = new LimitBook();
+/** Codex accounts whose ChatGPT workspace ran out of credits ("Your workspace is out of credits"): the credits are the
+ *  workspace's, so one hit blocks every Codex account of that workspace in `providerLimits` (`markCreditsOut`). Per
+ *  owner and provider id, the credentials it marked there, so "Check again" or a turn that worked lifts exactly those. */
+const creditsOut = new Map<string, Set<string | null>>();
+try {
+  const saved = JSON.parse(fs.readFileSync(LIMITS_FILE, 'utf8')) as { limits?: unknown; credits?: unknown };
+  providerLimits.load(saved.limits);
+  if (Array.isArray(saved.credits)) for (const e of saved.credits) if (Array.isArray(e) && typeof e[0] === 'string' && Array.isArray(e[1])) creditsOut.set(e[0], new Set(e[1].filter((w: unknown) => w === null || typeof w === 'string')));
+} catch {}
+const creditsKey = (owner: string | null, id: string) => `${owner ?? ''}\u0000${id}`;
+/** A Codex limit that says the workspace's credits are gone, not a usage window. */
+export const CREDITS_OUT = /out of credits|credit balance|refill/i;
+/** A Codex limit at the spend cap set for this one member ("You hit your spend cap set …"): this sign-in only. */
+export const SPEND_CAP = /hit your spend cap/i;
+/** How long a workspace without credits stays out when no reset time came with it. */
+const CREDITS_OUT_MS = 24 * 3_600_000;
+
+/** The Codex accounts on the same ChatGPT workspace as `from` for `owner` (`codexWorkspaceOf`, read by the status
+ *  check or `markCreditsOut`), `from` itself first. A workspace not known: only `from`. */
+export function sameWorkspace(from: Provider, owner: string | null, list: Provider[] = listProviders()): Provider[] {
+  const ws = from.kind === 'codex' ? codexWorkspaceOf(owner, from.id) : undefined;
+  if (!ws) return [from];
+  return [from, ...list.filter((p) => p.kind === 'codex' && p.id !== from.id && codexWorkspaceOf(owner, p.id) === ws)];
+}
+
+/** A Codex workspace ran out of credits: every account on it is out until `until` (or "Check again", or a turn that
+ *  worked), so the fallback, `pickAccount` and `returnFromLimit` skip them all instead of trying them one by one.
+ *  `who`: the credential the failed turn ran on (marked already; asking `accountSource` again would give the next one).
+ *  Accounts whose workspace no status check has read yet (a restart, never opened) are read first. */
+export async function markCreditsOut(from: Provider, owner: string | null, who: string | null, until: number, workspace = true) {
+  const add = (p: Provider, source: string | null) => {
+    providerLimits.mark(source, p.id, until);
+    const k = creditsKey(owner, p.id);
+    creditsOut.set(k, (creditsOut.get(k) ?? new Set()).add(source));
+    saveLimits();
+  };
+  add(from, who);
+  if (!workspace) return;
+  const codex = listProviders().filter((p) => p.kind === 'codex');
+  await Promise.all([from, ...codex].filter((p, i, all) => all.indexOf(p) === i && !codexWorkspaceOf(owner, p.id)).map(async (p) => {
+    noteCodexWorkspace(owner, p.id, await codexWorkspace(p.id === from.id ? who : accountSource(p, owner), accountOf(p)));
+  }));
+  for (const p of sameWorkspace(from, owner).slice(1)) add(p, accountSource(p, owner));
+}
+
+/** The credits are back (a turn worked, or "Check again"): lift the credit stop on every account of that workspace. */
+function clearCreditsOut(from: Provider, owner: string | null) {
+  for (const p of sameWorkspace(from, owner)) {
+    const k = creditsKey(owner, p.id);
+    for (const who of creditsOut.get(k) ?? []) providerLimits.clear(who, p.id);
+    if (creditsOut.delete(k)) saveLimits();
+  }
+}
 /** When a provider's runtime limit ends for this person (ms), or null when it is not limited. */
 export const providerLimitedUntil = (person: string | null | undefined, provider: string): number | null => providerLimits.until(person ?? null, provider);
 
@@ -278,6 +348,7 @@ export function noteProviderStatus(person: string | null | undefined, st: Provid
  *  probe, so the next status check and turn decide afresh; tasks that wait for an account go on. */
 export function checkProviderAgain(person: string | null | undefined, id: string): void {
   const who = person ?? null;
+  clearCreditsOut(getProvider(id), who);
   providerLimits.clear(who, id);
   probeExhausted.clear(who, id);
   void resumeOnFallback();
@@ -3130,11 +3201,47 @@ export const codexSignedOut = (p: Provider, name: string) =>
 /** Codex on another place without a sign-in there (codexAwayFor: that machine's own Codex login). */
 export const codexSignedOutThere = (placeName: string) => `Codex is not signed in on ${placeName}: run \`codex login\` there (or \`codex login --device-auth\`), then send the message again.`;
 
+/** An ACP agent's limit in its words (besides LIMIT_TEXT, LIMIT_ERROR and quotaText). */
+const ACP_LIMIT = /quota|limit (reached|exceeded)|RESOURCE_EXHAUSTED/i;
+
+/** An ACP error in words: its message and the agent's own reason in JSON-RPC `data` (a text, or its `message` /
+ *  `details` / `error.message`), at most 500 characters. */
+export function acpErrorDetail(e: unknown): string {
+  const err = e as { message?: unknown; data?: unknown };
+  const message = typeof err?.message === 'string' && err.message ? err.message : String(e);
+  const d = err?.data as { message?: unknown; details?: unknown; error?: { message?: unknown } } | string | undefined | null;
+  const pick = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+  let extra = typeof d === 'string' ? pick(d) : d && typeof d === 'object' ? (pick(d.message) ?? pick(d.details) ?? pick(d.error?.message)) : undefined;
+  if (!extra && d && typeof d === 'object') {
+    try {
+      const json = JSON.stringify(d);
+      if (json && json !== '{}') extra = json;
+    } catch {}
+  }
+  const text = extra && !message.includes(extra) ? `${message}: ${extra}` : message;
+  return text.length > 500 ? `${text.slice(0, text.lastIndexOf(' ', 500) > 400 ? text.lastIndexOf(' ', 500) : 500)}…` : text;
+}
+
+/** The last lines of a stderr, at most `max` characters, starting at a line start (one longer last line: its start). */
+export function stderrLines(stderr: string, max = 300): string {
+  const lines = stderr.split('\n').map((l) => l.trimEnd()).filter((l) => l.trim());
+  const out: string[] = [];
+  let n = 0;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (n + lines[i].length + 1 > max) break;
+    out.unshift(lines[i]);
+    n += lines[i].length + 1;
+  }
+  if (!out.length && lines.length) return lines[lines.length - 1].slice(0, max);
+  return out.join('\n');
+}
+
 /** Codex reports provider failures in JSONL. Its process can then exit 1 with only its stdin banner on stderr. */
-export function codexStreamFailure(outcome: Pick<TurnOutcome, 'error' | 'limit'>, text: string) {
-  if (LIMIT_TEXT.test(text) || LIMIT_ERROR.test(text) || quotaText(text)) {
+export function codexStreamFailure(outcome: Pick<TurnOutcome, 'error' | 'limit'>, text: string, zone: string | null = null) {
+  if (LIMIT_TEXT.test(text) || LIMIT_ERROR.test(text) || quotaText(text) || SPEND_CAP.test(text)) {
+    // "try again in 2 hours" or Codex's own "Try again at 3:04 PM." in the zone its process ran in (the person's TZ).
     const ms = resetsIn(text);
-    outcome.limit = { text: text.slice(0, 300), resetsAt: ms ? Date.now() + ms : null };
+    outcome.limit = { text: text.slice(0, 300), resetsAt: ms ? Date.now() + ms : resetsAt(text, zone) };
     outcome.error = null;
   } else if (!outcome.limit) outcome.error = text;
 }
@@ -3949,9 +4056,13 @@ async function runLoopTurn(task: Task, run: Run, provider: Provider, message: st
     }
     const text = (e as Error).message;
     const status = e instanceof LoopHttpError ? e.status : 0;
-    if (status === 402 || status === 429 || LIMIT_TEXT.test(text) || LIMIT_ERROR.test(text)) {
+    // OpenRouter answers a key's, a guardrail's or a workspace's budget with 403 (`limit_source`, `resets_at`): a limit
+    // with its reset, not a key that does not work.
+    const budget = status === 403 && /limit_source|budget|limit exceeded|spend(?:ing)? limit/i.test(text);
+    if (status === 402 || status === 429 || budget || LIMIT_TEXT.test(text) || LIMIT_ERROR.test(text)) {
       const ms = resetsIn(text);
-      run.outcome.limit = { text: `${provider.name}: ${text}`.slice(0, 300), resetsAt: ms ? Date.now() + ms : null };
+      const at = Date.parse(text.match(/"resets?_at"\s*:\s*"([^"]+)"/)?.[1] ?? '');
+      run.outcome.limit = { text: `${provider.name}: ${text}`.slice(0, 300), resetsAt: ms ? Date.now() + ms : at > Date.now() ? at : null };
     } else if (status === 401 || status === 403) run.outcome.error = `${provider.name} refused the key (${text.slice(0, 200)}). Check the key in Settings › AI providers.`;
     else run.outcome.error = text.startsWith(provider.name) ? text : `${provider.name}: ${text}`;
   } finally {
@@ -4032,7 +4143,8 @@ export function handleCodexEvent(taskId: string, provider: Provider, e: CodexTur
   // A failed turn read nothing; any other turn event means Codex took the message.
   if (e.type !== 'turn.failed' && e.type !== 'error') outcome.read = true;
   if (e.type === 'turn.failed' || e.type === 'error') {
-    codexStreamFailure(outcome, e.type === 'error' ? e.message : e.error.message);
+    const t = getTask(taskId);
+    codexStreamFailure(outcome, e.type === 'error' ? e.message : e.error.message, (t && sessionZoneEnv(t).TZ) || null);
     return;
   }
   // The agent's text as it is written (app-server): to the apps, like Claude Code's text pieces. The message itself
@@ -4429,7 +4541,11 @@ async function acpTurnEnd(task: Task, run: Run, provider: Provider, flavor: AcpF
       return;
     }
     const acp = t.acp();
-    const text = `${(e as Error).message}${acp.stderr ? ` ${acp.stderr.slice(-300)}` : ''}`;
+    // The agent's own reason (JSON-RPC `data`: "Internal error" alone says nothing) and the end of its stderr, cut at a
+    // line start, never mid-word (the row read "Internal error al error: (").
+    const detail = acpErrorDetail(e);
+    const tail = stderrLines(acp.stderr ?? '');
+    const text = [detail, tail].filter(Boolean).join('\n');
     const place = placeOf(task);
     const signedOut = ACP_TURN_SIGNED_OUT.test(text) || (flavor === AGY && GOOGLE_VERIFICATION.test(text));
     const missing = /\bexit 127\b|\bspawn .+ ENOENT\b/.test(text);
@@ -4442,10 +4558,12 @@ async function acpTurnEnd(task: Task, run: Run, provider: Provider, flavor: AcpF
       const keyOnly = task.incognito && flavor.spec?.keyEnv;
       run.outcome.error = keyOnly ? `${provider.name} is not signed in for this incognito chat: its sign-in stays out of the box, so it runs there only with an API key (⇧A → ${provider.name} → API key).` : agySignedOut(provider, ownerName(task));
     }
-    else if (LIMIT_TEXT.test(text) || LIMIT_ERROR.test(text) || quotaText(text) || /quota|limit (reached|exceeded)|RESOURCE_EXHAUSTED/i.test(text)) {
+    else if (LIMIT_TEXT.test(text) || LIMIT_ERROR.test(text) || quotaText(text) || ACP_LIMIT.test(text)) {
       const ms = resetsIn(text);
-      run.outcome.limit = { text: text.slice(0, 300), resetsAt: ms ? Date.now() + ms : null };
-    } else run.outcome.error = (e as Error).message;
+      // The line that says it, else the agent's reason: never a cut-off log line.
+      const line = text.split('\n').map((l) => l.trim()).find((l) => LIMIT_TEXT.test(l) || LIMIT_ERROR.test(l) || quotaText(l) || ACP_LIMIT.test(l)) ?? detail;
+      run.outcome.limit = { text: line.slice(0, 300), resetsAt: ms ? Date.now() + ms : null };
+    } else run.outcome.error = detail;
   } finally {
     run.abort.signal.removeEventListener('abort', stop);
     const child = t.child();
@@ -5176,7 +5294,10 @@ export function handleMessage(taskId: string, m: SDKMessage, run: Run, toolEvent
   if (m.type === 'assistant' && !m.parent_tool_use_id) {
     // Claude Code marks its own limit with an error; a spend limit does not always say rate_limit, so its words count
     // too. Without an error the same words are the answer ("Stripe says usage limit reached …").
-    const limitText = m.message.content.flatMap((b) => (b.type === 'text' && LIMIT_TEXT.test(b.text) && b.text.length < 300 ? [{ text: b.text }] : []))[0];
+    // `billing_error` ("Credit balance is too low", an API key or endpoint out of money) is a limit too: the chat moves
+    // on like at a usage limit instead of failing on the same key again.
+    const billing = (m.error as string | undefined) === 'billing_error';
+    const limitText = m.message.content.flatMap((b) => (b.type === 'text' && (LIMIT_TEXT.test(b.text) || (billing && LIMIT_ERROR.test(b.text))) && b.text.length < 300 ? [{ text: b.text }] : []))[0];
     if (m.error === 'rate_limit' || (m.error && limitText)) {
       // Not a chat message: the task shows the limit state instead.
       broadcast({ type: 'delta-clear', taskId });
@@ -5536,6 +5657,7 @@ async function settleTurn(taskId: string, run: Run) {
   } else if (!outcome.error && !outcome.limit) {
     transientTries.delete(taskId);
     providerLimits.clear(accountSource(getProvider(task.provider), task.owner ?? null), task.provider || 'claude');
+    clearCreditsOut(getProvider(task.provider), task.owner ?? null);
   }
   if (!outcome.error) crashTries.delete(taskId);
   // Multiplayer: no account of the owner was usable when the turn started (all limited or broken). Treat it like a
@@ -5572,6 +5694,9 @@ async function settleTurn(taskId: string, run: Run) {
       if (from.kind !== 'claude') {
         const who = accountSource(from, owner);
         providerLimits.mark(who, from.id, until);
+        // The workspace's credits are gone: every Codex account on it is out, not only this one.
+        // A spend cap is this member's own: only this sign-in, but as long (no status check sees either).
+        if (from.kind === 'codex' && (CREDITS_OUT.test(outcome.limit.text) || SPEND_CAP.test(outcome.limit.text))) await markCreditsOut(from, owner, who, outcome.limit.resetsAt ?? Date.now() + CREDITS_OUT_MS, !SPEND_CAP.test(outcome.limit.text));
         if (outcome.limit.signedOut) signedOutLimits.mark(who, from.id, until);
         else signedOutLimits.clear(who, from.id);
       }

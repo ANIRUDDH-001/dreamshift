@@ -534,6 +534,62 @@ test('a bare Codex exit shortly after startup retries once on the same provider'
   }
 });
 
+// Several Codex accounts on one ChatGPT workspace: the credits are the workspace's, so one "out of credits" turn
+// blocks them all (no hop from account to account), and only Check again or a turn that worked lifts it.
+test('Codex: a workspace out of credits blocks every account on it', async (t) => {
+  const file = path.join(data, 'providers.json');
+  const ids = ['codex-ws-a', 'codex-ws-b', 'codex-ws-c', 'codex-ws-other'];
+  fs.writeFileSync(file, JSON.stringify(ids.map((id) => ({ id, kind: 'codex', name: id, models: [''] }))));
+  t.after(() => fs.rmSync(file, { force: true }));
+  const oldCheck = process.env.TASKDESK_CODEX_SYSTEM_CHECK;
+  process.env.TASKDESK_CODEX_SYSTEM_CHECK = process.execPath;
+  t.after(() => {
+    if (oldCheck === undefined) delete process.env.TASKDESK_CODEX_SYSTEM_CHECK;
+    else process.env.TASKDESK_CODEX_SYSTEM_CHECK = oldCheck;
+  });
+  const { noteCodexWorkspace } = await import('./providers.ts');
+  const { providerLimitedUntil, checkProviderAgain, sameWorkspace } = await import('./runner.ts');
+  const { getProvider } = await import('./providers.ts');
+  for (const id of ids) noteCodexWorkspace('sam', id, id === 'codex-ws-other' ? 'bbbbbbbbbbbbbbbb' : 'aaaaaaaaaaaaaaaa');
+  t.after(() => { for (const id of ids) noteCodexWorkspace('sam', id, null); });
+  assert.deepEqual(sameWorkspace(getProvider('codex-ws-a'), 'sam').map((p) => p.id), ['codex-ws-a', 'codex-ws-b', 'codex-ws-c']);
+
+  const task = store.createTask({ prompt: 'p', cwd: work, model: '', provider: 'codex-ws-a', owner: 'sam' });
+  const prefix = path.join(log, unitForTask(task.id));
+  fs.writeFileSync(prefix + '.events', JSON.stringify({ type: 'turn.failed', error: { message: 'Your workspace is out of credits. Ask your workspace owner to refill in order to continue.' } }) + '\n');
+  fs.writeFileSync(prefix + '.failure', '');
+  await send(task.id, 'hello', 'wait');
+  const events = store.getEvents(task.id);
+  // Never onto another account of the same workspace.
+  assert.ok(!events.some((e) => e.kind === 'activity' && /codex-ws-[bc]/.test(e.text)), 'no hop to an account of the same workspace');
+  assert.notEqual(store.getTask(task.id)!.provider, 'codex-ws-b');
+  assert.notEqual(store.getTask(task.id)!.provider, 'codex-ws-c');
+  const day = Date.now() + 20 * 3_600_000;
+  for (const id of ['codex-ws-a', 'codex-ws-b', 'codex-ws-c']) assert.ok((providerLimitedUntil('sam', id) ?? 0) > day, `${id} is out with its workspace`);
+  // An account on another workspace has its own credits: it is still tried (it fails here too, on the same fake turn).
+  assert.ok(events.some((e) => e.kind === 'activity' && e.text.includes('codex-ws-other')), 'another workspace is still tried');
+
+  // Check again on one account: the credits may be back, so the whole workspace is tried again.
+  store.deleteTask(task.id);
+  checkProviderAgain('sam', 'codex-ws-b');
+  for (const id of ["codex-ws-a", "codex-ws-b", "codex-ws-c"]) assert.equal(providerLimitedUntil('sam', id), null, `${id} is free again`);
+});
+
+test('ACP errors: the agent\'s reason from JSON-RPC data, stderr cut at a line start', async () => {
+  const { acpErrorDetail, stderrLines: stderrTail } = await import('./runner.ts');
+  const err = (data: unknown) => Object.assign(new Error('Internal error'), { code: -32603, data });
+  assert.equal(acpErrorDetail(err('Weekly credits used up. Resets Mon.')), 'Internal error: Weekly credits used up. Resets Mon.');
+  assert.equal(acpErrorDetail(err({ message: 'rate limit exceeded' })), 'Internal error: rate limit exceeded');
+  assert.equal(acpErrorDetail(err({ details: 'model not found' })), 'Internal error: model not found');
+  assert.equal(acpErrorDetail(err({ code: 7 })), 'Internal error: {"code":7}');
+  assert.equal(acpErrorDetail(err(undefined)), 'Internal error');
+  assert.equal(acpErrorDetail(new Error('ACP agent exited (exit 1)')), 'ACP agent exited (exit 1)');
+  const log = `${'x'.repeat(280)} started\nINFO session ready\nERROR internal error: (quota exceeded)\n`;
+  assert.equal(stderrTail(log), 'INFO session ready\nERROR internal error: (quota exceeded)');
+  assert.equal(stderrTail('y'.repeat(400), 300), 'y'.repeat(300));
+  assert.equal(stderrTail(''), '');
+});
+
 for (const failureAlreadyRead of [false, true]) {
   test(`recover: Codex routes workspace credit exhaustion after reattach (failure already read: ${failureAlreadyRead})`, async (t) => {
     const id = failureAlreadyRead ? 'codex-credits-replayed' : 'codex-credits-live';

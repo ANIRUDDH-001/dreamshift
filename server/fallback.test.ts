@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LimitBook, byRoom, cappedUntil, exhaustedUntil, overWindowCap, fallbackOf, firstLive, isSubscription, limitMarkOf, limitNote, orderSubscriptions, pickFallback, quotaText, rankFallbacks, resetsIn, roomOf, signedOutError, switchModeOf, tierModels, moveUpTarget, walkOrder } from './fallback.ts';
+import { LimitBook, byRoom, cappedUntil, exhaustedUntil, overWindowCap, fallbackOf, firstLive, isSubscription, limitMarkOf, limitNote, orderSubscriptions, pickFallback, quotaText, rankFallbacks, resetsAt, resetsIn, roomOf, signedOutError, switchModeOf, tierModels, moveUpTarget, walkOrder } from './fallback.ts';
 
 const c = (id: string, ready = true) => ({ id, ready });
 const none = () => false;
@@ -77,6 +77,8 @@ test('LimitBook: per person and provider, until the time, and clearable', () => 
 test('isSubscription: Claude, Antigravity and Codex on a plan; never pay per use or local models', () => {
   assert.equal(isSubscription({ kind: 'claude' }, false), true);
   assert.equal(isSubscription({ kind: 'antigravity' }, false), true);
+  // A Gemini API key bills per use: it never takes over a chat by itself.
+  assert.equal(isSubscription({ kind: 'antigravity' }, true), false);
   assert.equal(isSubscription({ kind: 'codex' }, false), true);
   assert.equal(isSubscription({ kind: 'codex' }, true), false);
   assert.equal(isSubscription({ kind: 'codex', baseUrl: 'https://example.com' }, false), false);
@@ -256,4 +258,33 @@ test('overWindowCap and cappedUntil: a Codex/Antigravity account stops at its us
   assert.equal(cappedUntil(w, { fiveHour: 50 }, now), now + 3 * 60_000, 'checked again within 3 min');
   assert.equal(cappedUntil([{ window: '5h', pct: 60, resetsAt: now + 30_000 }], { fiveHour: 50 }, now), now + 30_000);
   assert.equal(cappedUntil(w, { fiveHour: 90 }, now), null);
+});
+
+test('resetsAt: Codex "Try again at" in the zone its process ran in', () => {
+  const now = Date.UTC(2026, 11, 16, 20, 0); // 21:00 in Berlin
+  // A time only: today, or tomorrow when it has passed there.
+  assert.equal(resetsAt("You've hit your usage limit. Try again at 11:30 PM.", 'Europe/Berlin', now), Date.UTC(2026, 11, 16, 22, 30));
+  assert.equal(resetsAt("You've hit your usage limit. Try again at 3:04 PM.", 'Europe/Berlin', now), Date.UTC(2026, 11, 17, 14, 4));
+  // A date: as written, in that zone (summer time in New York).
+  assert.equal(resetsAt('Upgrade to Pro, or try again at Dec 18th, 2026 3:04 PM.', 'Europe/Berlin', now), Date.UTC(2026, 11, 18, 14, 4));
+  assert.equal(resetsAt('or try again at Jul 1st, 2027 12:15 AM.', 'America/New_York', now), Date.UTC(2027, 6, 1, 4, 15));
+  assert.equal(resetsAt('try again in 2 hours', 'Europe/Berlin', now), null);
+  assert.equal(resetsAt('Try again at 3:04 PM.', 'Not/AZone', now), null);
+});
+
+test('LimitBook: entries go to a file and come back; old ones are dropped', () => {
+  let changes = 0;
+  const book = new LimitBook(() => changes++);
+  const now = Date.now();
+  book.mark('sam', 'codex', now + 60_000);
+  book.mark('sam', 'codex-2', now - 1);
+  book.clear('sam', 'nothing');
+  assert.equal(changes, 2, 'a clear of nothing writes nothing');
+  const copy = new LimitBook();
+  copy.load(JSON.parse(JSON.stringify(book.entries())));
+  assert.equal(copy.until('sam', 'codex'), now + 60_000);
+  assert.equal(copy.limited('sam', 'codex-2'), false);
+  copy.load('garbage');
+  copy.load([[1, 2], ['x']]);
+  assert.equal(copy.entries().length, 1);
 });

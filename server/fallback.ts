@@ -63,12 +63,14 @@ export function moveUpTarget(order: string[], current: string, fits: (id: string
 }
 
 /**
- * A subscription: a plan paid by the month, not per use. Claude (its accounts), Antigravity (a Google sign-in) and
- * Codex signed in with a ChatGPT plan (no API key, no own endpoint), and an ACP agent whose sign-in is a plan (Grok
- * Build with SuperGrok: its spec has `plan`) when it has no API key. `hasKey`: the provider has an API key.
+ * A subscription: a plan paid by the month, not per use. Claude (its accounts), Antigravity signed in with Google (no
+ * Gemini API key), Codex signed in with a ChatGPT plan (no API key, no own endpoint), and an ACP agent whose sign-in is
+ * a plan (Grok Build with SuperGrok: its spec has `plan`) when it has no API key. `hasKey`: the provider has an API key.
  */
 export function isSubscription(p: { kind: Kind; baseUrl?: string; agent?: string }, hasKey: boolean): boolean {
-  if (p.kind === 'claude' || p.kind === 'antigravity') return true;
+  if (p.kind === 'claude') return true;
+  // Antigravity with a Gemini API key bills per use (loginmethods.ts): only its Google sign-in is a plan.
+  if (p.kind === 'antigravity') return !hasKey;
   if (p.kind === 'codex') return !hasKey && !p.baseUrl;
   if (p.kind === 'acp') return !hasKey && !!agentSpec(p.agent)?.plan;
   return false;
@@ -205,6 +207,53 @@ export function resetsIn(text: string): number | null {
   return Math.round(ms) || null;
 }
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/** The wall time `y-m-d h:mi` in the IANA zone `zone` (null: this computer's) → epoch ms. */
+function wallTime(y: number, mo: number, d: number, h: number, mi: number, zone: string | null): number {
+  const guess = Date.UTC(y, mo, d, h, mi);
+  if (!zone) return new Date(y, mo, d, h, mi).getTime();
+  const offset = (at: number) => {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(at).map((x) => [x.type, x.value]));
+    return Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute) - Math.floor(at / 60_000) * 60_000;
+  };
+  const first = guess - offset(guess);
+  return guess - offset(first);
+}
+
+/** The day `at` falls on in `zone` (null: this computer's). */
+function dayIn(at: number, zone: string | null): { y: number; mo: number; d: number } {
+  if (!zone) {
+    const t = new Date(at);
+    return { y: t.getFullYear(), mo: t.getMonth(), d: t.getDate() };
+  }
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(at).map((x) => [x.type, x.value]));
+  return { y: +p.year, mo: +p.month - 1, d: +p.day };
+}
+
+/** Codex's own reset time, in the zone its process ran in (`zone`, the person's TZ; null: this computer's): "Try again
+ *  at 3:04 PM." (today, or tomorrow when that time has passed) or "try again at Dec 18th, 2026 3:04 PM." → epoch ms.
+ *  Null without one, or an invalid zone. */
+export function resetsAt(text: string, zone: string | null = null, now = Date.now()): number | null {
+  const m = text.match(/try again at\s+(?:([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\s+)?(\d{1,2}):(\d{2})\s*([AP]M)/i);
+  if (!m) return null;
+  try {
+    const h = (+m[4] % 12) + (/p/i.test(m[6]) ? 12 : 0);
+    const mi = +m[5];
+    if (m[1]) {
+      const mo = MONTHS.indexOf(m[1].toLowerCase());
+      if (mo < 0) return null;
+      return wallTime(+m[3], mo, +m[2], h, mi, zone);
+    }
+    const today = dayIn(now, zone);
+    let at = wallTime(today.y, today.mo, today.d, h, mi, zone);
+    if (at <= now) at = wallTime(today.y, today.mo, today.d + 1, h, mi, zone);
+    return at;
+  } catch {
+    return null;
+  }
+}
+
 /** A short text that says a quota or the credits are gone. The same words can be an agent's answer about something else
  *  ("the bucket's quota exceeded its 5 GB"), so in a chat text only `limitNote` decides. */
 export function quotaText(text: string | undefined): boolean {
@@ -242,11 +291,25 @@ export const signedOutError = (error: string | null | undefined): boolean => !!e
 export class LimitBook {
   private map = new Map<string, number>();
   private key = (person: string | null, provider: string) => `${person ?? ''}\u0000${provider}`;
+  private onChange?: () => void;
+  /** `onChange`: after each mark or clear (a book kept in a file, runner.ts `providerLimits`). */
+  constructor(onChange?: () => void) {
+    this.onChange = onChange;
+  }
   mark(person: string | null, provider: string, until: number) {
     this.map.set(this.key(person, provider), until);
+    this.onChange?.();
   }
   clear(person: string | null, provider: string) {
-    this.map.delete(this.key(person, provider));
+    if (this.map.delete(this.key(person, provider))) this.onChange?.();
+  }
+  /** The entries still running, for a file; `load` takes them back (old ones dropped). */
+  entries(now = Date.now()): [string, number][] {
+    return [...this.map].filter(([, u]) => u > now);
+  }
+  load(entries: unknown, now = Date.now()) {
+    if (!Array.isArray(entries)) return;
+    for (const e of entries) if (Array.isArray(e) && typeof e[0] === 'string' && typeof e[1] === 'number' && e[1] > now) this.map.set(e[0], e[1]);
   }
   until(person: string | null, provider: string, now = Date.now()): number | null {
     const u = this.map.get(this.key(person, provider));

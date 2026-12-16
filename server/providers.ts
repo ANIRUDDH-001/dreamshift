@@ -1243,6 +1243,39 @@ export async function googleAccountEmail(person: string | null | undefined, acco
   return r.ok ? providerEmail(r.out.trim()) : undefined;
 }
 
+/** The ChatGPT workspace a Codex sign-in belongs to (`tokens.account_id` in its auth.json, the id token's
+ *  `chatgpt_account_id`), read in the account's own CODEX_HOME. Several sign-ins (other emails, other members' shared
+ *  ones) can be members of one Team or Business workspace, and its credits are the workspace's: when they run out, they
+ *  are out on every one of them (runner.ts, `markCreditsOut`). Only a short hash is kept, in memory. Cached 6 h. */
+const codexWorkspaces = new Map<string, { ws: string | null; at: number }>();
+/** The workspace each provider id of a person last reported (`noteCodexWorkspace`), for the runner. */
+const workspaceOfProvider = new Map<string, string>();
+export const codexWorkspaceOf = (person: string | null | undefined, id: string): string | undefined => workspaceOfProvider.get(`${person ?? ''}\0${id}`);
+export function noteCodexWorkspace(person: string | null | undefined, id: string, ws: string | null | undefined) {
+  if (ws) workspaceOfProvider.set(`${person ?? ''}\0${id}`, ws);
+  else workspaceOfProvider.delete(`${person ?? ''}\0${id}`);
+}
+export async function codexWorkspace(source: string | null | undefined, account?: string): Promise<string | null> {
+  const key = `${source ?? ''}\0${account ?? ''}`;
+  const c = codexWorkspaces.get(key);
+  if (c && Date.now() - c.at < 6 * 3_600_000) return c.ws;
+  const script = `
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const home = process.env.CODEX_HOME || path.join(require('node:os').homedir(), '.codex');
+    try {
+      const t = JSON.parse(fs.readFileSync(path.join(home, 'auth.json'), 'utf8')).tokens;
+      if (t && typeof t.account_id === 'string' && t.account_id) process.stdout.write(require('node:crypto').createHash('sha256').update(t.account_id).digest('hex').slice(0, 16));
+    } catch { process.exitCode = 1; }
+  `;
+  const r = perPerson()
+    ? await cliRun('pty', null, ['-c', 'exec node -e ' + shq(script)], source, 4000, undefined, account)
+    : await run(process.execPath, ['-e', script], 4000, codexAccountEnv(account));
+  const ws = r.ok && /^[0-9a-f]{16}$/.test(r.out.trim()) ? r.out.trim() : null;
+  codexWorkspaces.set(key, { ws, at: Date.now() });
+  return ws;
+}
+
 /** Runs a short command of an engine's CLI as the person: on a shared server through the run-as wrapper (the person's
  *  own sign-in in their home), else this user with `bin`. */
 function cliRun(mode: 'agy' | 'codex' | 'pty', bin: string | null, args: string[], person: string | null | undefined, timeout: number, env?: Record<string, string>, account?: string): Promise<{ ok: boolean; out: string }> {
@@ -1811,7 +1844,11 @@ async function computeProviderStatus(p: Provider, person?: string | null): Promi
     // sets it for the terminal (POST /api/providers/:id/login passes the account).
     const account = accountOf(p);
     const login = `${codexLoginPrefix(account)}${isServer() ? `"${bin}" login --device-auth` : `"${bin}" login`}`;
-    if (key) return { ...base, ...(keySharedFrom ? { sharedFrom: keySharedFrom, limitOn: keySharedFrom } : {}), ready: true, status: `OpenAI API key (${p.key})`, loginCommand: login };
+    if (key) {
+      // An API key bills the organisation per use: no ChatGPT workspace, no shared credits.
+      noteCodexWorkspace(person, p.id, null);
+      return { ...base, ...(keySharedFrom ? { sharedFrom: keySharedFrom, limitOn: keySharedFrom } : {}), ready: true, status: `OpenAI API key (${p.key})`, loginCommand: login };
+    }
     const problem = accountProblem(p);
     if (problem) return { ...base, ready: false, status: problem };
     const checked = await firstWorking(loginCredentials(p, person), person, async (source) => {
@@ -1824,6 +1861,7 @@ async function computeProviderStatus(p: Provider, person?: string | null): Promi
     if (checked.result.ok && (checked.source || !perPerson())) {
       const identity = await codexRpc(bin, checked.source, 'account/read', 6_000, account);
       const email = providerEmail((identity as { account?: { email?: unknown } } | null)?.account?.email);
+      noteCodexWorkspace(person, p.id, await codexWorkspace(checked.source, account));
       const plan = chatgptPlanName(codexPlans.get(planKey(checked.source, account))?.plan);
       const from = checked.shared && checked.source ? { sharedFrom: checked.source } : {};
       const mark = checked.source ? { limitOn: checked.source, ...(checked.hits.length ? { limitHits: checked.hits } : {}) } : {};
