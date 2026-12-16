@@ -16,7 +16,7 @@ import { getCaps } from "./caps.ts";
 import { BUCKETS, GROUP_COLORS, PRIO_BUCKETS, REMIND_STEPS, bucketOf, byDue, cleanGrouping, dueLabel, hasTime, prioBucketOf, remindLabel, type TodoGrouping } from "./todos.ts";
 import { PriorityIcon } from "./Issues.tsx";
 import { CloseButton, Surface } from "./surface.tsx";
-import { Button, Chip, Empty, IconButton, Segmented, Select } from "./ui.tsx";
+import { Count, Dot, Button, Chip, Empty, IconButton, Segmented, Select } from "./ui.tsx";
 
 /** The group dropdown's last item: makes a new group (a name field takes the dropdown's place). */
 const NEW_GROUP = "\u0001new";
@@ -235,11 +235,9 @@ export function YourTodos({ tasks, all, onOpen, onTick, onError, mode, onPage, s
             <I.check />
             <span>{tr("To-dos")}</span>
             {overdue > 0 && (
-              <span className="count overdue" title={tr("Overdue")}>
-                {overdue}
-              </span>
+              <Count tone="strong" title={tr("Overdue")}>{overdue}</Count>
             )}
-            {allOpen.length > 0 && <span className="count">{allOpen.length}</span>}
+            {allOpen.length > 0 && <Count>{allOpen.length}</Count>}
           </button>
           <IconButton size="sm" className="todos-add" tip={tr("New to-do · ⇧T")} label={tr("New to-do")} onClick={() => setEditing("new")}>
             <I.plus />
@@ -318,14 +316,14 @@ export function YourTodos({ tasks, all, onOpen, onTick, onError, mode, onPage, s
                   <I.chevron />
                 </span>
                 {tr(b)}
-                {folded.has(b) && <span className="count">{byBucket.get(b)!.length}</span>}
+                {folded.has(b) && <Count>{byBucket.get(b)!.length}</Count>}
               </button>
               {!folded.has(b) && byBucket.get(b)!.map(row)}
             </div>
           ))}
           {doneRows.length > 0 && (
             <button type="button" className="todos-done-head" onClick={() => setShowDone(!showDone)} aria-expanded={showDone} data-tip={tr("The to-dos you ticked; untick one to bring it back")}>
-              {tr("Done")} <span className="count">{doneRows.length}</span>
+              {tr("Done")} <Count>{doneRows.length}</Count>
               <span className={`chev${showDone ? " down" : ""}`}>
                 <I.chevron />
               </span>
@@ -504,7 +502,7 @@ function TodoEditor({ row, groups, defaultGroup, onGroups, onOpenTask, agentTask
               onChange={(v) => (v === NEW_GROUP ? setNewGroup("") : setGroup(v))}
               options={[
                 { value: "", label: tr("None") },
-                ...groups.map((g) => ({ value: g.id, label: g.name, icon: <i className="todo-group-dot" style={{ background: g.color }} /> })),
+                ...groups.map((g) => ({ value: g.id, label: g.name, icon: <Dot color={g.color} /> })),
                 { value: NEW_GROUP, label: tr("New group…"), icon: <I.plus /> },
               ]}
             />

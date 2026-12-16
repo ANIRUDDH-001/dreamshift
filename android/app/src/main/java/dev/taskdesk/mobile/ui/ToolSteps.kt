@@ -117,7 +117,7 @@ private fun StepDetail(e: ChatEvent, modifier: Modifier) {
             }
             val cmd = if (e.kind == "command") e.command else e.cmd
             if (!cmd.isNullOrEmpty()) Text("$ $cmd", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = p.ink, modifier = block)
-            if (ToolGroups.running(e)) Text(tr("Running…"), style = MaterialTheme.typography.labelSmall, color = p.inkFaint)
+            if (ToolGroups.running(e)) Badge(tr("Running…"), BadgeTone.ok, size = BadgeSize.sm)
             else {
                 val out = (if (e.kind == "command") e.output else e.result)?.takeIf { it.isNotEmpty() } ?: tr("(no output)")
                 Text(out, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = p.inkMuted, maxLines = 30, overflow = TextOverflow.Ellipsis, modifier = block)

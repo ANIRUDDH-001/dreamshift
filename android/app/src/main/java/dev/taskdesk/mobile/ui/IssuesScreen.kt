@@ -47,7 +47,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -212,14 +211,14 @@ fun IssuesScreen(
             }
             // Mine · Everyone (several people only), then the groups (once there are any).
             if (team || chipGroups.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (team) IssueRules.Who.entries.forEach { w -> FilterChip(selected = view.who == w, onClick = { actions.view(view.copy(who = w)) }, label = { Text(w.label) }) }
+                if (team) IssueRules.Who.entries.forEach { w -> Chip(role = androidx.compose.ui.semantics.Role.RadioButton, on = view.who == w, onClick = { actions.view(view.copy(who = w)) }, label = w.label) }
                 if (chipGroups.isNotEmpty()) {
                     if (team) Box(Modifier.padding(horizontal = 4.dp).size(width = 1.dp, height = 20.dp).background(p.line))
                     chipGroups.forEach { g ->
-                        FilterChip(
-                            selected = group == g.id, onClick = { group = if (group == g.id) null else g.id },
-                            label = { Text(g.name) },
-                            leadingIcon = { Box(Modifier.size(8.dp).background(groupColor(g.color, p.inkFaint), CircleShape)) },
+                        Chip(
+                            on = group == g.id, onClick = { group = if (group == g.id) null else g.id },
+                            label = g.name,
+                            leading = { Dot(groupColor(g.color, p.inkFaint), PartSize.sm) },
                         )
                     }
                 }
@@ -259,7 +258,7 @@ fun IssuesScreen(
                         item("h-$b") {
                             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(TodoRules.bucketName(b), style = MaterialTheme.typography.labelLarge, color = if (b == "Overdue") p.danger else p.ink, fontWeight = FontWeight.SemiBold)
-                                Text("${rows.size}", style = MaterialTheme.typography.labelLarge, color = p.inkFaint)
+                                Count(rows.size)
                             }
                         }
                         items(rows, key = { "$b/${it.id}" }) { simpleRow(it) }
@@ -271,7 +270,7 @@ fun IssuesScreen(
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(tr("Done"), style = MaterialTheme.typography.labelLarge, color = p.ink, fontWeight = FontWeight.SemiBold)
-                                Text("${done.size}", style = MaterialTheme.typography.labelLarge, color = p.inkFaint)
+                                Count(done.size)
                                 Icon(if (openDone) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (openDone) tr("Hide done to-dos") else tr("Show done to-dos"), tint = p.inkFaint, modifier = Modifier.size(18.dp))
                             }
                         }
@@ -296,7 +295,7 @@ fun IssuesScreen(
                             ) {
                                 GroupGlyph(IssueRules.GroupBy.STATUS, when (l) { IssueRules.Lane.DONE -> "done"; IssueRules.Lane.BACKLOG -> "backlog"; else -> "todo" }, list)
                                 Text(IssueRules.laneName(l, view.who, team), style = MaterialTheme.typography.labelLarge, color = p.ink, fontWeight = FontWeight.SemiBold)
-                                Text("${if (done) items.size else all.size}", style = MaterialTheme.typography.labelLarge, color = p.inkFaint)
+                                Count(if (done) items.size else all.size)
                                 if (done) Icon(if (openDone) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (openDone) tr("Hide done to-dos") else tr("Show done to-dos"), tint = p.inkFaint, modifier = Modifier.size(18.dp))
                             }
                         }
@@ -330,7 +329,7 @@ fun IssuesScreen(
                             ) {
                                 GroupGlyph(view.groupBy, s, list)
                                 Text(IssueRules.groupName(view.groupBy, s, list), style = MaterialTheme.typography.labelLarge, color = p.ink, fontWeight = FontWeight.SemiBold)
-                                Text("${rows.size}", style = MaterialTheme.typography.labelLarge, color = p.inkFaint)
+                                Count(rows.size)
                                 if (folds) Icon(if (openDone) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (openDone) tr("Hide done to-dos") else tr("Show done to-dos"), tint = p.inkFaint, modifier = Modifier.size(18.dp))
                             }
                         }
@@ -396,7 +395,7 @@ private fun SimpleIssueRow(i: Issue, list: IssueList, ticked: Boolean, showGroup
                 }
                 g?.let {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(6.dp).background(groupColor(it.color, p.inkFaint), CircleShape))
+                        Dot(groupColor(it.color, p.inkFaint), PartSize.sm)
                         Text(it.name, style = MaterialTheme.typography.labelSmall, color = p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 3.dp))
                     }
                 }
@@ -419,7 +418,7 @@ private fun DisplaySheet(view: Store.IssueView, onDismiss: () -> Unit, onSimple:
             head(tr("Grouping"))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 IssueRules.GroupBy.entries.forEach { g ->
-                    FilterChip(selected = view.groupBy == g, onClick = { onChange(view.copy(groupBy = g)) }, label = { Text(g.label) })
+                    Chip(role = androidx.compose.ui.semantics.Role.RadioButton, on = view.groupBy == g, onClick = { onChange(view.copy(groupBy = g)) }, label = g.label)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -432,7 +431,7 @@ private fun DisplaySheet(view: Store.IssueView, onDismiss: () -> Unit, onSimple:
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 IssueRules.OrderBy.entries.forEach { o ->
-                    FilterChip(selected = view.order == o, onClick = { onChange(view.copy(order = o)) }, label = { Text(o.label) })
+                    Chip(role = androidx.compose.ui.semantics.Role.RadioButton, on = view.order == o, onClick = { onChange(view.copy(order = o)) }, label = o.label)
                 }
             }
             val default = Store.IssueView(who = view.who)
@@ -453,8 +452,8 @@ private fun GroupGlyph(by: IssueRules.GroupBy, key: String, list: IssueList) {
     when (by) {
         IssueRules.GroupBy.STATUS -> StatusGlyph(key)
         IssueRules.GroupBy.PRIORITY -> PriorityGlyph(key.toIntOrNull() ?: 0)
-        IssueRules.GroupBy.GROUP -> Box(Modifier.size(8.dp).background(groupColor(list.groups.firstOrNull { it.id == key }?.color.orEmpty(), LocalPalette.current.inkFaint), CircleShape))
-        IssueRules.GroupBy.LABEL -> if (key != IssueRules.NO_LABEL) Box(Modifier.size(8.dp).background(groupColor(list.labels.firstOrNull { it.name.lowercase() == key }?.color.orEmpty(), LocalPalette.current.inkFaint), CircleShape))
+        IssueRules.GroupBy.GROUP -> Dot(groupColor(list.groups.firstOrNull { it.id == key }?.color.orEmpty(), LocalPalette.current.inkFaint))
+        IssueRules.GroupBy.LABEL -> if (key != IssueRules.NO_LABEL) Dot(groupColor(list.labels.firstOrNull { it.name.lowercase() == key }?.color.orEmpty(), LocalPalette.current.inkFaint))
         else -> {}
     }
 }
@@ -518,7 +517,7 @@ fun IssueRow(i: Issue, list: IssueList, onClick: () -> Unit) {
                 }
                 i.labels.take(3).forEach { l ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(6.dp).background(groupColor(list.labels.firstOrNull { it.name == l }?.color.orEmpty(), p.inkFaint), CircleShape))
+                        Dot(groupColor(list.labels.firstOrNull { it.name == l }?.color.orEmpty(), p.inkFaint), PartSize.sm)
                         Text(l, style = MaterialTheme.typography.labelSmall, color = p.inkFaint, maxLines = 1, modifier = Modifier.padding(start = 3.dp))
                     }
                 }
@@ -665,7 +664,7 @@ private fun IssueEditor(
                     Picker(tr("Who does it"), IssueRules.assigneeName(assignee, list.me, list.people), null, who)
                 }
                 Picker(tr("Group"), list.groups.firstOrNull { it.id == group }?.name ?: tr("None"), null,
-                    listOf(Choice(tr("None")) { group = null }) + list.groups.map { g -> Choice(g.name, { Box(Modifier.size(8.dp).background(groupColor(g.color, p.inkFaint), CircleShape)) }) { group = g.id } })
+                    listOf(Choice(tr("None")) { group = null }) + list.groups.map { g -> Choice(g.name, { Dot(groupColor(g.color, p.inkFaint)) }) { group = g.id } })
                 DueAndReminders(due, { due = it }, remind) { remind = it }
 
                 val allLabels = (list.labels.map { it.name } + labels).distinct()
@@ -674,9 +673,9 @@ private fun IssueEditor(
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         allLabels.forEach { l ->
                             val on = l in labels
-                            FilterChip(
-                                selected = on, onClick = { labels = if (on) labels - l else labels + l }, label = { Text(l) },
-                                leadingIcon = { Box(Modifier.size(8.dp).background(groupColor(list.labels.firstOrNull { it.name == l }?.color.orEmpty(), p.inkFaint), CircleShape)) },
+                            Chip(
+                                on = on, onClick = { labels = if (on) labels - l else labels + l }, label = l,
+                                leading = { Dot(groupColor(list.labels.firstOrNull { it.name == l }?.color.orEmpty(), p.inkFaint), PartSize.sm) },
                             )
                         }
                     }

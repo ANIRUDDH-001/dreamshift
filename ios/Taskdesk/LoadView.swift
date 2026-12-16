@@ -159,9 +159,6 @@ struct LoadView: View {
     }
 
     private func legend(_ color: Color, _ text: String) -> some View {
-        HStack(spacing: 4) {
-            Circle().fill(color).frame(width: 8, height: 8)
-            Text(text).foregroundStyle(.secondary)
-        }
+        DotLabel(text: text, color: color, style: .caption).foregroundStyle(.secondary)
     }
 }
