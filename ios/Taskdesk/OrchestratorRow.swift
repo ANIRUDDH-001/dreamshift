@@ -25,7 +25,7 @@ struct OrchestratorRow: View {
                     Image(systemName: "arrow.triangle.branch").font(.footnote)
                     Text(Self.label(event.action)).font(.callout).lineLimit(1)
                     if more {
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
+                        Image(systemName: "chevron.right").font(.caption2.weight(.bold)).rotationEffect(.degrees(open ? 90 : 0))
                     }
                 }
                 .foregroundStyle(Palette.inkFaint)

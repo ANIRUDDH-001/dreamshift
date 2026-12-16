@@ -95,7 +95,7 @@ fun ToolStepRow(e: ChatEvent, live: Boolean = false) {
     val text = if (e.kind == "command") (if (e.where == "mac") tr("On the computer") else tr("You ran")) + ": " + ToolGroups.label(e) else ToolGroups.label(e)
     Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(toolIcon(if (e.kind == "command") "terminal" else e.icon), contentDescription = null, tint = if (failed) p.danger else p.inkFaint, modifier = Modifier.size(14.dp))
+            Icon(toolIcon(if (e.kind == "command") "terminal" else e.icon), contentDescription = null, tint = if (failed) p.danger else p.inkFaint, modifier = Modifier.size(IconSize.inline))
             Text(text, style = MaterialTheme.typography.bodyLarge, color = p.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).live(live && ToolGroups.running(e)))
             DiffStat(e.added ?: 0, e.removed ?: 0)
             if (failed) Dot(DotTone.bad, PartSize.sm, label = tr("A step failed"))
@@ -143,7 +143,7 @@ fun ToolGroup(tools: List<ChatEvent>, live: Boolean = false) {
             Modifier.fillMaxWidth().clickable { open = !open }.semantics { contentDescription = title },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = p.inkFaint, modifier = Modifier.size(14.dp).rotate(chevron))
+            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = p.inkFaint, modifier = Modifier.size(IconSize.inline).rotate(chevron))
             Text(title, style = MaterialTheme.typography.bodyLarge, color = p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).live(working))
             DiffStat(tools.sumOf { it.added ?: 0 }, tools.sumOf { it.removed ?: 0 })
             if (tools.any(ToolGroups::failed)) Dot(DotTone.bad, PartSize.sm, label = tr("A step failed"))

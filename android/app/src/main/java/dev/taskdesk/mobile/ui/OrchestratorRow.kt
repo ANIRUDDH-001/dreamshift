@@ -50,11 +50,11 @@ fun OrchestratorRow(e: ChatEvent) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(Glyphs.Repeat, contentDescription = null, tint = p.inkFaint, modifier = Modifier.size(16.dp))
+            Icon(Glyphs.Repeat, contentDescription = null, tint = p.inkFaint, modifier = Modifier.size(IconSize.inline))
             Text(OrchestratorNote.label(e.action), style = MaterialTheme.typography.bodyLarge, color = p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (more) Icon(
                 Icons.Filled.KeyboardArrowDown,
-                contentDescription = null, tint = p.inkFaint, modifier = Modifier.size(16.dp).rotate(if (open) 0f else -90f),
+                contentDescription = null, tint = p.inkFaint, modifier = Modifier.size(IconSize.inline).rotate(if (open) 0f else -90f),
             )
         }
         if (open && more) Column(
