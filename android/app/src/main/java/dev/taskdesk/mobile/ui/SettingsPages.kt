@@ -763,7 +763,7 @@ private fun CardMenu(entries: List<MenuEntry>) {
     val p = LocalPalette.current
     var shown by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { shown = true }, Modifier.size(32.dp)) { Icon(Icons.Filled.MoreVert, tr("More"), tint = p.inkMuted) }
+        IconButton(onClick = { shown = true }) { Icon(Icons.Filled.MoreVert, tr("More"), tint = p.inkMuted) }
         DropdownMenu(shown, { shown = false }) {
             entries.forEach { e ->
                 DropdownMenuItem(

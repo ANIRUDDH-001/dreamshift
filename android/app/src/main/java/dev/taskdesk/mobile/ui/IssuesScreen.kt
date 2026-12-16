@@ -396,7 +396,7 @@ private fun SimpleIssueRow(i: Issue, list: IssueList, ticked: Boolean, showGroup
                 g?.let {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Dot(groupColor(it.color, p.inkFaint), PartSize.sm)
-                        Text(it.name, style = MaterialTheme.typography.labelSmall, color = p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 3.dp))
+                        Text(it.name, style = MaterialTheme.typography.labelSmall, color = p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = DOT_GAP))
                     }
                 }
                 if (others) Text(IssueRules.assigneeName(i.assignee, list.me, list.people), style = MaterialTheme.typography.labelSmall, color = p.inkMuted, maxLines = 1)
@@ -495,10 +495,13 @@ private fun IssueSwipeRow(i: Issue, list: IssueList, enabled: Boolean, onDone: (
 fun IssueRow(i: Issue, list: IssueList, onClick: () -> Unit) {
     val p = LocalPalette.current
     val closed = IssueRules.closed(i)
-    Row(Modifier.fillMaxWidth().background(p.surface).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.Top) {
-        Box(Modifier.padding(top = 2.dp).size(18.dp), contentAlignment = Alignment.Center) { PriorityGlyph(i.priority) }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    IconLabel(
+        icon = { PriorityGlyph(i.priority) },
+        modifier = Modifier.fillMaxWidth().background(p.surface).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        gap = 12.dp,
+        fill = true,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Text(
                     i.text, color = if (closed) p.inkFaint else p.ink, maxLines = 3, overflow = TextOverflow.Ellipsis,
@@ -518,7 +521,7 @@ fun IssueRow(i: Issue, list: IssueList, onClick: () -> Unit) {
                 i.labels.take(3).forEach { l ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Dot(groupColor(list.labels.firstOrNull { it.name == l }?.color.orEmpty(), p.inkFaint), PartSize.sm)
-                        Text(l, style = MaterialTheme.typography.labelSmall, color = p.inkFaint, maxLines = 1, modifier = Modifier.padding(start = 3.dp))
+                        Text(l, style = MaterialTheme.typography.labelSmall, color = p.inkFaint, maxLines = 1, modifier = Modifier.padding(start = DOT_GAP))
                     }
                 }
                 list.groups.firstOrNull { it.id == i.group }?.let { g ->
@@ -547,7 +550,7 @@ fun StatusGlyph(status: String) {
 fun PriorityGlyph(priority: Int) {
     val p = LocalPalette.current
     val desc = IssueRules.priorityName(priority)
-    Canvas(Modifier.size(14.dp).semantics { contentDescription = desc }) {
+    Canvas(Modifier.size(IconSize.inline).semantics { contentDescription = desc }) {
         val s = size.minDimension
         when (priority) {
             1 -> {
