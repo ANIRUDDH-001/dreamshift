@@ -553,7 +553,7 @@ test('Codex: a workspace out of credits blocks every account on it', async (t) =
     else process.env.TASKDESK_CODEX_SYSTEM_CHECK = oldCheck;
   });
   const { noteCodexWorkspace } = await import('./providers.ts');
-  const { providerLimitedUntil, checkProviderAgain } = await import('./runner.ts');
+  const { providerLimitedUntil, checkProviderAgain, returnFromLimit } = await import('./runner.ts');
   for (const id of ids) noteCodexWorkspace('sam', id, id === 'codex-ws-other' ? 'bbbbbbbbbbbbbbbb' : 'aaaaaaaaaaaaaaaa');
   t.after(() => { for (const id of ids) noteCodexWorkspace('sam', id, null); });
 
@@ -571,6 +571,12 @@ test('Codex: a workspace out of credits blocks every account on it', async (t) =
   for (const id of ['codex-ws-a', 'codex-ws-b', 'codex-ws-c']) assert.ok((providerLimitedUntil('sam', id) ?? 0) > day, `${id} is out with its workspace`);
   // An account on another workspace has its own credits: it is still tried (it fails here too, on the same fake turn).
   assert.ok(events.some((e) => e.kind === 'activity' && e.text.includes('codex-ws-other')), 'another workspace is still tried');
+
+  // A chat already on a fallback must not announce that the workspace has room again.
+  store.updateTask(task.id, { provider: 'codex-ws-other', limitFrom: { provider: 'codex-ws-a', model: '' } });
+  assert.equal(returnFromLimit(), 0);
+  assert.equal(store.getTask(task.id)!.provider, 'codex-ws-other');
+  assert.ok(!store.getEvents(task.id).some(e => e.kind === 'activity' && /has room again/.test(e.text)));
 
   // Check again on one account: the credits may be back, so the whole workspace is tried again.
   store.deleteTask(task.id);
