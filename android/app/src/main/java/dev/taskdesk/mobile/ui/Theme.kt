@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
@@ -20,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -135,7 +133,8 @@ private val TaskdeskType = Typography().let { t ->
     )
 }
 
-// Shared parts: the web's Notice, Chip, Dot and Progress (web/ui/parts.tsx) with the same names, variants and sizes.
+// Shared parts: the web's Notice and Progress (web/ui/parts.tsx) with the same names, variants and sizes; Dot, Chip,
+// Badge, Count, StatusMark and the icon sizes are in Parts.kt.
 // web/ui/parts.cases.json is the spec; PartsTest checks these against it, and scripts/tokens.mjs checks that each
 // palette colour is its web token's value (design/tokens.json, `mobile`).
 
@@ -156,20 +155,6 @@ fun Palette.part(token: String): Color? = when (token) {
     else -> null
 }
 
-enum class PartSize(val dot: Int, val chip: Int) { sm(6, 22), md(8, 26) }
-
-/** Dot: a status dot. `ok` live or done, `wait` an empty ring (not yet), `bad`, `info`, `warn`, `prio`, `muted`, `accent`. */
-enum class DotTone(val token: String, val ring: Boolean = false) {
-    ok("live"), wait("ink-faint", ring = true), bad("danger"), info("info"), warn("warn"), prio("prio"), muted("ink-faint"), accent("action")
-}
-
-@Composable
-fun Dot(tone: DotTone = DotTone.muted, size: PartSize = PartSize.md, label: String? = null, modifier: Modifier = Modifier) {
-    val c = LocalPalette.current.part(tone.token) ?: LocalPalette.current.inkFaint
-    val m = modifier.size(size.dot.dp).let { if (label != null) it.semantics { contentDescription = label } else it }
-    if (tone.ring) Box(m.border(1.5.dp, c, CircleShape)) else Box(m.background(c, CircleShape))
-}
-
 /** Progress: a track with a fill, 0–100. */
 enum class ProgressTone(val token: String) { neutral("ink"), muted("ink-muted"), accent("action"), ok("live"), info("info"), warn("warn"), bad("danger") }
 enum class ProgressSize(val height: Int) { xs(3), sm(4), md(6) }
@@ -187,28 +172,6 @@ fun Progress(value: Double?, tone: ProgressTone = ProgressTone.neutral, size: Pr
             .semantics { if (label != null) contentDescription = label; progressBarRangeInfo = ProgressBarRangeInfo((v / 100).toFloat(), 0f..1f) },
     ) {
         Box(Modifier.fillMaxWidth((v / 100).toFloat()).fillMaxHeight().clip(CircleShape).background(p.part(tone.token) ?: p.ink))
-    }
-}
-
-/** Chip: a round toggle or small action in a row of choices; `on` marks it picked. */
-object ChipColors {
-    val on = mapOf("fill" to "ink", "text" to "surface")
-    val off = mapOf("fill" to "surface", "text" to "ink-muted", "border" to "line")
-}
-
-@Composable
-fun Chip(on: Boolean = false, size: PartSize = PartSize.md, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val p = LocalPalette.current
-    val fill = p.part(if (on) ChipColors.on.getValue("fill") else ChipColors.off.getValue("fill")) ?: p.surface
-    val text = p.part(if (on) ChipColors.on.getValue("text") else ChipColors.off.getValue("text")) ?: p.ink
-    val border = if (on) fill else p.part(ChipColors.off.getValue("border")) ?: p.line
-    Box(
-        modifier.height(size.chip.dp).clip(CircleShape).background(fill).border(1.dp, border, CircleShape)
-            .selectable(selected = on, role = Role.Button, onClick = onClick)
-            .padding(horizontal = if (size == PartSize.sm) 8.dp else 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        CompositionLocalProvider(LocalContentColor provides text, LocalTextStyle provides MaterialTheme.typography.labelMedium) { content() }
     }
 }
 

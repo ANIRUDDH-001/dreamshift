@@ -2,18 +2,42 @@ package dev.taskdesk.mobile.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
+import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** The few icons the core icon set lacks (Material Symbols paths, Apache 2.0), so the app needs no extended icon library. */
 object Glyphs {
-    private fun icon(name: String, d: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
-        .addPath(addPathNodes(d), fill = SolidColor(Color.Black)).build()
+    private fun icon(name: String, vararg d: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+        .apply { d.forEach { addPath(addPathNodes(it), fill = SolidColor(Color.Black)) } }.build()
+
+    /** The ring of the outlined circle icons (check_circle_outline and the rest): 2 wide, radius 10. */
+    private const val RING = "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8 8,3.58 8,8 -3.58,8 -8,8z"
+
+    /** The same ring in eight dashes (a stroke on radius 9, as wide as [RING]). */
+    private fun dashedRing(): ImageVector {
+        val r = 9.0
+        val step = 360.0 / 8
+        val dash = step * 0.6
+        fun f(v: Double) = String.format(Locale.US, "%.3f", v)
+        val d = buildString {
+            for (i in 0 until 8) {
+                val a0 = Math.toRadians(-90 + i * step + (step - dash) / 2)
+                val a1 = a0 + Math.toRadians(dash)
+                append("M${f(12 + r * cos(a0))},${f(12 + r * sin(a0))}A${f(r)},${f(r)} 0 0,1 ${f(12 + r * cos(a1))},${f(12 + r * sin(a1))}")
+            }
+        }
+        return ImageVector.Builder("CircleDashed", 24.dp, 24.dp, 24f, 24f)
+            .addPath(addPathNodes(d), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Butt).build()
+    }
 
     val Minus = icon("Minus", "M19,13H5v-2h14v2z")
-    /** Filled arrow in a circle (arrow_circle_right): a handover offered to me in the task list. */
-    val Handover = icon("Handover", "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,16l-1.41,-1.41L12.17,13H8v-2h4.17l-1.59,-1.59L12,8l4,4 -4,4z")
+    /** An arrow in a circle (arrow_circle_right, outlined): a handover offered to me in the task list. */
+    val Handover = icon("Handover", "M2,12c0,5.52 4.48,10 10,10s10,-4.48 10,-10S17.52,2 12,2S2,6.48 2,12zM20,12c0,4.42 -3.58,8 -8,8s-8,-3.58 -8,-8s3.58,-8 8,-8S20,7.58 20,12zM12,8l-1.41,1.41L12.17,11H8v2h4.17l-1.59,1.59L12,16l4,-4L12,8z")
     /** Outlined calendar (event): the Chats screen's Scheduled tile. */
     val Event = icon("Event", "M17,12h-5v5h5v-5zM16,1v2H8V1H6v2H5c-1.11,0 -1.99,0.9 -1.99,2L3,19c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2h-1V1h-2zM19,19H5V8h14v11z")
     /** Outlined folder: a project or team folder on the Bots screen. */
@@ -59,4 +83,13 @@ object Glyphs {
     val BotTab = icon("BotTab", "M20,9V7c0,-1.1 -0.9,-2 -2,-2h-3c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5H6C4.9,5 4,5.9 4,7v2c-1.66,0 -3,1.34 -3,3s1.34,3 3,3v4c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2v-4c1.66,0 3,-1.34 3,-3S21.66,9 20,9zM18,19L6,19L6,7h12v12zM9,13c-0.83,0 -1.5,-0.67 -1.5,-1.5S8.17,10 9,10s1.5,0.67 1.5,1.5S9.83,13 9,13zM16.5,11.5c0,0.83 -0.67,1.5 -1.5,1.5s-1.5,-0.67 -1.5,-1.5S14.17,10 15,10s1.5,0.67 1.5,1.5zM8,15h8v2H8v-2z")
     val TodosTab = icon("TodosTab", "M22,7h-9v2h9V7zM22,15h-9v2h9V15zM5.54,11L2,7.46l1.41,-1.41l2.12,2.12l4.24,-4.24l1.41,1.41L5.54,11zM5.54,19L2,15.46l1.41,-1.41l2.12,2.12l4.24,-4.24l1.41,1.41L5.54,19z")
     val SettingsTab = icon("SettingsTab", "M19.43,12.98c0.04,-0.32 0.07,-0.64 0.07,-0.98 0,-0.34 -0.03,-0.66 -0.07,-0.98l2.11,-1.65c0.19,-0.15 0.24,-0.42 0.12,-0.64l-2,-3.46c-0.09,-0.16 -0.26,-0.25 -0.44,-0.25 -0.06,0 -0.12,0.01 -0.17,0.03l-2.49,1c-0.52,-0.4 -1.08,-0.73 -1.69,-0.98l-0.38,-2.65C14.46,2.18 14.25,2 14,2h-4c-0.25,0 -0.46,0.18 -0.49,0.42l-0.38,2.65c-0.61,0.25 -1.17,0.59 -1.69,0.98l-2.49,-1c-0.06,-0.02 -0.12,-0.03 -0.18,-0.03 -0.17,0 -0.34,0.09 -0.43,0.25l-2,3.46c-0.13,0.22 -0.07,0.49 0.12,0.64l2.11,1.65c-0.04,0.32 -0.07,0.65 -0.07,0.98 0,0.33 0.03,0.66 0.07,0.98l-2.11,1.65c-0.19,0.15 -0.24,0.42 -0.12,0.64l2,3.46c0.09,0.16 0.26,0.25 0.44,0.25 0.06,0 0.12,-0.01 0.17,-0.03l2.49,-1c0.52,0.4 1.08,0.73 1.69,0.98l0.38,2.65c0.03,0.24 0.24,0.42 0.49,0.42h4c0.25,0 0.46,-0.18 0.49,-0.42l0.38,-2.65c0.61,-0.25 1.17,-0.59 1.69,-0.98l2.49,1c0.06,0.02 0.12,0.03 0.18,0.03 0.17,0 0.34,-0.09 0.43,-0.25l2,-3.46c0.12,-0.22 0.07,-0.49 -0.12,-0.64l-2.11,-1.65zM17.45,11.27c0.04,0.31 0.05,0.52 0.05,0.73 0,0.21 -0.02,0.43 -0.05,0.73l-0.14,1.13 0.89,0.7 1.08,0.84 -0.7,1.21 -1.27,-0.51 -1.04,-0.42 -0.9,0.68c-0.43,0.32 -0.84,0.56 -1.25,0.73l-1.06,0.43 -0.16,1.13 -0.2,1.35h-1.4l-0.19,-1.35 -0.16,-1.13 -1.06,-0.43c-0.43,-0.18 -0.83,-0.41 -1.23,-0.71l-0.91,-0.7 -1.06,0.43 -1.27,0.51 -0.7,-1.21 1.08,-0.84 0.89,-0.7 -0.14,-1.13c-0.03,-0.31 -0.05,-0.54 -0.05,-0.74s0.02,-0.43 0.05,-0.73l0.14,-1.13 -0.89,-0.7 -1.08,-0.84 0.7,-1.21 1.27,0.51 1.04,0.42 0.9,-0.68c0.43,-0.32 0.84,-0.56 1.25,-0.73l1.06,-0.43 0.16,-1.13 0.2,-1.35h1.39l0.19,1.35 0.16,1.13 1.06,0.43c0.43,0.18 0.83,0.41 1.23,0.71l0.91,0.7 1.06,-0.43 1.27,-0.51 0.7,1.21 -1.07,0.85 -0.89,0.7 0.14,1.13zM12,8c-2.21,0 -4,1.79 -4,4s1.79,4 4,4 4,-1.79 4,-4 -1.79,-4 -4,-4zM12,14c-1.1,0 -2,-0.9 -2,-2s0.9,-2 2,-2 2,0.9 2,2 -0.9,2 -2,2z")
+    // The issue states of StatusMark (web/Issues.tsx StatusIcon, drawn as outline icons): open (an empty ring), backlog
+    // (a dashed one), in progress (half filled), in review (three quarters), canceled (a cross in a circle).
+    val Circle = icon("Circle", RING)
+    val CircleDashed = dashedRing()
+    val CircleHalf = icon("CircleHalf", RING, "M12,7L12,17A5,5 0 0,0 12,7z")
+    val CircleThreeQuarter = icon("CircleThreeQuarter", RING, "M12,7A5,5 0 1,1 7,12H12z")
+    val CancelCircle = icon("CancelCircle", "M14.59,8L12,10.59 9.41,8 8,9.41 10.59,12 8,14.59 9.41,16 12,13.41 14.59,16 16,14.59 13.41,12 16,9.41 14.59,8z", RING)
+    /** Outlined "i" in a circle (info_outline): a note callout. */
+    val Info = icon("Info", "M11,7h2v2h-2zM11,11h2v6h-2z", RING)
 }

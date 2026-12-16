@@ -548,16 +548,16 @@ function Microphones() {
             <span className="speech-mic-grip" aria-hidden="true" data-tip={tr("Drag to change the order")}>
               <I.grip />
             </span>
-            <IconButton size="xs" className="speech-mic-btn" disabled={i === 0} label={tr("Move up")} onClick={() => change(moveEntry(list, i, -1))}>
+            <IconButton size="sm" className="speech-mic-btn" disabled={i === 0} label={tr("Move up")} onClick={() => change(moveEntry(list, i, -1))}>
               <I.arrowUp />
             </IconButton>
-            <IconButton size="xs" className="speech-mic-btn down" disabled={i === list.length - 1} label={tr("Move down")} onClick={() => change(moveEntry(list, i, 1))}>
+            <IconButton size="sm" className="speech-mic-btn down" disabled={i === list.length - 1} label={tr("Move down")} onClick={() => change(moveEntry(list, i, 1))}>
               <I.arrowUp />
             </IconButton>
             {m === DEFAULT_MIC ? (
               <span className="speech-mic-btn-space" />
             ) : (
-              <IconButton size="xs" className="speech-mic-btn" label={tr("Remove {name}", { name: m })} onClick={() => change(list.filter((x) => x !== m))}>
+              <IconButton size="sm" className="close-x speech-mic-btn" label={tr("Remove {name}", { name: m })} onClick={() => change(list.filter((x) => x !== m))}>
                 <I.close />
               </IconButton>
             )}
@@ -857,7 +857,7 @@ function Languages({ s, save }: { s: SpeechStatus; save: (patch: Partial<SpeechP
           <span className="speech-word" key={code}>
             {nameOf(code)}
             {mine.length > 1 && (
-              <IconButton size="xs" className="speech-word-x" label={tr("Remove {name}", { name: nameOf(code) })} onClick={() => setLanguages(mine.filter((x) => x !== code))}>
+              <IconButton size="sm" className="close-x speech-word-x" label={tr("Remove {name}", { name: nameOf(code) })} onClick={() => setLanguages(mine.filter((x) => x !== code))}>
                 <I.close />
               </IconButton>
             )}
@@ -1011,7 +1011,7 @@ function Dictionary({ p, save }: { p: SpeechPrefs; save: (patch: Partial<SpeechP
             <span className="speech-word" key={w.term} data-tip={w.learned ? tr("Learned from a correction") : undefined}>
               {w.term}
               {w.learned && <span className="speech-word-learned" aria-label={tr("Learned from a correction")}>·</span>}
-              <IconButton size="xs" className="speech-word-x" label={tr("Remove {name}", { name: w.term })} onClick={() => void save({ words: p.words.filter((x) => x.term !== w.term) })}>
+              <IconButton size="sm" className="close-x speech-word-x" label={tr("Remove {name}", { name: w.term })} onClick={() => void save({ words: p.words.filter((x) => x.term !== w.term) })}>
                 <I.close />
               </IconButton>
             </span>
@@ -1046,7 +1046,7 @@ function Snippets({ p, save }: { p: SpeechPrefs; save: (patch: Partial<SpeechPre
       </div>
       {snippets.map((s) => (
         <SetRow key={s.cue} label={s.cue} status={s.text.length > 80 ? `${s.text.slice(0, 80)}…` : s.text}>
-          <IconButton size="xs" className="speech-word-x" label={tr("Remove {name}", { name: s.cue })} onClick={() => void save({ snippets: snippets.filter((x) => x.cue !== s.cue) })}>
+          <IconButton size="sm" className="close-x speech-word-x" label={tr("Remove {name}", { name: s.cue })} onClick={() => void save({ snippets: snippets.filter((x) => x.cue !== s.cue) })}>
             <I.close />
           </IconButton>
         </SetRow>

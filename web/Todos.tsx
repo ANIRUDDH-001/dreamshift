@@ -606,7 +606,7 @@ function GroupsDialog({ groups, onClose, onError }: { groups: TodoGroup[]; onClo
       <div className="todo-group-list">
         {list.map((g) => (
           <div key={g.id} className="todo-group-row">
-            <IconButton size="xs" className="todo-color" style={{ background: g.color }} label={tr("Next colour")} onClick={() => recolor(g)} />
+            <IconButton size="sm" className="todo-color" style={{ background: g.color }} label={tr("Next colour")} onClick={() => recolor(g)} />
             <Input aria-label={tr("Name")} defaultValue={g.name} onBlur={(e) => rename(g, e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
             <IconButton label={tr("Remove the group")} onClick={() => remove(g)}>
               <I.trash />

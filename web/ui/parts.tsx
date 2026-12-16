@@ -4,7 +4,7 @@
 // Menu) still draw from web/css/. New UI uses these instead of writing
 // `className="btn …"`, its own `role="dialog"` or its own <svg> (scripts/design-lint.mjs counts those).
 import type { ButtonHTMLAttributes, ComponentProps, HTMLAttributes, ReactNode, Ref } from "react";
-import { I } from "../icons.tsx";
+import { I, StatusGlyph } from "../icons.tsx";
 import { Button as UiButton } from "../components/ui/button.tsx";
 import { Badge as UiBadge } from "../components/ui/badge.tsx";
 import { Toggle, toggleVariants } from "../components/ui/toggle.tsx";
@@ -16,14 +16,14 @@ import { cn } from "../lib/utils.ts";
 import { useT } from "../i18n.ts";
 import { ariaKeys } from "../keys.ts";
 import { keyName, keyParts } from "./keycap.ts";
-import { badgeClass, buttonClass, cardClass, chipClass, dotClass, emptyClass, menuClass, noticeRole, progressClass, progressValue, iconButtonClass, noticeClass, type BadgeTone, type DotTone, type ProgressSize, type ProgressTone, type ButtonSize, type ButtonVariant, type IconButtonSize, type NoticeTone } from "./classes.ts";
+import { badgeClass, buttonClass, cardClass, chipClass, countClass, dotClass, emptyClass, iconRowClass, menuClass, noticeRole, progressClass, progressValue, iconButtonClass, noticeClass, statusMarkClass, type BadgeTone, type CountTone, type DotTone, type IconSize, type ProgressSize, type ProgressTone, type ButtonSize, type ButtonVariant, type IconButtonSize, type NoticeTone, type StatusMarkSize, type StatusState } from "./classes.ts";
 
 type NativeButton = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className"> & { className?: string; ref?: Ref<HTMLButtonElement> };
 
 /** A button. `variant`: primary (one per area), outline (row actions, the default), ghost (minor), danger,
  *  danger-solid. `kbd` shows its key inside the button; `tip` the tooltip (with the key, docs/ui.md). */
 const BUTTON_VARIANT = { primary: "default", outline: "outline", ghost: "ghost", danger: "destructive-ghost", "danger-solid": "destructive" } as const;
-const ICON_SIZE = { md: "icon", sm: "icon-sm", xs: "icon-xs" } as const;
+const ICON_SIZE = { md: "icon", sm: "icon-sm" } as const;
 
 export function Button({ variant = "outline", size = "md", icon, kbd, tip, busy = false, disabled, className, type = "button", children, ...rest }: NativeButton & { variant?: ButtonVariant; size?: ButtonSize; icon?: ReactNode; kbd?: string; tip?: string; /** waiting for the answer of its own click: the label shimmers, no clicks (web/css/motion.css) */ busy?: boolean }) {
   return (
@@ -36,6 +36,7 @@ export function Button({ variant = "outline", size = "md", icon, kbd, tip, busy 
 }
 
 /** A square button with only an icon: `label` is its accessible name and, unless `tip` says otherwise, its tooltip.
+ *  Two sizes: md 30 px (the default) and sm 24 px (a × that closes or removes, an action inside a row); its icon 16 px.
  *  `glass` for controls over a photo or video (the lightbox): a light see-through face on the dark media. */
 export function IconButton({ label, tip, size = "md", on, danger, glass, className, type = "button", children, ...rest }: NativeButton & { label: string; tip?: string; size?: IconButtonSize; on?: boolean; danger?: boolean; glass?: boolean }) {
   return (
@@ -58,7 +59,7 @@ export function Badge({ tone = "neutral", size = "md", className, children, titl
 export function CloseX({ label, tip, ...rest }: Omit<NativeButton, "children"> & { label?: string; tip?: string }) {
   const tr = useT();
   return (
-    <IconButton label={label ?? tr("Close")} tip={tip} size="xs" {...rest}>
+    <IconButton label={label ?? tr("Close")} tip={tip} size="sm" {...rest} className={cn("close-x", rest.className)}>
       <I.close />
     </IconButton>
   );
@@ -90,6 +91,41 @@ export function Notice({ tone = "neutral", inline = false, action, onClose, clos
  *  now. With `label` screen readers read it (and `tip` shows on hover); without, it is decoration next to words. */
 export function Dot({ tone = "muted", size = "md", pulse = false, label, tip, className }: { tone?: DotTone; size?: "sm" | "md"; pulse?: boolean; label?: string; tip?: string; className?: string }) {
   return <span className={dotClass(tone, size, pulse, className)} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })} data-tip={tip} />;
+}
+
+/** A small number next to a label: a filter's, a sidebar row's, a header's. `tone` strong (the ink fill) for what needs
+ *  the person, else neutral grey. Never red inside the app. With `label` screen readers read it ("3 need you"). */
+export function Count({ n, tone = "neutral", label, tip, className, children }: { n?: number | string; tone?: CountTone; label?: string; tip?: string; className?: string; children?: ReactNode }) {
+  return (
+    <span className={countClass(tone, className)} aria-label={label} role={label ? "img" : undefined} data-tip={tip}>
+      {children ?? n}
+    </span>
+  );
+}
+
+/** The state of a chat, task, issue, Bot, step or check in a list: one outline symbol per state, its colour from the
+ *  state (asks you info, failed danger, an approval ink, working and connected live, the rest muted). `size` 16 in
+ *  dense rows, 20 in big ones. With `label` it is announced (role img) and shows it on hover; without, it is
+ *  decoration next to words that say the state. A to-do's tick is a <Checkbox>, not a mark. */
+export function StatusMark({ state, size = 16, label, tip, className }: { state: StatusState; size?: StatusMarkSize; label?: string | null; tip?: string; className?: string }) {
+  const a11y = label ? { role: "img", "aria-label": label, title: tip === undefined ? label : undefined } : { "aria-hidden": true as const };
+  return (
+    <span className={statusMarkClass(size, className)} data-state={state} data-tip={tip} {...a11y}>
+      <StatusGlyph state={state} size={size} />
+    </span>
+  );
+}
+
+/** An icon (or a Dot, a StatusMark, an avatar) next to text, centred on the text's first line. `wrap` when the text can
+ *  take more than one line: the lead then sits in a box one line high at the top. The one way to put an icon next to
+ *  text: no margin-top or vertical-align nudges. */
+export function IconRow({ icon, wrap = false, as: Tag = "span", className, children, ...rest }: HTMLAttributes<HTMLElement> & { icon: ReactNode; wrap?: boolean; as?: "span" | "div" | "li" | "p" }) {
+  return (
+    <Tag className={iconRowClass(wrap, className)} {...rest}>
+      <span className="icon-row-lead">{icon}</span>
+      <span className="icon-row-text">{children}</span>
+    </Tag>
+  );
 }
 
 /** A bar that fills from 0 to 100 (`value`). `label` names it for screen readers (else it is decoration next to the
@@ -232,15 +268,18 @@ export function Switch({ className, ...rest }: ComponentProps<typeof UiSwitch>) 
 
 export type IconName = keyof typeof I;
 
-/** An icon from web/icons.tsx by name. With `label` it is announced (role img), else hidden from screen readers. */
-export function Icon({ name, label }: { name: IconName; label?: string }) {
+/** An icon from web/icons.tsx by name. With `label` it is announced (role img), else hidden from screen readers.
+ *  `size`: one of the three icon sizes (12 in small text, chips and badges; 16 in rows and buttons; 20 for big rows
+ *  and toolbars); without it the icon keeps the size web/icons.tsx draws it at. */
+export function Icon({ name, label, size }: { name: IconName; label?: string; size?: IconSize }) {
   const Glyph = I[name] as () => ReactNode;
+  const cls = size ? `icon s${size}` : "icon";
   return label ? (
-    <span role="img" aria-label={label} className="icon">
+    <span role="img" aria-label={label} className={cls}>
       <Glyph />
     </span>
   ) : (
-    <span aria-hidden="true" className="icon">
+    <span aria-hidden="true" className={cls}>
       <Glyph />
     </span>
   );

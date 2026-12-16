@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { inOverlay } from "./typing.ts";
 import { Page } from "./Page.tsx";
 import { I } from "./icons.tsx";
-import { Badge, Button, Card, CloseX, Chip, Dialog, Dot, Empty, Icon, IconButton, Kbd, Notice, Progress, Segmented, Select, Shimmer, Skeleton, SkeletonRows, Switch, type IconName } from "./ui.tsx";
+import { Badge, Button, Card, CloseX, Chip, Count, Dialog, Dot, Empty, Icon, IconButton, IconRow, Kbd, Notice, Progress, Segmented, Select, Shimmer, Skeleton, SkeletonRows, StatusMark, Switch, type IconName } from "./ui.tsx";
 import { Card as UiCard, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "./components/ui/card.tsx";
 import { Checkbox } from "./components/ui/checkbox.tsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/ui/collapsible.tsx";
@@ -20,7 +20,7 @@ import { RadioGroup, RadioGroupItem } from "./components/ui/radio-group.tsx";
 import { Separator } from "./components/ui/separator.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./components/ui/tooltip.tsx";
-import { BADGE_TONES, BUTTON_SIZES, BUTTON_VARIANTS, DOT_TONES, NOTICE_TONES, PROGRESS_SIZES, PROGRESS_TONES } from "./ui/classes.ts";
+import { BADGE_TONES, BUTTON_SIZES, BUTTON_VARIANTS, COUNT_TONES, DOT_TONES, ICON_SIZES, NOTICE_TONES, PROGRESS_SIZES, PROGRESS_TONES, STATUS_MARK_SIZES, STATUS_STATES } from "./ui/classes.ts";
 import { groupTokens, type TokenRow } from "./designsystem.ts";
 import { SetupRail } from "./SetupChecklist.tsx";
 import { Toast } from "./Toast.tsx";
@@ -385,9 +385,6 @@ export function DesignGallery({ onBack }: { onBack: () => void }) {
           <IconButton label={tr("Disabled")} disabled>
             <I.archive />
           </IconButton>
-          <IconButton label={tr("Extra small")} size="xs">
-            <I.plus />
-          </IconButton>
           <CloseX label={tr("Close the example")} onClick={() => {}} />
           <span className="dg-cap">{tr("icon buttons")}</span>
         </div>
@@ -402,7 +399,7 @@ export function DesignGallery({ onBack }: { onBack: () => void }) {
         </div>
       </Section>
 
-      <Section id="states" title={tr("Badges and states")}>
+      <Section id="states" title={tr("Badges and states")} note={tr("<Badge> a short state, <Dot> 8 or 6 px, <Count> a small number (never red), <StatusMark> the state of a row at 16 or 20 px, <IconRow> an icon centred on the first line of its text. Icons come in 12, 16 and 20 px.")}>
         <div className="dg-line">
           {BADGE_TONES.map((t) => (
             <Badge key={t} tone={t}>
@@ -440,6 +437,40 @@ export function DesignGallery({ onBack }: { onBack: () => void }) {
           <span className="dg-check dg-progress">
             <Progress tone="info" value={70} moving /> moving
           </span>
+        </div>
+        <div className="dg-line">
+          {COUNT_TONES.map((t) => (
+            <span key={t} className="dg-check">
+              <Count n={3} tone={t} /> {t}
+            </span>
+          ))}
+          <Chip on={false}>
+            {tr("Mine")} <Count n={12} />
+          </Chip>
+        </div>
+        {STATUS_MARK_SIZES.map((z) => (
+          <div key={z} className="dg-line">
+            {STATUS_STATES.map((st) => (
+              <span key={st} className="dg-check" data-tip={st}>
+                <StatusMark state={st} size={z} label={st} /> {z === 16 ? st : null}
+              </span>
+            ))}
+            <span className="dg-cap">{z}</span>
+          </div>
+        ))}
+        <div className="dg-line">
+          {ICON_SIZES.map((z) => (
+            <span key={z} className="dg-check">
+              <Icon name="archive" size={z} /> {z}
+            </span>
+          ))}
+        </div>
+        <div className="dg-stack">
+          <IconRow icon={<StatusMark state="question" />}>{tr("Needs you")}</IconRow>
+          <IconRow icon={<Dot tone="ok" />}>{tr("Connected")}</IconRow>
+          <IconRow wrap icon={<Icon name="info" size={16} />} className="dg-wrap">
+            {tr("A longer text that wraps onto a second line keeps its icon centred on the first line, at every width and text size.")}
+          </IconRow>
         </div>
         <div className="dg-line">
           <Kbd>⌘K</Kbd>
