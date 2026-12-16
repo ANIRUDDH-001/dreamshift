@@ -78,12 +78,27 @@ export type LoopOptions = LoopHooks & {
 
 export type LoopResult = { lastText: string; steps: number; stopped: 'end' | 'max_steps' | 'aborted'; sessionId: string };
 
-/** An API answered with an error status: the runner maps 402/429 and quota texts to a limit. */
+/** An API answered with an HTTP or stream error. Preserve retry timing before shortening its display text. */
 export class LoopHttpError extends Error {
   status: number;
-  constructor(status: number, body: string) {
+  resetsAt: number | null;
+  budget: boolean;
+
+  constructor(status: number, body: string, retryAfter?: string | null) {
     super(`HTTP ${status}: ${body.slice(0, 500)}`);
     this.status = status;
+    let metadata: { limit_source?: unknown; resets_at?: unknown } | undefined;
+    try {
+      const error = JSON.parse(body)?.error;
+      metadata = error?.metadata ?? error;
+    } catch {}
+    const now = Date.now();
+    const retry = retryAfter?.trim();
+    const headerReset = retry && /^\d+$/.test(retry) ? now + Number(retry) * 1000 : Date.parse(retry ?? '');
+    const budgetReset = typeof metadata?.resets_at === 'string' ? Date.parse(metadata.resets_at) : NaN;
+    const reset = Math.max(Number.isFinite(headerReset) ? headerReset : 0, Number.isFinite(budgetReset) ? budgetReset : 0);
+    this.resetsAt = reset > now ? reset : null;
+    this.budget = status === 403 && (typeof metadata?.limit_source === 'string' || /budget|limit exceeded|spend(?:ing)? limit/i.test(body));
   }
 }
 
@@ -181,7 +196,7 @@ export async function complete(o: Pick<LoopOptions, 'baseUrl' | 'apiKey' | 'head
         await sleep(1000 * 2 ** attempt, o.signal);
         continue;
       }
-      throw new LoopHttpError(res.status, text);
+      throw new LoopHttpError(res.status, text, res.headers.get('retry-after'));
     }
     try {
       return await readStream(res, o.model);
@@ -234,7 +249,7 @@ async function readStream(res: Response, model: string): Promise<Answer> {
   let id = '';
   let usedModel = model;
   const take = (c: Chunk) => {
-    if (c.error) throw new LoopHttpError(Number(c.error.code) || 500, c.error.message ?? JSON.stringify(c.error));
+    if (c.error) throw new LoopHttpError(Number(c.error.code) || 500, JSON.stringify({ error: c.error }), res.headers.get('retry-after'));
     if (c.id) id = c.id;
     if (c.model) usedModel = c.model;
     for (const ch of c.choices ?? []) {

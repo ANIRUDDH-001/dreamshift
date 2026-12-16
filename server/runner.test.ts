@@ -80,6 +80,7 @@ if [ "$mode" = codex ]; then
     exit 1
   fi
 fi
+if [ "$mode" = codex ] && [[ " $* " == *" app-server "* ]] && [ ! -f "$L/$user/app-server.cjs" ]; then exit 1; fi
 printf '%s\\n' "$user" "$mode" "$unit" "$@" > "$L/$unit.args"
 echo "$mode" >> "$L/$unit.starts"
 n=0 account= shared=
@@ -102,7 +103,8 @@ if [ "$mode" = kit ] && [ "$2" = codex-usage ]; then
   shift
   HOME="$L/$user" CODEX_HOME="$L/$user/.codex" exec '${process.execPath}' '${path.resolve(import.meta.dirname, '../kit/bin/taskdesk')}' "$@"
 fi
-if [ "$mode" = codex ] && [ "$2" = app-server ] && [ -f "$L/$user/app-server.cjs" ]; then
+if [ "$mode" = codex ] && [ "$2" = app-server ]; then
+  [ -f "$L/$user/app-server.cjs" ] || exit 1
   if [ -f "$L/expected-account" ] && [ "$account" != "$(cat "$L/expected-account")" ]; then exit 1; fi
   exec '${process.execPath}' "$L/$user/app-server.cjs"
 fi
@@ -156,6 +158,9 @@ fs.writeFileSync(path.join(data, 'people.json'), JSON.stringify({ people: [perso
 fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ name: 'Server' }));
 
 const store = await import('./store.ts');
+// Fake turns never consume a server slot. Keep them independent of the test host’s memory pressure.
+const { placementDeps } = await import('./placement.ts');
+placementDeps.load = () => ({ cpus: 4, cpuPct5: 0, memAvailableMb: 8192, memTotalMb: 8192, psiFull60: 0 });
 afterEach(() => {
   for (const task of store.listTasks()) store.deleteTask(task.id);
 });
@@ -548,11 +553,9 @@ test('Codex: a workspace out of credits blocks every account on it', async (t) =
     else process.env.TASKDESK_CODEX_SYSTEM_CHECK = oldCheck;
   });
   const { noteCodexWorkspace } = await import('./providers.ts');
-  const { providerLimitedUntil, checkProviderAgain, sameWorkspace } = await import('./runner.ts');
-  const { getProvider } = await import('./providers.ts');
+  const { providerLimitedUntil, checkProviderAgain } = await import('./runner.ts');
   for (const id of ids) noteCodexWorkspace('sam', id, id === 'codex-ws-other' ? 'bbbbbbbbbbbbbbbb' : 'aaaaaaaaaaaaaaaa');
   t.after(() => { for (const id of ids) noteCodexWorkspace('sam', id, null); });
-  assert.deepEqual(sameWorkspace(getProvider('codex-ws-a'), 'sam').map((p) => p.id), ['codex-ws-a', 'codex-ws-b', 'codex-ws-c']);
 
   const task = store.createTask({ prompt: 'p', cwd: work, model: '', provider: 'codex-ws-a', owner: 'sam' });
   const prefix = path.join(log, unitForTask(task.id));
@@ -564,7 +567,7 @@ test('Codex: a workspace out of credits blocks every account on it', async (t) =
   assert.ok(!events.some((e) => e.kind === 'activity' && /codex-ws-[bc]/.test(e.text)), 'no hop to an account of the same workspace');
   assert.notEqual(store.getTask(task.id)!.provider, 'codex-ws-b');
   assert.notEqual(store.getTask(task.id)!.provider, 'codex-ws-c');
-  const day = Date.now() + 20 * 3_600_000;
+  const day = Date.now() + 30 * 86_400_000;
   for (const id of ['codex-ws-a', 'codex-ws-b', 'codex-ws-c']) assert.ok((providerLimitedUntil('sam', id) ?? 0) > day, `${id} is out with its workspace`);
   // An account on another workspace has its own credits: it is still tried (it fails here too, on the same fake turn).
   assert.ok(events.some((e) => e.kind === 'activity' && e.text.includes('codex-ws-other')), 'another workspace is still tried');
@@ -581,7 +584,7 @@ test('ACP errors: the agent\'s reason from JSON-RPC data, stderr cut at a line s
   assert.equal(acpErrorDetail(err('Weekly credits used up. Resets Mon.')), 'Internal error: Weekly credits used up. Resets Mon.');
   assert.equal(acpErrorDetail(err({ message: 'rate limit exceeded' })), 'Internal error: rate limit exceeded');
   assert.equal(acpErrorDetail(err({ details: 'model not found' })), 'Internal error: model not found');
-  assert.equal(acpErrorDetail(err({ code: 7 })), 'Internal error: {"code":7}');
+  assert.equal(acpErrorDetail(err({ token: 'private' })), 'Internal error');
   assert.equal(acpErrorDetail(err(undefined)), 'Internal error');
   assert.equal(acpErrorDetail(new Error('ACP agent exited (exit 1)')), 'ACP agent exited (exit 1)');
   const log = `${'x'.repeat(280)} started\nINFO session ready\nERROR internal error: (quota exceeded)\n`;

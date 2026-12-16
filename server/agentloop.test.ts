@@ -14,7 +14,7 @@ import { until } from './testuntil.ts';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-loop-'));
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-type Reply = { text?: string; calls?: { name: string; args: unknown }[]; usage?: { prompt: number; completion: number }; status?: number; plain?: boolean; raw?: unknown[]; finish?: string; hang?: boolean };
+type Reply = { text?: string; calls?: { name: string; args: unknown }[]; usage?: { prompt: number; completion: number }; status?: number; retryAfter?: string; plain?: boolean; raw?: unknown[]; finish?: string; hang?: boolean };
 type Req = { messages: Msg[]; tools?: { function: { name: string } }[]; model: string; stream: boolean; usage?: unknown };
 
 /** A fake chat completions server: answers from `script` in order (streamed as SSE), records every request. */
@@ -28,7 +28,7 @@ async function fakeServer(script: Reply[]) {
       seen.push({ req: JSON.parse(body) as Req, auth: req.headers.authorization, url: req.url ?? '' });
       const r = script[n++] ?? { text: 'done' };
       if (r.status) {
-        res.writeHead(r.status, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { message: 'Insufficient credits' } }));
+        res.writeHead(r.status, { 'content-type': 'application/json', ...(r.retryAfter ? { 'retry-after': r.retryAfter } : {}) }).end(JSON.stringify({ error: { message: 'Insufficient credits' } }));
         return;
       }
       const id = `gen-${n}`;
@@ -205,6 +205,23 @@ test('a manual /compact only compacts; errors carry their status', async () => {
   assert.equal(n, 1);
   await assert.rejects(askOnce({ baseUrl: s.url, model: 'm' }, 'sys', 'hi'), (e) => e instanceof LoopHttpError && e.status === 402);
   await s.close();
+});
+
+test('API errors preserve Retry-After and structured budget resets', async (t) => {
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const s = await fakeServer([{ status: 429, retryAfter: '90' }]);
+  try {
+    await assert.rejects(askOnce({ baseUrl: s.url, model: 'm' }, 'sys', 'hi'),
+      (e) => e instanceof LoopHttpError && e.status === 429 && e.resetsAt === now + 90_000 && !e.budget);
+  } finally {
+    await s.close();
+  }
+  const resetsAt = now + 3600_000;
+  const error = new LoopHttpError(403, JSON.stringify({ error: { message: 'x'.repeat(600), metadata: { limit_source: 'workspace', resets_at: new Date(resetsAt).toISOString() } } }));
+  assert.equal(error.budget, true);
+  assert.equal(error.resetsAt, resetsAt);
+  assert.equal(new LoopHttpError(403, '{"error":{"message":"Forbidden"}}').budget, false);
 });
 
 test('ownLoop: the setting, the env switch, and Claude Code missing', async () => {

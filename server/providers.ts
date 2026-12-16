@@ -1861,7 +1861,7 @@ async function computeProviderStatus(p: Provider, person?: string | null): Promi
     if (checked.result.ok && (checked.source || !perPerson())) {
       const identity = await codexRpc(bin, checked.source, 'account/read', 6_000, account);
       const email = providerEmail((identity as { account?: { email?: unknown } } | null)?.account?.email);
-      noteCodexWorkspace(person, p.id, await codexWorkspace(checked.source, account));
+      noteCodexWorkspace(checked.source, p.id, await codexWorkspace(checked.source, account));
       const plan = chatgptPlanName(codexPlans.get(planKey(checked.source, account))?.plan);
       const from = checked.shared && checked.source ? { sharedFrom: checked.source } : {};
       const mark = checked.source ? { limitOn: checked.source, ...(checked.hits.length ? { limitHits: checked.hits } : {}) } : {};

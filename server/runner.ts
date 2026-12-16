@@ -111,7 +111,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { Acp, Updates, GOOGLE_VERIFICATION, agyLoginArgs, agyBin, agySupportsSteer, isAcpSteerDeclined, allowPermission, guardedPermission, googleModels, bridgeServer, BRIDGE, readOnlyPermission, type AcpChild, type AcpPromptResult } from './antigravity.ts';
 import { agentSpec, wrapperMode, antigravityModel, fullAccessCalls, lowReasoningCalls, modelCall, readOnlyCalls, resumeWay, sessionModels, traitCalls, withConfig, withInstructions, type AcpAgentSpec, type AcpCall, type AcpSession } from './acpagents.ts';
 import { acpSpawn, remember } from './acpprobe.ts';
-import { type Provider, KINDS, accountOf, accountsOf as providerAccountsOf, codexWorkspace, codexWorkspaceOf, noteCodexWorkspace, baseIdOf, knownAccountEmails, orderedAccountsOf, agentKeyEnv, cannotRunText, claudeCannotRun, refusedModel, codexAccountEnv, agyRun, needsKey, providerStatus, providerModels, loginCommandsOf, signedInQuiet, tierModelsFor, claudeEnv, claudeSettings, codexBin, codexCli, credentialToUse, elsewhereProblem, engineOf, getProvider, runsElsewhere, listProviders, ownerSession, portableSession, readKey, readKeyFor, readSharedKeyFor } from './providers.ts';
+import { type Provider, KINDS, accountOf, accountsOf as providerAccountsOf, codexWorkspace, codexWorkspaceOf, noteCodexWorkspace, baseIdOf, knownAccountEmails, orderedAccountsOf, agentKeyEnv, cannotRunText, claudeCannotRun, refusedModel, codexAccountEnv, agyRun, needsKey, providerStatus, providerModels, loginCommandsOf, signedInQuiet, tierModelsFor, claudeEnv, claudeSettings, codexBin, codexCli, credentialToUse, loginCredentials, elsewhereProblem, engineOf, getProvider, runsElsewhere, listProviders, ownerSession, portableSession, readKey, readKeyFor, readSharedKeyFor } from './providers.ts';
 import { blocksReloginProvider, codexReloginTargets, reloginRunner, requestCodexRelogin } from './relogin.ts';
 import { LimitBook, byRoom, cappedUntil, exhaustedUntil, limitMarkOf, limitNote, moveUpTarget, walkOrder, quotaText, resetsAt, resetsIn, roomOf, signedOutError } from './fallback.ts';
 import { autoSwitchOf, looksReady, providersInOrder, smallAskProvider, subscriptionOf, subscriptionsFor } from './modelready.ts';
@@ -215,7 +215,7 @@ function saveLimits() {
     limitsSave = null;
     try {
       const tmp = `${LIMITS_FILE}.${process.pid}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify({ limits: providerLimits.entries(), credits: [...creditsOut].map(([k, w]) => [k, [...w]]) }), { mode: 0o600 });
+      fs.writeFileSync(tmp, JSON.stringify({ limits: providerLimits.entries(), credits: [...creditsOut], signedOut: signedOutLimits.entries() }), { mode: 0o600 });
       fs.renameSync(tmp, LIMITS_FILE);
     } catch {}
   }, 200);
@@ -223,70 +223,72 @@ function saveLimits() {
 }
 const providerLimits = new LimitBook(saveLimits);
 /** Only a sign-in stop may be lifted before its runtime limit expires. */
-const signedOutLimits = new LimitBook();
+const signedOutLimits = new LimitBook(saveLimits);
 /** Short-lived cooldown for providers whose live status reported 0 % room left, so exhausted accounts ahead in the
  *  fallback order are not re-probed on every task or tick. Kept separate from `providerLimits` so UI reset times stay untouched. */
 const probeExhausted = new LimitBook();
-/** Codex accounts whose ChatGPT workspace ran out of credits ("Your workspace is out of credits"): the credits are the
- *  workspace's, so one hit blocks every Codex account of that workspace in `providerLimits` (`markCreditsOut`). Per
- *  owner and provider id, the credentials it marked there, so "Check again" or a turn that worked lifts exactly those. */
-const creditsOut = new Map<string, Set<string | null>>();
+/** Keep workspace stops separate from timed limits. A refill does not reset a member's spend cap or usage window.
+ *  Each credential points to its group even after a restart, before the first status probe. */
+const creditsOut = new Map<string, string>();
+const creditsKey = (source: string | null, id: string) => `${source ?? ''}\0${id}`;
 try {
-  const saved = JSON.parse(fs.readFileSync(LIMITS_FILE, 'utf8')) as { limits?: unknown; credits?: unknown };
+  const saved = JSON.parse(fs.readFileSync(LIMITS_FILE, 'utf8'));
   providerLimits.load(saved.limits);
-  if (Array.isArray(saved.credits)) for (const e of saved.credits) if (Array.isArray(e) && typeof e[0] === 'string' && Array.isArray(e[1])) creditsOut.set(e[0], new Set(e[1].filter((w: unknown) => w === null || typeof w === 'string')));
+  signedOutLimits.load(saved.signedOut);
+  if (Array.isArray(saved.credits)) {
+    for (const e of saved.credits) {
+      if (Array.isArray(e) && typeof e[0] === 'string' && typeof e[1] === 'string') creditsOut.set(e[0], e[1]);
+    }
+  }
 } catch {}
-const creditsKey = (owner: string | null, id: string) => `${owner ?? ''}\u0000${id}`;
-/** A Codex limit that says the workspace's credits are gone, not a usage window. */
-export const CREDITS_OUT = /out of credits|credit balance|refill/i;
-/** A Codex limit at the spend cap set for this one member ("You hit your spend cap set …"): this sign-in only. */
-export const SPEND_CAP = /hit your spend cap/i;
-/** How long a workspace without credits stays out when no reset time came with it. */
-const CREDITS_OUT_MS = 24 * 3_600_000;
+const CREDITS_OUT = /out of credits|credit balance|refill/i;
+const SPEND_CAP = /hit your spend cap/i;
+const creditBlocked = (source: string | null, id: string) => creditsOut.has(creditsKey(source, id));
+const runtimeBlocked = (source: string | null, id: string) => creditBlocked(source, id) || providerLimits.limited(source, id);
+const blockedFor = (p: Provider, person: string | null, source: string | null) =>
+  providerLimits.limited(source, p.id) || (p.kind === 'codex' && subscriptionOf(p, person) && creditBlocked(source, p.id));
 
-/** The Codex accounts on the same ChatGPT workspace as `from` for `owner` (`codexWorkspaceOf`, read by the status
- *  check or `markCreditsOut`), `from` itself first. A workspace not known: only `from`. */
-export function sameWorkspace(from: Provider, owner: string | null, list: Provider[] = listProviders()): Provider[] {
-  const ws = from.kind === 'codex' ? codexWorkspaceOf(owner, from.id) : undefined;
-  if (!ws) return [from];
-  return [from, ...list.filter((p) => p.kind === 'codex' && p.id !== from.id && codexWorkspaceOf(owner, p.id) === ws)];
-}
-
-/** A Codex workspace ran out of credits: every account on it is out until `until` (or "Check again", or a turn that
- *  worked), so the fallback, `pickAccount` and `returnFromLimit` skip them all instead of trying them one by one.
- *  `who`: the credential the failed turn ran on (marked already; asking `accountSource` again would give the next one).
- *  Accounts whose workspace no status check has read yet (a restart, never opened) are read first. */
-export async function markCreditsOut(from: Provider, owner: string | null, who: string | null, until: number, workspace = true) {
-  const add = (p: Provider, source: string | null) => {
-    providerLimits.mark(source, p.id, until);
-    const k = creditsKey(owner, p.id);
-    creditsOut.set(k, (creditsOut.get(k) ?? new Set()).add(source));
-    saveLimits();
-  };
-  add(from, who);
-  if (!workspace) return;
-  const codex = listProviders().filter((p) => p.kind === 'codex');
-  await Promise.all([from, ...codex].filter((p, i, all) => all.indexOf(p) === i && !codexWorkspaceOf(owner, p.id)).map(async (p) => {
-    noteCodexWorkspace(owner, p.id, await codexWorkspace(p.id === from.id ? who : accountSource(p, owner), accountOf(p)));
+/** Check all eligible credentials, including shared sign-ins behind the current one. Never read a ChatGPT
+ *  workspace for a metered API key or a custom endpoint. */
+async function markCreditsOut(from: Provider, owner: string | null, who: string | null) {
+  const key = creditsKey(who, from.id);
+  creditsOut.set(key, key);
+  saveLimits();
+  const candidates = listProviders().filter(p => p.kind === 'codex' && subscriptionOf(p, owner)).flatMap(p => {
+    const sources = loginCredentials(p, owner).map(c => c.source);
+    return (sources.length ? sources : [owner]).map(source => ({ p, source }));
+  });
+  const accounts = await Promise.all([{ p: from, source: who }, ...candidates].map(async ({ p, source }) => {
+    const ws = codexWorkspaceOf(source, p.id) ?? await codexWorkspace(source, accountOf(p));
+    return { key: creditsKey(source, p.id), ws };
   }));
-  for (const p of sameWorkspace(from, owner).slice(1)) add(p, accountSource(p, owner));
-}
-
-/** The credits are back (a turn worked, or "Check again"): lift the credit stop on every account of that workspace. */
-function clearCreditsOut(from: Provider, owner: string | null) {
-  for (const p of sameWorkspace(from, owner)) {
-    const k = creditsKey(owner, p.id);
-    for (const who of creditsOut.get(k) ?? []) providerLimits.clear(who, p.id);
-    if (creditsOut.delete(k)) saveLimits();
+  if (creditsOut.get(key) !== key) return; // Check again or a successful turn while reading the accounts.
+  const workspace = accounts[0].ws;
+  if (workspace) {
+    for (const account of accounts) if (account.ws === workspace) creditsOut.set(account.key, workspace);
+    saveLimits();
   }
 }
-/** When a provider's runtime limit ends for this person (ms), or null when it is not limited. */
-export const providerLimitedUntil = (person: string | null | undefined, provider: string): number | null => providerLimits.until(person ?? null, provider);
+
+function clearCreditsOut(from: Provider, source: string | null) {
+  const group = creditsOut.get(creditsKey(source, from.id));
+  if (!group) return;
+  for (const [k, value] of creditsOut) if (value === group) creditsOut.delete(k);
+  saveLimits();
+}
+
+/** The account status API expresses a stop as a timestamp. Workspace stops have no scheduled reset. */
+export const providerLimitedUntil = (person: string | null | undefined, provider: string): number | null =>
+  creditBlocked(person ?? null, provider) ? Date.UTC(9999, 0) : providerLimits.until(person ?? null, provider);
 
 /** Whose credential `person` would run on `p`: a shared grant's source when that is the sign-in with room, else the
  *  person. Limits are stored on that source, so a full window blocks every member of the same credential. */
 function accountSource(p: Provider, person: string | null): string | null {
-  const blocked = (source: string) => providerLimits.limited(source, p.id) || probeExhausted.limited(source, p.id);
+  if (p.key) {
+    const key = readSharedKeyFor(p, person);
+    if (key.key) return key.sharedFrom ?? person;
+  }
+  const blocked = (source: string) => blockedFor(p, person, source) || probeExhausted.limited(source, p.id);
   return credentialToUse(p, person, blocked)?.source ?? person;
 }
 
@@ -295,7 +297,7 @@ function sharedLinux(p: Provider, person: string): string | undefined {
   if (!wrapperHasSharedFrom()) return undefined;
   // An ACP agent whose sign-in file is not named cannot be copied. Its status still runs as the source.
   if (p.kind === 'acp' && !agentSpec(p.agent)?.authFiles?.length) return undefined;
-  const blocked = (source: string) => providerLimits.limited(source, p.id) || probeExhausted.limited(source, p.id);
+  const blocked = (source: string) => runtimeBlocked(source, p.id) || probeExhausted.limited(source, p.id);
   const c = credentialToUse(p, person, blocked);
   return c?.shared ? c.linuxUser : undefined;
 }
@@ -348,7 +350,9 @@ export function noteProviderStatus(person: string | null | undefined, st: Provid
  *  probe, so the next status check and turn decide afresh; tasks that wait for an account go on. */
 export function checkProviderAgain(person: string | null | undefined, id: string): void {
   const who = person ?? null;
-  clearCreditsOut(getProvider(id), who);
+  const provider = getProvider(id);
+  clearCreditsOut(provider, who);
+  for (const c of loginCredentials(provider, who)) clearCreditsOut(provider, c.source);
   providerLimits.clear(who, id);
   probeExhausted.clear(who, id);
   void resumeOnFallback();
@@ -357,7 +361,7 @@ export function checkProviderAgain(person: string | null | undefined, id: string
 /** Can a new turn of this person run on Claude now? Server: a usable account. Mac: a login whose limit is not hit. */
 function claudeReadyFor(person: string | null): boolean {
   if (isServer()) return isMultiplayer() ? !!person && accountReadyFor(person) : serverAccountReady();
-  return claudeConfigured(person) && !providerLimits.limited(person, 'claude');
+  return claudeConfigured(person) && !runtimeBlocked(person, 'claude');
 }
 
 /** Resolves to `fallback` when `p` takes longer than `ms`. */
@@ -428,7 +432,7 @@ async function pickSubscription(task: Task, except: string | null, retrySignedOu
   const ok = (p: Provider) => {
     // A restored sign-in is the one exception to the cooldown: the live check below must be allowed to retry the same
     // account, or a task with no other subscription would wait for a message even after its automatic re-login worked.
-    if ((p.id === except && !retry(p)) || isDuplicateSlot(p, person) || sameAsExcept(p) || blocksReloginProvider(task, p) || skips(task, p.id) || (!retry(p) && providerLimits.limited(accountSource(p, person), p.id)) || probeExhausted.limited(accountSource(p, person), p.id)) return false;
+    if ((p.id === except && !retry(p)) || isDuplicateSlot(p, person) || sameAsExcept(p) || blocksReloginProvider(task, p) || skips(task, p.id) || (retry(p) ? (p.kind === 'codex' && subscriptionOf(p, person) && creditBlocked(accountSource(p, person), p.id)) : blockedFor(p, person, accountSource(p, person))) || probeExhausted.limited(accountSource(p, person), p.id)) return false;
     if (!fitsTask(p, task)) return false;
     return p.kind === 'claude' ? claudeReadyFor(person) : looksReady(p, person);
   };
@@ -446,7 +450,7 @@ async function pickSubscription(task: Task, except: string | null, retrySignedOu
       preferred = prefProvider;
     } else if (prefProvider) {
       const src = accountSource(prefProvider, person);
-      const out = prefProvider.kind === 'claude' ? !claudeReadyFor(person) : !looksReady(prefProvider, person) || providerLimits.limited(src, prefProvider.id) || probeExhausted.limited(src, prefProvider.id);
+      const out = prefProvider.kind === 'claude' ? !claudeReadyFor(person) : !looksReady(prefProvider, person) || blockedFor(prefProvider, person, src) || probeExhausted.limited(src, prefProvider.id);
       if (out) endPreference(person, prefProvider.id);
     }
   }
@@ -529,7 +533,7 @@ function pickAccount(task: Task): Task {
   const pref = getSettings(person).preferredAccount;
   const first = task.route || task.limitFrom ? current.id : pref?.agent === baseIdOf(current.id) ? pref.account : undefined;
   if (first) accounts.sort((a, b) => Number(b.id === first) - Number(a.id === first));
-  const next = accounts.find((a) => !isDuplicateSlot(a, person) && !blocksReloginProvider(task, a) && !providerLimits.limited(accountSource(a, person), a.id) && !probeExhausted.limited(accountSource(a, person), a.id) && !skips(task, a.id) && fitsTask(a, task) && looksReady(a, person));
+  const next = accounts.find((a) => !isDuplicateSlot(a, person) && !blocksReloginProvider(task, a) && !blockedFor(a, person, accountSource(a, person)) && !probeExhausted.limited(accountSource(a, person), a.id) && !skips(task, a.id) && fitsTask(a, task) && looksReady(a, person));
   if (!next || next.id === current.id) return task;
   updateTask(task.id, { provider: next.id });
   activity(task.id, 'account', `${getProvider(baseIdOf(next.id)).name} account ${next.name}`);
@@ -1276,6 +1280,8 @@ type Run = {
   lostTimer?: NodeJS.Timeout;
   /** Server mode: the Claude account this session runs on (its usage limits count for that account). */
   account?: string | null;
+  /** Credential selected when Codex started, before another turn may have marked it as limited. */
+  codexSource?: string | null;
   /** Multiplayer: the systemd unit the session runs in (stop goes through the run-as wrapper). */
   unit?: string;
   /** Multiplayer: why the run-as wrapper refused to start the session (its "taskdesk-as: …" line), and when its
@@ -3110,16 +3116,20 @@ function codexEnv(useServiceKey: boolean, task: Task) {
   return env;
 }
 
-type CodexAccount = { owner: Person | null; key: string | null; sharedFrom?: string; account?: string };
+type CodexAccount = { owner: Person | null; key: string | null; sharedFrom?: string; account?: string; source?: string | null };
 
 // Exec and the app server need the same Codex home to see the same threads.
 function codexAccount(task: Task, p: Provider): CodexAccount {
   const owner = isMultiplayer() ? taskOwner(task) : null;
-  const key = readSharedKeyFor(p, owner?.id ?? null).key;
+  const { key, sharedFrom: keySource } = readSharedKeyFor(p, owner?.id ?? null);
   // An incognito task has its own CODEX_HOME in the box. Only the API key goes in.
   if (task.incognito) return { owner, key };
-  const sharedFrom = owner && !key ? sharedLinux(p, owner.id) : undefined;
-  return { owner, key, sharedFrom, account: accountOf(p) };
+  const person = owner?.id ?? task.owner ?? null;
+  const login = owner && !key && wrapperHasSharedFrom()
+    ? credentialToUse(p, person, source => runtimeBlocked(source, p.id) || probeExhausted.limited(source, p.id))
+    : null;
+  const sharedFrom = login?.shared ? login.linuxUser : undefined;
+  return { owner, key, sharedFrom, account: accountOf(p), source: keySource ?? login?.source ?? person };
 }
 
 // The wrapper copies a shared sign-in into the task owner's own Codex home for that account.
@@ -3211,13 +3221,7 @@ export function acpErrorDetail(e: unknown): string {
   const message = typeof err?.message === 'string' && err.message ? err.message : String(e);
   const d = err?.data as { message?: unknown; details?: unknown; error?: { message?: unknown } } | string | undefined | null;
   const pick = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
-  let extra = typeof d === 'string' ? pick(d) : d && typeof d === 'object' ? (pick(d.message) ?? pick(d.details) ?? pick(d.error?.message)) : undefined;
-  if (!extra && d && typeof d === 'object') {
-    try {
-      const json = JSON.stringify(d);
-      if (json && json !== '{}') extra = json;
-    } catch {}
-  }
+  const extra = typeof d === 'string' ? pick(d) : d && typeof d === 'object' ? (pick(d.message) ?? pick(d.details) ?? pick(d.error?.message)) : undefined;
   const text = extra && !message.includes(extra) ? `${message}: ${extra}` : message;
   return text.length > 500 ? `${text.slice(0, text.lastIndexOf(' ', 500) > 400 ? text.lastIndexOf(' ', 500) : 500)}…` : text;
 }
@@ -3354,6 +3358,7 @@ async function codexTurn(task: Task, run: Run, provider: Provider, message: stri
   // Incognito (incognito.ts): no connectors, no taskdesk tools, no instructions; the box's home is the folder.
   const incog = !!task.incognito;
   const selected = codexAccount(task, provider);
+  run.codexSource = selected.source;
   const home = codexTurnHome(selected);
   const closeToNextTurn = () => {
     run.inbox.late.unshift(...run.inbox.held.splice(0), ...run.inbox.takeUnsent());
@@ -4055,14 +4060,12 @@ async function runLoopTurn(task: Task, run: Run, provider: Provider, message: st
       return;
     }
     const text = (e as Error).message;
-    const status = e instanceof LoopHttpError ? e.status : 0;
-    // OpenRouter answers a key's, a guardrail's or a workspace's budget with 403 (`limit_source`, `resets_at`): a limit
-    // with its reset, not a key that does not work.
-    const budget = status === 403 && /limit_source|budget|limit exceeded|spend(?:ing)? limit/i.test(text);
-    if (status === 402 || status === 429 || budget || LIMIT_TEXT.test(text) || LIMIT_ERROR.test(text)) {
+    const failure = e instanceof LoopHttpError ? e : null;
+    const status = failure?.status ?? 0;
+    if (status === 402 || status === 429 || failure?.budget || LIMIT_TEXT.test(text) || LIMIT_ERROR.test(text)) {
       const ms = resetsIn(text);
-      const at = Date.parse(text.match(/"resets?_at"\s*:\s*"([^"]+)"/)?.[1] ?? '');
-      run.outcome.limit = { text: `${provider.name}: ${text}`.slice(0, 300), resetsAt: ms ? Date.now() + ms : at > Date.now() ? at : null };
+      const reset = Math.max(failure?.resetsAt ?? 0, ms ? Date.now() + ms : 0);
+      run.outcome.limit = { text: `${provider.name}: ${text}`.slice(0, 300), resetsAt: reset || null };
     } else if (status === 401 || status === 403) run.outcome.error = `${provider.name} refused the key (${text.slice(0, 200)}). Check the key in Settings › AI providers.`;
     else run.outcome.error = text.startsWith(provider.name) ? text : `${provider.name}: ${text}`;
   } finally {
@@ -4563,7 +4566,7 @@ async function acpTurnEnd(task: Task, run: Run, provider: Provider, flavor: AcpF
       // The line that says it, else the agent's reason: never a cut-off log line.
       const line = text.split('\n').map((l) => l.trim()).find((l) => LIMIT_TEXT.test(l) || LIMIT_ERROR.test(l) || quotaText(l) || ACP_LIMIT.test(l)) ?? detail;
       run.outcome.limit = { text: line.slice(0, 300), resetsAt: ms ? Date.now() + ms : null };
-    } else run.outcome.error = detail;
+    } else run.outcome.error = detail === 'Internal error' && tail ? `Internal error: ${tail}` : detail;
   } finally {
     run.abort.signal.removeEventListener('abort', stop);
     const child = t.child();
@@ -5656,8 +5659,10 @@ async function settleTurn(taskId: string, run: Run) {
     transientTries.delete(taskId);
   } else if (!outcome.error && !outcome.limit) {
     transientTries.delete(taskId);
-    providerLimits.clear(accountSource(getProvider(task.provider), task.owner ?? null), task.provider || 'claude');
-    clearCreditsOut(getProvider(task.provider), task.owner ?? null);
+    const provider = getProvider(task.provider);
+    const source = run.codexSource === undefined ? accountSource(provider, task.owner ?? null) : run.codexSource;
+    providerLimits.clear(source, provider.id);
+    if (provider.kind === 'codex' && subscriptionOf(provider, task.owner ?? null)) clearCreditsOut(provider, source);
   }
   if (!outcome.error) crashTries.delete(taskId);
   // Multiplayer: no account of the owner was usable when the turn started (all limited or broken). Treat it like a
@@ -5692,11 +5697,13 @@ async function settleTurn(taskId: string, run: Run) {
     if (!claudeHit || !claudeReadyFor(owner)) {
       triedFallback = true;
       if (from.kind !== 'claude') {
-        const who = accountSource(from, owner);
-        providerLimits.mark(who, from.id, until);
-        // The workspace's credits are gone: every Codex account on it is out, not only this one.
-        // A spend cap is this member's own: only this sign-in, but as long (no status check sees either).
-        if (from.kind === 'codex' && (CREDITS_OUT.test(outcome.limit.text) || SPEND_CAP.test(outcome.limit.text))) await markCreditsOut(from, owner, who, outcome.limit.resetsAt ?? Date.now() + CREDITS_OUT_MS, !SPEND_CAP.test(outcome.limit.text));
+        const who = run.codexSource === undefined ? accountSource(from, owner) : run.codexSource;
+        const cap = from.kind === 'codex' && SPEND_CAP.test(outcome.limit.text);
+        if (!cap && from.kind === 'codex' && CREDITS_OUT.test(outcome.limit.text) && subscriptionOf(from, owner)) {
+          await markCreditsOut(from, owner, who);
+        } else {
+          providerLimits.mark(who, from.id, cap && !outcome.limit.resetsAt ? Date.now() + 24 * 3_600_000 : until);
+        }
         if (outcome.limit.signedOut) signedOutLimits.mark(who, from.id, until);
         else signedOutLimits.clear(who, from.id);
       }
@@ -7326,7 +7333,7 @@ type RunSnap = {
   jobId?: string;
   /** The session had taken its first step (snapshots from before this field: a turn in the middle of work had). */
   stepped?: boolean;
-} & Pick<Run, 'before' | 'asked' | 'askedIds' | 'prior' | 'fresh' | 'keepFresh' | 'compact' | 'compactOnly'>;
+} & Pick<Run, 'codexSource' | 'before' | 'asked' | 'askedIds' | 'prior' | 'fresh' | 'keepFresh' | 'compact' | 'compactOnly'>;
 /** A Codex or agy turn under the relay, for the reattach: Codex's lines the service handled; agy's session, the id of
  *  its prompt request, the next request id, the text not in the chat yet, and its connectors. */
 type EngineSnap =
@@ -7343,6 +7350,7 @@ export function snapshotRun(taskId: string, run: Run): RunSnap {
     live: [...run.live],
     idle: run.idle,
     account: run.account ?? null,
+    codexSource: run.codexSource,
     outcome: run.outcome,
     toolEvents: [...(run.toolEvents ?? new Map<string, string>())],
     unread: [...run.inbox.unread],
@@ -7370,6 +7378,7 @@ export function runFromSnap(taskId: string, s: RunSnap): Run {
     live: new Set(s.live),
     idle: s.idle,
     account: s.account,
+    codexSource: s.codexSource,
     lastUuid: s.lastUuid,
     tools: new Set(s.tools),
     toolEvents: new Map(s.toolEvents),
@@ -7746,7 +7755,7 @@ export function resumeLimited(to: { provider: string; model: string }, move = fa
     if (person && t.owner !== person) continue;
     if (blocksReloginProvider(t, p)) continue;
     // Server multiplayer: only tasks whose owner has a usable account now (else the turn would stop again at once).
-    if (auto && skips(t, p.id)) continue;
+    if (auto && (skips(t, p.id) || (p.kind === 'codex' && subscriptionOf(p, t.owner ?? null) && creditBlocked(accountSource(p, t.owner ?? null), p.id)))) continue;
     if (auto && isMultiplayer() && t.owner && (t.provider || 'claude') === p.id && p.kind === 'claude' && !accountReadyFor(t.owner)) continue;
     const same = (t.provider || 'claude') === p.id;
     if (!same && !move) continue;
@@ -7801,7 +7810,7 @@ export function returnFromLimit(): number {
     if (!fitsPlace(back, t) || skips(t, back.id)) continue;
     // This computer goes back to Claude after the reset it was told (`until`, set by automatic and hand moves alike); an old move without it stays.
     const until = t.limitFrom.until;
-    const roomOn = (p: Provider) => p.kind === 'claude' ? (isServer() ? claudeReadyFor(owner) : p.id === back.id && !!(until && Date.now() >= until)) : !providerLimits.limited(accountSource(p, owner), p.id) && !probeExhausted.limited(accountSource(p, owner), p.id) && looksReady(p, owner);
+    const roomOn = (p: Provider) => p.kind === 'claude' ? (isServer() ? claudeReadyFor(owner) : p.id === back.id && !!(until && Date.now() >= until)) : !blockedFor(p, owner, accountSource(p, owner)) && !probeExhausted.limited(accountSource(p, owner), p.id) && looksReady(p, owner);
     // Strictly from the top: the highest auto provider above the one the task is on now that has room again (its own
     // first provider, or one between). The provider it started on wins only when it stands higher; one below the
     // current provider is dropped as the way back.
