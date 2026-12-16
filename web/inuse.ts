@@ -79,7 +79,7 @@ export function rowInUse(inUse: InUse | null | undefined, row: { claude: true; a
   return row.claude ? inUse.agent === 'claude' && row.active : inUse.account === row.id;
 }
 
-type Status = Pick<ProviderStatus, 'id' | 'ready' | 'usage' | 'limitedUntil' | 'cap' | 'accountIds'> & { accounts?: Status[]; canTakeNew?: boolean };
+type Status = Pick<ProviderStatus, 'id' | 'ready' | 'usage' | 'limitedUntil' | 'creditsExhausted' | 'cap' | 'accountIds'> & { accounts?: Status[]; canTakeNew?: boolean };
 
 /**
  * inUseOf from the providers list as GET /api/providers folds it (one entry per agent, its accounts inside): an

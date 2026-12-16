@@ -91,6 +91,7 @@ struct ProviderUsage: Codable, Identifiable {
     var status: String
     var usage: [UsageWindow]?
     var limitedUntil: Double?
+    var creditsExhausted: Bool?
     /// The name of its key (OpenRouter, an API key); nil: it needs none.
     var key: String?
     /// Signs in with an account of its own ("ChatGPT", "Google") instead of a key: done in a terminal, not on the phone.
@@ -293,6 +294,7 @@ struct ProviderUsage: Codable, Identifiable {
 
     /// Provider-wide limit (runtime LimitBook, or every reported group at 100 %), and when it returns.
     func limit(now: Double = Date().timeIntervalSince1970 * 1000) -> LimitState? {
+        if creditsExhausted == true { return LimitState(resetsAt: nil) }
         if let until = limitedUntil, until > now { return LimitState(resetsAt: until) }
         let g = groups(now: now)
         guard !g.isEmpty, g.allSatisfy(\.limited) else { return nil }

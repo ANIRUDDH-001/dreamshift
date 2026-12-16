@@ -108,6 +108,7 @@ export type ProviderStatus = Provider & {
   codexSessionVerified?: boolean;
   usage?: UsageWindow[];
   limitedUntil?: number | null;
+  creditsExhausted?: boolean;
 };
 
 type KindInfo = {

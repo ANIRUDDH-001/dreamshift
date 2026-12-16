@@ -347,6 +347,8 @@ export type ProviderStatus = {
   docs?: string;
   /** The plan's limits where the provider reports them (Antigravity, Codex, OpenRouter resetting cap): `pct` used, `resetsAt` ms or null. */
   usage?: { group: string; window: '5h' | 'day' | 'week' | 'month'; pct: number; resetsAt: number | null }[];
+  /** The sign-in has exhausted workspace credits, with no scheduled reset. */
+  creditsExhausted?: boolean;
   /** The provider hit its usage or rate limit; tasks skip it until then (ms). */
   limitedUntil?: number | null;
 };

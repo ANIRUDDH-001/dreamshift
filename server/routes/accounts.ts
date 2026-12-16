@@ -5,7 +5,7 @@ import { AUTO_MODEL, AUTO_PROVIDER, isAuto } from '../modelroute.ts';
 import os from 'node:os';
 import type { Router } from './router.ts';
 import { DEMO, DEMO_CONNECTIONS, DEMO_LOGIN, allowedOrigin, json, readBody, route } from './router.ts';
-import { checkProviderAgain, confirmGoogleVerification, googleVerificationAt, noteProviderStatus, providerLimitedUntil, resumeAfterSignIn, resumeLimited, resumeOnServerAccount } from '../runner.ts';
+import { checkProviderAgain, confirmGoogleVerification, googleVerificationAt, noteProviderStatus, providerCreditsExhausted, providerLimitedUntil, resumeAfterSignIn, resumeLimited, resumeOnServerAccount } from '../runner.ts';
 import { GOOGLE_VERIFICATION } from '../antigravity.ts';
 import { plainText } from '../../web/termlinks.ts';
 import { agentSpec } from '../acpagents.ts';
@@ -223,6 +223,7 @@ const withLimit = (st: ProviderStatus, person: string | null | undefined): Provi
     if (hit.person !== who) noteProviderStatus(hit.person, { ...st, ready: true, usage: [{ pct: 100, resetsAt: hit.until }] });
   }
   const limitedUntil = providerLimitedUntil(who, st.id);
+  const creditsExhausted = providerCreditsExhausted(st, person, who);
   const email = st.email ?? providerEmail(getSettings(person).providerEmails?.[st.id]);
   // Pass only CLI-reported identity email (st.email) to observe(): a fallback manual label must never trigger an identity/sharing reset.
   if (viewer && st.ready && !st.sharedFrom) providerShares.observe(st.id, viewer.id, st.email);
@@ -234,7 +235,7 @@ const withLimit = (st: ProviderStatus, person: string | null | undefined): Provi
   const { limitOn: _limitOn, limitHits: _limitHits, ...pub } = st;
   // Claude can be signed in with every account limited. Only an eligible login can take the next task.
   if (!DEMO && st.kind === 'claude' && isServer() && !(mp() ? person && accountReadyFor(person) : serverAccountReady())) Object.assign(pub, { canTakeNew: false });
-  return { ...pub, runningTasks, ...(notThere ? { places: { [MAC_PLACE]: notThere } } : {}), ...(viewer ? { accountGrants: providerShares.list(st.id, viewer, listPeople()), accountOrder: getSettings(viewer.id).providerAccountOrder?.[st.id] ?? [] } : {}), ...(email ? { email, emailReported: !!st.email } : {}), ...(limitedUntil ? { limitedUntil } : {}) };
+  return { ...pub, runningTasks, ...(notThere ? { places: { [MAC_PLACE]: notThere } } : {}), ...(viewer ? { accountGrants: providerShares.list(st.id, viewer, listPeople()), accountOrder: getSettings(viewer.id).providerAccountOrder?.[st.id] ?? [] } : {}), ...(email ? { email, emailReported: !!st.email } : {}), ...(limitedUntil ? { limitedUntil } : {}), ...(creditsExhausted ? { creditsExhausted } : {}) };
 };
 
 /** "In use" for the person (web/inuse.ts): the one account the next new task takes. */
@@ -663,7 +664,8 @@ export function register(router: Router) {
           const st = await providerStatus(p, account.source);
           const limited = providerLimitedUntil(account.source, p.id);
           const email = st.email ?? providerEmail(getSettings(account.source).providerEmails?.[p.id]);
-          return st.ready && !providerLimit({ usage: st.usage, limitedUntil: limited }) && account.email === email;
+          const creditsExhausted = providerCreditsExhausted(p, account.source, account.source);
+          return st.ready && !providerLimit({ usage: st.usage, limitedUntil: limited, creditsExhausted }) && account.email === email;
         });
         return json(res, 200, { account: selected });
       }

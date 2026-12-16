@@ -68,6 +68,9 @@ final class ProviderUsageTests: XCTestCase {
 
         let runtime = provider("custom", kind: "anthropic", limitedUntil: now + 1_800_000)
         XCTAssertEqual(runtime.limit(now: now), .init(resetsAt: now + 1_800_000))
+        var exhausted = runtime
+        exhausted.creditsExhausted = true
+        XCTAssertEqual(exhausted.limit(now: now), .init(resetsAt: nil))
 
         let expired = provider("openrouter", kind: "openrouter", usage: [
             .init(group: "OpenRouter", window: "day", pct: 100, resetsAt: now - 1),

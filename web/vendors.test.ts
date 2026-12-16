@@ -79,6 +79,7 @@ test('providerGroups and providerLimit: per-group limits, provider-wide limits a
 
   // Runtime LimitBook (no usage windows, e.g. OpenRouter / Codex / custom endpoint) -> limited until limitedUntil.
   assert.deepEqual(providerLimit({ limitedUntil: now + 1_800_000 }, now), { resetsAt: now + 1_800_000 });
+  assert.deepEqual(providerLimit({ creditsExhausted: true, limitedUntil: now + 1_800_000 }, now), { resetsAt: null });
   // Expired limit or expired 100% window is no longer limited.
   assert.equal(providerLimit({ limitedUntil: now - 1 }, now), null);
   assert.equal(providerLimit({ usage: [{ group: 'Codex', window: '5h', pct: 100, resetsAt: now - 1 }] }, now), null);

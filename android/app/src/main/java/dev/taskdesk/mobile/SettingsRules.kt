@@ -203,6 +203,7 @@ object SettingsRules {
 
     /** Provider-wide limit (runtime, or every group at 100 %); null: not limited. */
     fun limit(p: ProviderUsage, now: Double = System.currentTimeMillis().toDouble()): Limit? {
+        if (p.creditsExhausted == true) return Limit(null)
         p.limitedUntil?.takeIf { it > now }?.let { return Limit(it) }
         val g = groups(p, now)
         if (g.isEmpty() || !g.all { it.limited }) return null

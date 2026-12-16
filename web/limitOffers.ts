@@ -2,13 +2,13 @@
 import type { ProviderKind, ProviderStatus } from './api.ts';
 import { agentIdOf } from './provideraccount.ts';
 
-export type FallbackProvider = Pick<ProviderStatus, 'id' | 'kind' | 'name' | 'ready' | 'status' | 'baseUrl' | 'limitedUntil' | 'usage'> & {
+export type FallbackProvider = Pick<ProviderStatus, 'id' | 'kind' | 'name' | 'ready' | 'status' | 'baseUrl' | 'limitedUntil' | 'creditsExhausted' | 'usage'> & {
   caps?: Pick<NonNullable<ProviderStatus['caps']>, 'elsewhere'>;
   accountIds?: string[];
 };
 
 const providerExhausted = (p: FallbackProvider, now: number) =>
-  (!!p.limitedUntil && p.limitedUntil > now) || !!p.usage?.some((u) => u.pct >= 100 && (!u.resetsAt || u.resetsAt > now));
+  !!p.creditsExhausted || (!!p.limitedUntil && p.limitedUntil > now) || !!p.usage?.some((u) => u.pct >= 100 && (!u.resetsAt || u.resetsAt > now));
 
 const isCreditProvider = (p: FallbackProvider) =>
   p.kind === 'openrouter' || p.kind === 'anthropic' || (p.kind === 'codex' && (!!p.baseUrl || /^OpenAI API key\b/i.test(p.status)));

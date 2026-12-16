@@ -10,6 +10,11 @@ import org.junit.Test
 
 /** Settings' rules say what the iPhone's SettingsView, NotificationsView, BehaviorView and UsageView say. */
 class SettingsRulesTest {
+    @Test fun workspaceCreditsHaveNoScheduledReset() {
+        val codex = ProviderUsage(kind = "codex", creditsExhausted = true, limitedUntil = 2_000.0)
+        assertEquals(SettingsRules.Limit(null), SettingsRules.limit(codex, now = 1_000.0))
+    }
+
 
     @Test fun behaviorSummary() {
         assertEquals("Default", SettingsRules.behaviorSummary(false, false, false, false))

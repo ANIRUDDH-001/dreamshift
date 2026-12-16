@@ -546,6 +546,7 @@ data class ChatEvent(
     val status: String = "",
     val usage: List<Window>? = null,
     val limitedUntil: Double? = null,
+    val creditsExhausted: Boolean? = null,
     /** The name of its key (OpenRouter, an API endpoint); null: it needs none. */
     val key: String? = null,
     /** Signs in with an account of its own ("ChatGPT", "Google") instead of a key. */

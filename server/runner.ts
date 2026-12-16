@@ -246,7 +246,7 @@ const SPEND_CAP = /hit your spend cap/i;
 const creditBlocked = (source: string | null, id: string) => creditsOut.has(creditsKey(source, id));
 const runtimeBlocked = (source: string | null, id: string) => creditBlocked(source, id) || providerLimits.limited(source, id);
 const blockedFor = (p: Provider, person: string | null, source: string | null) =>
-  providerLimits.limited(source, p.id) || (p.kind === 'codex' && subscriptionOf(p, person) && creditBlocked(source, p.id));
+  providerLimits.limited(source, p.id) || providerCreditsExhausted(p, person, source);
 
 /** Check all eligible credentials, including shared sign-ins behind the current one. Never read a ChatGPT
  *  workspace for a metered API key or a custom endpoint. */
@@ -277,9 +277,12 @@ function clearCreditsOut(from: Provider, source: string | null) {
   saveLimits();
 }
 
-/** The account status API expresses a stop as a timestamp. Workspace stops have no scheduled reset. */
 export const providerLimitedUntil = (person: string | null | undefined, provider: string): number | null =>
-  creditBlocked(person ?? null, provider) ? Date.UTC(9999, 0) : providerLimits.until(person ?? null, provider);
+  providerLimits.until(person ?? null, provider);
+
+/** Workspace credits have no scheduled reset. A credential replaced by an API key uses separate billing. */
+export const providerCreditsExhausted = (p: Provider, person: string | null | undefined, source: string | null): boolean =>
+  p.kind === 'codex' && subscriptionOf(p, person ?? null) && creditBlocked(source, p.id);
 
 /** Whose credential `person` would run on `p`: a shared grant's source when that is the sign-in with room, else the
  *  person. Limits are stored on that source, so a full window blocks every member of the same credential. */

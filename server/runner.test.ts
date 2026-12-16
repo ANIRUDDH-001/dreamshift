@@ -552,8 +552,8 @@ test('Codex: a workspace out of credits blocks every account on it', async (t) =
     if (oldCheck === undefined) delete process.env.TASKDESK_CODEX_SYSTEM_CHECK;
     else process.env.TASKDESK_CODEX_SYSTEM_CHECK = oldCheck;
   });
-  const { noteCodexWorkspace } = await import('./providers.ts');
-  const { providerLimitedUntil, checkProviderAgain, returnFromLimit } = await import('./runner.ts');
+  const { getProvider, noteCodexWorkspace } = await import('./providers.ts');
+  const { providerCreditsExhausted, providerLimitedUntil, checkProviderAgain, returnFromLimit } = await import('./runner.ts');
   for (const id of ids) noteCodexWorkspace('sam', id, id === 'codex-ws-other' ? 'bbbbbbbbbbbbbbbb' : 'aaaaaaaaaaaaaaaa');
   t.after(() => { for (const id of ids) noteCodexWorkspace('sam', id, null); });
 
@@ -567,8 +567,10 @@ test('Codex: a workspace out of credits blocks every account on it', async (t) =
   assert.ok(!events.some((e) => e.kind === 'activity' && /codex-ws-[bc]/.test(e.text)), 'no hop to an account of the same workspace');
   assert.notEqual(store.getTask(task.id)!.provider, 'codex-ws-b');
   assert.notEqual(store.getTask(task.id)!.provider, 'codex-ws-c');
-  const day = Date.now() + 30 * 86_400_000;
-  for (const id of ['codex-ws-a', 'codex-ws-b', 'codex-ws-c']) assert.ok((providerLimitedUntil('sam', id) ?? 0) > day, `${id} is out with its workspace`);
+  for (const id of ['codex-ws-a', 'codex-ws-b', 'codex-ws-c']) {
+    assert.ok(providerCreditsExhausted(getProvider(id), 'sam', 'sam'), `${id} is out with its workspace`);
+    assert.equal(providerLimitedUntil('sam', id), null, 'workspace credits have no scheduled reset');
+  }
   // An account on another workspace has its own credits: it is still tried (it fails here too, on the same fake turn).
   assert.ok(events.some((e) => e.kind === 'activity' && e.text.includes('codex-ws-other')), 'another workspace is still tried');
 
@@ -581,7 +583,9 @@ test('Codex: a workspace out of credits blocks every account on it', async (t) =
   // Check again on one account: the credits may be back, so the whole workspace is tried again.
   store.deleteTask(task.id);
   checkProviderAgain('sam', 'codex-ws-b');
-  for (const id of ["codex-ws-a", "codex-ws-b", "codex-ws-c"]) assert.equal(providerLimitedUntil('sam', id), null, `${id} is free again`);
+  for (const id of ['codex-ws-a', 'codex-ws-b', 'codex-ws-c']) {
+    assert.equal(providerCreditsExhausted(getProvider(id), 'sam', 'sam'), false, `${id} is free again`);
+  }
 });
 
 test('ACP errors: the agent\'s reason from JSON-RPC data, stderr cut at a line start', async () => {
