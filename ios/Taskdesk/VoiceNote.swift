@@ -292,7 +292,7 @@ struct RecordClock: View {
             let s = max(0, Int(ctx.date.timeIntervalSince(started)))
             let on = Int(ctx.date.timeIntervalSince(started) * 2) % 2 == 0
             HStack(spacing: 6) {
-                Circle().fill(Color.red).frame(width: 9, height: 9).opacity(on ? 1 : 0.25)
+                Dot(tone: .bad).opacity(on ? 1 : 0.25)
                 Text(String(format: "%d:%02d", s / 60, s % 60)).font(.subheadline.monospacedDigit()).foregroundStyle(Palette.ink)
             }
         }
