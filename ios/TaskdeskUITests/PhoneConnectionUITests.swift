@@ -9,7 +9,7 @@ final class PhoneConnectionUITests: XCTestCase {
 
     func testOpenIdlePersonalAssistantFromBots() {
         let app = XCUIApplication()
-        app.launchArguments = ["-demoInApp", "1", "-demoTeam", "1", "-demoAssistant", "1", "-demoTab", "bots"]
+        app.launchArguments = ["-demoApp", "1", "-demoTeam", "1", "-demoAssistant", "1", "-demoTab", "bots"]
         app.launch()
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Personal Assistant")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20))
