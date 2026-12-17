@@ -8694,9 +8694,18 @@ export function App() {
             <SidebarTasksSkeleton rows={6} label={tr("Loading")} />
           ) : botsMode && !query.trim() ? (
             activeBotTasks.length + fixedBotTasks.length === 0 ? (
-              <Empty className="side-empty">
-                {tr("No active Bots yet.")}
-              </Empty>
+              <div className="side-bots-empty">
+                <Button
+                  variant="ghost"
+                  size={phone ? "md" : "sm"}
+                  className="side-bots-btn"
+                  onClick={() => setHire({})}
+                  tip={`${tr("New Bot")} · ⇧N`}
+                >
+                  <I.plus />
+                  <span>{tr("New Bot")}</span>
+                </Button>
+              </div>
             ) : (
               (() => {
                 const orderRank = new Map(botOrder.map((id, i) => [id, i]));
@@ -8909,7 +8918,7 @@ export function App() {
             })}
           </nav>
         )}
-        {botsMode && !query.trim() && (
+        {botsMode && !query.trim() && loaded && activeBotTasks.length + fixedBotTasks.length > 0 && (
           <div className="side-bots-bar">
             <Button
               variant="ghost"

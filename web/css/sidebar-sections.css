@@ -56,6 +56,7 @@
 .side-drawer-n.thin { font-weight: 300; color: var(--ink-disabled); }
 .srow-pin.danger { color: var(--danger); }
 .side-bots-bar { display: flex; align-items: center; gap: 6px; padding: 2px 10px 6px; flex: none; }
+.side-bots-empty { display: flex; padding: 6px 2px 4px; }
 /* New Bot: a dashed Bento tile (the Bento design of Bot details and New Bot) */
 .side-bots-btn.btn { height: 34px; flex: 1 1 0; min-width: 0; padding-inline: 6px; border: 1.5px dashed var(--line-soft); border-radius: var(--radius-bubble); color: var(--ink-muted); background: transparent; transition: border-color 200ms, color 200ms, background 200ms, transform 260ms cubic-bezier(0.2, 0.9, 0.25, 1.05); }
 .side-bots-btn.side-bots-folder-btn.btn { flex: 0 0 34px; width: 34px; padding-inline: 0; }
