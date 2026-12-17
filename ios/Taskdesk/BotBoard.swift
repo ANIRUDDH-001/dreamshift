@@ -537,6 +537,14 @@ struct BotsBoardView: View {
     }
 
     @ViewBuilder private func botRowContent(_ b: BotStats) -> some View {
+        if b.isAssistant && UserDefaults.standard.bool(forKey: "demoBefore") {
+            BotRow(b: b)
+        } else {
+            fixedRow(b)
+        }
+    }
+
+    private func fixedRow(_ b: BotStats) -> some View {
         // The Personal Assistant runs in WhatsApp, but like the web its chat opens here to read along.
         HStack(spacing: 8) {
             Button { Haptics.selection(); openBot(b.id) } label: {
