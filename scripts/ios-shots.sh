@@ -508,6 +508,20 @@ bot_team_shots() {
   shot 84-bot-takeover-card 10 -demoInApp 1 -demoTeam 1 -demoOpen b2
   shot 85-bot-takeover-settings 12 -demoInApp 1 -demoTeam 1 -demoOpen b2 -demoBotSheet 1
 }
+if [ "${SHOTS_ONLY:-}" = bots-motion ]; then
+  for appearance in light dark; do
+    xcrun simctl ui "$DEV" appearance "$appearance"
+    shot "bots-tab-$appearance" 8 -demoTeam 1 -demoTab bots
+    xcrun simctl io "$DEV" recordVideo --codec=h264 "$OUT/bots-tab-$appearance.mp4" &
+    recorder=$!
+    sleep 7
+    kill -INT "$recorder"
+    wait "$recorder" || test -s "$OUT/bots-tab-$appearance.mp4"
+  done
+  xcrun simctl ui "$DEV" appearance light
+  kill "$server_pid" 2>/dev/null || true
+  exit 0
+fi
 if [ "${SHOTS_ONLY:-}" = bots ]; then bot_shots; bot_team_shots; kill %1 2>/dev/null || true; exit 0; fi
 # SHOTS_ONLY=addbutton: New task / New to-do, top right in the Chats and To-dos bars.
 if [ "${SHOTS_ONLY:-}" = addbutton ]; then
