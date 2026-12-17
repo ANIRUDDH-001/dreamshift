@@ -310,12 +310,6 @@ CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 # Only in the simulator's temporary server. Trigger a pending relink between shots, in the same process
 # that serves the cached vault. The phone and computer keys are disposable and there are no vaults.
 server_args=()
-if [ "${SHOTS_ONLY:-}" = assistant ]; then
-  shot before 12 -demoApp 1 -demoTeam 1 -demoAssistant 1 -demoTab bots -demoBefore 1
-  shot after 12 -demoApp 1 -demoTeam 1 -demoAssistant 1 -demoTab bots
-  kill "$server_pid" 2>/dev/null || true
-  exit 0
-fi
 if [ "${SHOTS_ONLY:-}" = relink ]; then
   cat > "$DATA/relink.mjs" <<'JS'
 import { createECDH } from 'node:crypto';
