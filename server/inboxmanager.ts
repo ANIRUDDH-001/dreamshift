@@ -161,7 +161,7 @@ export function managerTurnEnded(person: string | null) {
 }
 
 /** The Inbox manager as a row of GET /api/bots, like the Personal Assistant's (read only). Pure but for the inbox file. */
-export function managerStats(t: Task, d: Pick<ReturnType<typeof readInbox>, 'threads' | 'sources' | 'managerBatch'>, on: boolean, aiCost: number, now = Date.now(), aiTokens = 0): BotStats {
+export function managerStats(t: Task, d: Pick<ReturnType<typeof readInbox>, 'threads' | 'sources' | 'managerBatch'>, on: boolean, aiCost: number, now = Date.now(), aiUsage: { subPct: number; paidUsd: number } = { subPct: 0, paidUsd: 0 }): BotStats {
   const week = now - 7 * 86_400_000;
   const looked = d.threads.filter((x) => (x.sortedAt ?? 0) >= week);
   const drafts = d.threads.filter((x) => x.state === 'draft' && x.draft?.by === 'agent' && x.draft.state === 'ready').length;
@@ -169,7 +169,7 @@ export function managerStats(t: Task, d: Pick<ReturnType<typeof readInbox>, 'thr
   const archived = looked.filter((x) => x.state === 'done').length;
   const waiting = managerQueue(d, now, 1000).length;
   const last = looked.length ? Math.max(...looked.map((x) => x.sortedAt ?? 0)) : null;
-  const limitState = aiLimitState(t.bot?.aiLimit, aiTokens);
+  const limitState = aiLimitState(t.bot?.aiLimit, aiUsage);
   return {
     id: t.id,
     title: t.title,
@@ -195,7 +195,8 @@ export function managerStats(t: Task, d: Pick<ReturnType<typeof readInbox>, 'thr
     budget: t.bot?.budget ?? 0,
     budgetState: 'ok',
     aiCost,
-    aiTokens,
+    aiSubPct: aiUsage.subPct,
+    aiPaid: aiUsage.paidUsd,
     aiLimitState: limitState,
     shipped: 0,
     lastWake: last,

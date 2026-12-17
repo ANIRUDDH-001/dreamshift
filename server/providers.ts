@@ -1667,6 +1667,28 @@ export function invalidateProviderStatus(id?: string): void {
   for (const k of lastGoodUsage.keys()) if (k.startsWith(prefix)) lastGoodUsage.delete(k);
 }
 
+/** Synchronous snapshot of cached weekly (fallback 5h) subscription % per provider kind (`codex`, `antigravity`). */
+export function cachedProviderSubPcts(person?: string | null, now = Date.now()): Partial<Record<string, number>> {
+  const byKind = new Map<string, number[]>();
+  const list = listProviders();
+  for (const p of list) {
+    if (p.kind !== 'codex' && p.kind !== 'antigravity') continue;
+    const entry = lastGoodUsage.get(`${p.id}\0${person ?? ''}`) ?? lastGoodUsage.get(`${p.id}\0`);
+    if (!entry?.usage.length) continue;
+    const fresh = entry.usage.filter((w) => w.resetsAt === null || w.resetsAt > now);
+    if (!fresh.length) continue;
+    const weeks = fresh.filter((w) => w.window === 'week');
+    const pool = weeks.length ? weeks : fresh;
+    const max = Math.max(...pool.map((w) => Math.max(0, Math.min(100, w.pct))));
+    const arr = byKind.get(p.kind) ?? [];
+    arr.push(max);
+    byKind.set(p.kind, arr);
+  }
+  const out: Partial<Record<string, number>> = {};
+  for (const [k, arr] of byKind) if (arr.length) out[k] = arr.reduce((a, b) => a + b, 0) / arr.length;
+  return out;
+}
+
 /** Pure helper: fall back to recent non-expired usage windows when a live probe succeeded but returned no usage (e.g. CLI timeout). */
 export function fallbackUsage(
   live: UsageWindow[] | undefined,

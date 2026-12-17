@@ -47,11 +47,13 @@ test('a Bot can propose and start tracking, while only its owner can approve wor
   assert.equal((await callApi(LOCAL_CTX, 'POST', `${base}/resume-job`, { jobId: id })).status, 200);
   assert.equal(goalJob().paused, null);
   // Only the person can set or change a Bot's AI usage limit.
-  assert.equal((await callApi(LOCAL_CTX, 'POST', `${base}/bot`, { aiLimit: 'medium' })).status, 200);
-  assert.equal(store.getTask(task.id)?.bot?.aiLimit, 'medium');
-  assert.equal((await callApi(agent, 'POST', `${base}/bot`, { aiLimit: 'high' })).status, 403);
+  assert.equal((await callApi(LOCAL_CTX, 'POST', `${base}/bot`, { aiLimit: { mode: 'subscription', pct: 25 } })).status, 200);
+  assert.deepEqual(store.getTask(task.id)?.bot?.aiLimit, { mode: 'subscription', pct: 25 });
+  assert.equal((await callApi(agent, 'POST', `${base}/bot`, { aiLimit: { mode: 'spend', usd: 50 } })).status, 403);
   assert.equal((await callApi(agent, 'POST', `${base}/bot`, { aiLimit: null })).status, 403);
-  assert.equal(store.getTask(task.id)?.bot?.aiLimit, 'medium');
+  assert.deepEqual(store.getTask(task.id)?.bot?.aiLimit, { mode: 'subscription', pct: 25 });
+  assert.equal((await callApi(LOCAL_CTX, 'POST', `${base}/bot`, { aiLimit: { mode: 'spend', usd: 25 } })).status, 200);
+  assert.deepEqual(store.getTask(task.id)?.bot?.aiLimit, { mode: 'spend', usd: 25 });
   assert.equal((await callApi(LOCAL_CTX, 'POST', `${base}/bot`, { aiLimit: null })).status, 200);
   assert.equal(store.getTask(task.id)?.bot?.aiLimit, undefined);
 });

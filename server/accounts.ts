@@ -1692,6 +1692,35 @@ export function reloginNow(ctx: Ctx, key: string): string {
   return id;
 }
 let reloginStarter: ((a: { id: string; email: string; owner: string }, person: string | null, force: boolean) => string | null) | null = null;
+/** Index of the active cached subscription weekly % (fallback 5h %) for a person's Claude subscription accounts; null when none cached. */
+export function cachedClaudeSubPct(person?: string | null, now = Date.now()): number | null {
+  const pcts: number[] = [];
+  const pick = (u: { sevenDay?: { pct: number; resetsAt: number | null } | null; fiveHour?: { pct: number; resetsAt: number | null } | null } | null | undefined) => {
+    if (!u) return null;
+    const w = u.sevenDay && (u.sevenDay.resetsAt === null || u.sevenDay.resetsAt > now)
+      ? u.sevenDay
+      : u.fiveHour && (u.fiveHour.resetsAt === null || u.fiveHour.resetsAt > now)
+        ? u.fiveHour
+        : null;
+    return w && Number.isFinite(w.pct) ? Math.max(0, Math.min(100, w.pct)) : null;
+  };
+  if (mp()) {
+    const r = registry();
+    const list = person ? r.accounts.filter((a) => !a.rejected && mayUse(a, person)) : r.accounts.filter((a) => !a.rejected);
+    for (const a of list) {
+      const p = pick(a.usage);
+      if (p !== null) pcts.push(p);
+    }
+  } else {
+    const cache = loadCache();
+    for (const u of Object.values(cache)) {
+      const p = pick(u);
+      if (p !== null) pcts.push(p);
+    }
+  }
+  return pcts.length ? pcts.reduce((a, b) => a + b, 0) / pcts.length : null;
+}
+
 /** index.ts: how to start a re-login run (relogin.ts), kept out of this module's imports. */
 export const setReloginStarter = (fn: typeof reloginStarter) => void (reloginStarter = fn);
 

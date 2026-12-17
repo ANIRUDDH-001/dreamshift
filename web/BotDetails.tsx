@@ -10,7 +10,7 @@ import {
   type MouseEvent,
 } from "react";
 import { charts, metrics, type Chart, type Goal } from "../server/goaltypes.ts";
-import { api, type AiLimitLevel, type Bot, type BotStats, type Task, type WorkflowJob } from "./api.ts";
+import { api, type AiLimit, type Bot, type BotStats, type Task, type WorkflowJob } from "./api.ts";
 import {
   BentoBigChart,
   BentoSparkline,
@@ -1135,16 +1135,18 @@ function BudgetView({ task, stats, onBack }: { task: Task; stats?: BotStats; onB
   );
 }
 
-const AI_LIMIT_PRESETS: { id: AiLimitLevel; label: string; capLabel: string; cap: number; hint: string }[] = [
-  { id: "low", label: "Low", capLabel: "10M / mo", cap: 10_000_000, hint: "Light checks & triage" }, // i18n-ignore: translated where rendered
-  { id: "medium", label: "Medium", capLabel: "50M / mo", cap: 50_000_000, hint: "Daily work & summaries" }, // i18n-ignore: translated where rendered
-  { id: "high", label: "High", capLabel: "150M / mo", cap: 150_000_000, hint: "Heavy coding & research" }, // i18n-ignore: translated where rendered
-];
+const SUB_PCT_PRESETS = [10, 25, 50, 75] as const;
+const SPEND_USD_PRESETS = [10, 25, 50, 100] as const;
 
-function formatTokens(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1).replace(/\.0$/, "")}M`;
-  if (n >= 1_000) return `${Math.round(n / 1_000)}k`;
-  return String(Math.round(n));
+function formatSubPct(n: number): string {
+  if (n > 0 && n < 1) return "<1%";
+  return `${Math.round(n)}%`;
+}
+
+function sameAiLimit(a: AiLimit | null | undefined, b: AiLimit | null | undefined): boolean {
+  if (!a && !b) return true;
+  if (!a || !b || a.mode !== b.mode) return false;
+  return a.mode === "subscription" ? a.pct === (b as { pct: number }).pct : a.usd === (b as { usd: number }).usd;
 }
 
 function AiLimitView({
@@ -1159,23 +1161,42 @@ function AiLimitView({
   const tr = useT();
   const bot = task.bot!;
   const mine = isMine(task);
-  const [selected, setSelected] = useState<AiLimitLevel | null>(bot.aiLimit ?? null);
+  const initial = bot.aiLimit ?? null;
+  const [enabled, setEnabled] = useState<boolean>(initial !== null);
+  const [mode, setMode] = useState<"subscription" | "spend">(initial?.mode ?? "subscription");
+  const [pctVal, setPctVal] = useState<string>(initial?.mode === "subscription" ? String(initial.pct) : "25");
+  const [usdVal, setUsdVal] = useState<string>(initial?.mode === "spend" ? String(initial.usd) : "25");
   const [busy, setBusy] = useState(false);
 
-  const tokens = stats?.aiTokens ?? 0;
-  const preset = selected ? AI_LIMIT_PRESETS.find((p) => p.id === selected) ?? null : null;
-  const cap = preset?.cap ?? 0;
-  const pct = cap > 0 ? Math.min(100, Math.round((tokens / cap) * 100)) : 0;
-  const over = cap > 0 && tokens >= cap;
-  const near = cap > 0 && !over && tokens >= cap * 0.8;
-  const dirty = selected !== (bot.aiLimit ?? null);
+  const subPct = stats?.aiSubPct ?? 0;
+  const paidUsd = stats?.aiPaid ?? 0;
+
+  const parsedPct = Math.round(Number(pctVal));
+  const parsedUsd = Math.round(Number(usdVal) * 100) / 100;
+  const validPct = Number.isFinite(parsedPct) && parsedPct >= 1 && parsedPct <= 100;
+  const validUsd = Number.isFinite(parsedUsd) && parsedUsd > 0 && parsedUsd <= 100_000;
+
+  const nextLimit: AiLimit | null = !enabled
+    ? null
+    : mode === "subscription"
+      ? (validPct ? { mode: "subscription", pct: parsedPct } : null)
+      : (validUsd ? { mode: "spend", usd: parsedUsd } : null);
+
+  const valid = !enabled || nextLimit !== null;
+  const dirty = valid && !sameAiLimit(nextLimit, initial);
+
+  const activeCap = mode === "subscription" ? (validPct ? parsedPct : 0) : (validUsd ? parsedUsd : 0);
+  const activeUsed = mode === "subscription" ? subPct : paidUsd;
+  const fillPct = enabled && activeCap > 0 ? Math.min(100, Math.round((activeUsed / activeCap) * 100)) : 0;
+  const over = enabled && activeCap > 0 && activeUsed >= activeCap;
+  const near = enabled && activeCap > 0 && !over && activeUsed >= activeCap * 0.8;
 
   const save = async () => {
-    if (busy || !mine) return;
+    if (busy || !mine || !valid) return;
     setBusy(true);
     try {
-      await api.setBot(task.id, { aiLimit: selected });
-      flash(selected ? tr("AI usage limit saved") : tr("AI usage limit turned off"));
+      await api.setBot(task.id, { aiLimit: nextLimit });
+      flash(nextLimit ? tr("AI usage limit saved") : tr("AI usage limit turned off"));
       onBack();
     } catch (e) {
       flash((e as Error).message);
@@ -1191,9 +1212,9 @@ function AiLimitView({
           <span className="bento-ico purple">
             <I.gauge />
           </span>
-          <span>{tr("AI usage this month")}</span>
+          <span>{mode === "subscription" ? tr("Subscription usage") : tr("Actual AI spend")}</span>
           <span className="bento-tile-h-right">
-            {!selected ? (
+            {!enabled ? (
               <span className="bento-badge sm">{tr("Off")}</span>
             ) : over ? (
               <span className="bento-badge sm off">{tr("Limit reached")}</span>
@@ -1206,14 +1227,18 @@ function AiLimitView({
         </div>
         <div className="bento-ailimit-num">
           <span className="bento-big">
-            {formatTokens(tokens)}
-            <small>{cap > 0 ? `/ ${formatTokens(cap)} ${tr("tokens")}` : tr("tokens")}</small>
+            {mode === "subscription" ? formatSubPct(subPct) : money(paidUsd)}
+            <small>
+              {mode === "subscription"
+                ? (enabled && validPct ? tr("/ {pct}% of subscription", { pct: parsedPct }) : tr("of subscription · weekly"))
+                : (enabled && validUsd ? tr("/ ${usd} actual spend", { usd: parsedUsd }) : tr("actual spend · monthly"))}
+            </small>
           </span>
-          {cap > 0 && <span className="bento-ailimit-pct">{pct}%</span>}
+          {enabled && mode === "spend" && validUsd && <span className="bento-ailimit-pct">{fillPct}%</span>}
         </div>
-        {cap > 0 && (
+        {enabled && activeCap > 0 && (
           <div className="bento-ai-bar" aria-hidden="true">
-            <i className={over ? "over" : near ? "near" : ""} style={{ width: `${Math.max(pct, tokens > 0 ? 3 : 0)}%` }} />
+            <i className={over ? "over" : near ? "near" : ""} style={{ width: `${Math.max(fillPct, activeUsed > 0 ? 3 : 0)}%` }} />
           </div>
         )}
       </div>
@@ -1221,39 +1246,115 @@ function AiLimitView({
       {mine && (
         <div className="bento-tile bento-static">
           <div className="bento-tile-h">
-            <span>{tr("Monthly AI limit")}</span>
+            <span>{tr("AI usage limit")}</span>
             <span className="bento-tile-h-right">
               <Switch
-                checked={selected !== null}
-                aria-label={tr("Enable monthly AI usage limit")}
-                onChange={(on) => setSelected(on ? (bot.aiLimit ?? "medium") : null)}
+                checked={enabled}
+                aria-label={tr("Enable AI usage limit")}
+                onCheckedChange={setEnabled}
               />
             </span>
           </div>
-          <div className="bento-ailimit-grid" role="radiogroup" aria-label={tr("Monthly AI limit")}>
-            {AI_LIMIT_PRESETS.map((p) => {
-              const active = selected === p.id;
-              return (
-                <Button
-                  key={p.id}
-                  variant="ghost"
-                  role="radio"
-                  aria-checked={active}
-                  className={`bento-ailimit-opt${active ? " on" : ""}`}
-                  onClick={() => setSelected(p.id)}
-                >
-                  <span className="bento-ailimit-opt-n">{tr(p.label)}</span>
-                  <span className="bento-ailimit-opt-c">{tr(p.capLabel)}</span>
-                </Button>
-              );
-            })}
+
+          <div className="bento-ailimit-seg" role="tablist" aria-label={tr("Limit type")}>
+            <Button
+              variant="ghost"
+              role="tab"
+              aria-selected={mode === "subscription"}
+              className={`bento-ailimit-seg-btn${mode === "subscription" ? " on" : ""}`}
+              onClick={() => setMode("subscription")}
+            >
+              {tr("% of subscription")}
+            </Button>
+            <Button
+              variant="ghost"
+              role="tab"
+              aria-selected={mode === "spend"}
+              className={`bento-ailimit-seg-btn${mode === "spend" ? " on" : ""}`}
+              onClick={() => setMode("spend")}
+            >
+              {tr("$ actual spend")}
+            </Button>
           </div>
+
+          {mode === "subscription" ? (
+            <>
+              <div className="bento-presets">
+                {SUB_PCT_PRESETS.map((v) => (
+                  <Chip
+                    key={v}
+                    on={enabled && validPct && parsedPct === v}
+                    onClick={() => {
+                      setEnabled(true);
+                      setPctVal(String(v));
+                    }}
+                  >
+                    {v}%
+                  </Chip>
+                ))}
+              </div>
+              <div className="bento-ailimit-custom">
+                <Label className="bento-ailimit-custom-lbl" htmlFor="bot-ailimit-pct">{tr("Limit")}</Label>
+                <span className="bento-ailimit-input">
+                  <Input
+                    id="bot-ailimit-pct"
+                    className="plain"
+                    inputMode="numeric"
+                    value={pctVal}
+                    onChange={(e) => {
+                      setEnabled(true);
+                      setPctVal(e.target.value.replace(/[^\d]/g, "").slice(0, 3));
+                    }}
+                    aria-label={tr("Subscription limit in percent")}
+                  />
+                  <span className="bento-ailimit-unit">%</span>
+                </span>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="bento-presets">
+                {SPEND_USD_PRESETS.map((v) => (
+                  <Chip
+                    key={v}
+                    on={enabled && validUsd && parsedUsd === v}
+                    onClick={() => {
+                      setEnabled(true);
+                      setUsdVal(String(v));
+                    }}
+                  >
+                    ${v}
+                  </Chip>
+                ))}
+              </div>
+              <div className="bento-ailimit-custom">
+                <Label className="bento-ailimit-custom-lbl" htmlFor="bot-ailimit-usd">{tr("Monthly cap")}</Label>
+                <span className="bento-ailimit-input">
+                  <span className="bento-ailimit-unit">$</span>
+                  <Input
+                    id="bot-ailimit-usd"
+                    className="plain"
+                    inputMode="decimal"
+                    value={usdVal}
+                    onChange={(e) => {
+                      setEnabled(true);
+                      setUsdVal(e.target.value.replace(/[^\d.]/g, "").slice(0, 8));
+                    }}
+                    aria-label={tr("Actual monthly spend limit in dollars")}
+                  />
+                </span>
+              </div>
+            </>
+          )}
+
           <div className="bento-lv-hint">
             <I.info />
             <span>
-              {preset
-                ? tr("{hint}. Pauses scheduled runs when reached. You can still message {name} anytime. Resets on the 1st.", { hint: tr(preset.hint), name: bot.name })
-                : tr("Unlimited by default. Turn on to cap scheduled runs each month.")}
+              {!enabled
+                ? tr("Unlimited by default. Turn on to cap scheduled runs by subscription % or actual spend.")
+                : mode === "subscription"
+                  ? tr("Pauses scheduled runs at {pct}% of your weekly subscription capacity across providers. You can still message {name} anytime.", { pct: validPct ? parsedPct : "–", name: bot.name })
+                  : tr("Pauses scheduled runs at ${usd} of actual monthly pay-per-use spend (subscription calls cost $0). Resets on the 1st.", { usd: validUsd ? parsedUsd : "–" })}
             </span>
           </div>
         </div>
@@ -2565,16 +2666,22 @@ export function BotDetails({ task, stats, sheet, onClose, ask, onChannelSettings
 
             {/* AI Usage Limit Tile (when enabled) */}
             {bot.aiLimit && (() => {
-              const preset = AI_LIMIT_PRESETS.find((p) => p.id === bot.aiLimit) ?? AI_LIMIT_PRESETS[1];
-              const aiTokens = stats?.aiTokens ?? 0;
-              const aiPct = Math.min(100, Math.round((aiTokens / preset.cap) * 100));
-              const aiState = stats?.aiLimitState ?? (aiTokens >= preset.cap ? "over" : aiTokens >= preset.cap * 0.8 ? "near" : "ok");
+              const lim = bot.aiLimit;
+              const isSub = lim.mode === "subscription";
+              const used = isSub ? (stats?.aiSubPct ?? 0) : (stats?.aiPaid ?? 0);
+              const cap = isSub ? lim.pct : lim.usd;
+              const fillPct = cap > 0 ? Math.min(100, Math.round((used / cap) * 100)) : 0;
+              const aiState = stats?.aiLimitState ?? (cap > 0 && used >= cap ? "over" : cap > 0 && used >= cap * 0.8 ? "near" : "ok");
+              const badge = aiState === "over" ? tr("Reached") : aiState === "near" ? tr("Near limit") : isSub ? tr("Subscription") : tr("Actual spend");
+              const summary = isSub
+                ? tr("{used} / {pct}% of subscription", { used: formatSubPct(used), pct: lim.pct })
+                : tr("{used} / ${usd} actual spend", { used: money(used), usd: lim.usd });
               return (
                 <Button
                   variant="ghost"
                   className={`bento-tile ${mine ? "bento-nav" : "bento-static"} bento-ailimit-tile bento-span2`}
                   data-bento-key="ailimit"
-                  aria-label={`${tr("AI usage limit")}: ${tr(preset.label)} (${aiPct}%)`}
+                  aria-label={`${tr("AI usage limit")}: ${summary}`}
                   onClick={mine ? handleTileClick("ailimit", undefined, "ailimit") : undefined}
                 >
                   {mine && <GoArrow />}
@@ -2584,15 +2691,15 @@ export function BotDetails({ task, stats, sheet, onClose, ask, onChannelSettings
                     </span>
                     <span className="bento-t-label">{tr("AI usage limit")}</span>
                     <span className={`bento-badge sm ${aiState === "ok" ? "ok" : "off"}`}>
-                      {aiState === "over" ? tr("Reached") : tr(preset.label)}
+                      {badge}
                     </span>
                   </span>
                   <span className="bento-ai-bar" aria-hidden="true">
-                    <i className={aiState === "over" ? "over" : aiState === "near" ? "near" : ""} style={{ width: `${Math.max(aiPct, aiTokens > 0 ? 3 : 0)}%` }} />
+                    <i className={aiState === "over" ? "over" : aiState === "near" ? "near" : ""} style={{ width: `${Math.max(fillPct, used > 0 ? 3 : 0)}%` }} />
                   </span>
                   <span className="bento-ailimit-foot">
-                    <span>{formatTokens(aiTokens)} / {formatTokens(preset.cap)} {tr("tokens")}</span>
-                    <span>{aiPct}% · {tr("Resets 1st")}</span>
+                    <span>{summary}</span>
+                    <span>{isSub ? tr("Weekly") : tr("Resets 1st")}</span>
                   </span>
                 </Button>
               );
