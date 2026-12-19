@@ -173,3 +173,12 @@ test('agentAppend: a card answered with a message is not put up again unchanged'
   // A follow-up question is not a go: the agent never runs the recommended option on its own.
   assert.doesNotMatch(t, /go on with the work on the option you recommended/);
 });
+
+test('agentAppend: decision cards are written in plain words with the practical trade-off, no raw internal ids', () => {
+  const t = agentAppend('Ann');
+  assert.match(t, /Write a decision card in plain words: what changes for Ann, why it matters and the trade-off between the options/);
+  assert.match(t, /without raw commit SHAs, CI run IDs, chat IDs or unexplained internal names/);
+  for (const e of ['codex', 'antigravity', 'acp'] as const) {
+    assert.match(agentAppend('Ann', {}, engineWords(e, 'update_plan')), /Write a decision card in plain words/);
+  }
+});

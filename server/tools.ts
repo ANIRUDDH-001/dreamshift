@@ -384,7 +384,7 @@ function dreamshiftToolDefs(taskId: string, outcome: () => ToolOutcome): ToolDef
       `Stop and ask ${n} for something only they can give (a decision, an approval on their device, 2FA, a payment, an action, a key or login you cannot get yourself). Before you ask for a key, token or value, check saved logins (login_list: sign in with login_fill and make it), the key store (\`taskdesk secret list --all\`), connectors, memory and files. Shows a card in the Dreamshift app; it replaces your earlier open card${computer ? `, except one whose command waits for ${n}'s ${cw} (that one stays and runs when the ${cw} is back)` : ''}. End your turn right after this call.`,
       {
         question: z.string().describe('The question, short, standing on its own. Markdown allowed.'),
-        context: z.string().optional().describe(`The summary ${n} reads first, standing on its own without the chat: what you did and found that matters here, the answer to each open question of theirs, and what is still open. Short paragraphs or a short list. Markdown allowed. A command ${n} must run goes into \`commands\`, not only here. When ${n} must act (open a link, enter or check a code, click on a page): each step here, with the link (a normal clickable link) and the code (a copy line) on their own lines, never only in the chat.`),
+        context: z.string().optional().describe(`The summary ${n} reads first, standing on its own without the chat: what you did and found that matters here, the answer to each open question of theirs, and what is still open. Write a decision in plain words: what changes in practice, why it matters and the trade-off between the options, without raw commit SHAs, CI run IDs, chat IDs or unexplained internal names. Short paragraphs or a short list. Markdown allowed. A command ${n} must run goes into \`commands\`, not only here. When ${n} must act (open a link, enter or check a code, click on a page): each step here, with the link (a normal clickable link) and the code (a copy line) on their own lines, never only in the chat.`),
         options: z
           .array(
             z.object({
@@ -1493,7 +1493,7 @@ const stackOption = z.object({ label: z.string().describe('1-5 words'), reply: z
 const stackCard = z.object({
   id: z.string().describe('Your id for the card, short and stable, e.g. "pr-2059". Answers and status use it.'),
   question: z.string().describe('The decision, short, standing on its own (e.g. "#2059 Gateway: refuse private network URLs").'),
-  context: z.string().optional().describe('2-4 short lines: what changes for the person, what you checked (Markdown).'),
+  context: z.string().optional().describe('2-4 short lines in plain words: what changes for the person, the trade-off and what you checked (Markdown; no raw SHAs, run IDs or unexplained internal names).'),
   links: z.array(linkSchema).optional().describe('The PR, the issue, a diff.'),
   options: z.array(stackOption).min(1).max(9).describe('The choices, your recommendation FIRST (key 1).'),
   explain: z.string().optional().describe('Plain words for "?", written now so the person needs no turn of yours: what it means for them, as if explaining to someone outside the project. 2-4 sentences.'),
