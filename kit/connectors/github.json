@@ -1,33 +1,56 @@
 {
-  "$schema": "../connector.schema.json",
-  "id": "github",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "dev.dreamshift/github",
   "title": "GitHub",
-  "about": "Repos, issues, pull requests and Actions",
-  "publisher": {
-    "name": "GitHub",
-    "domain": "github.com"
+  "description": "Repos, issues, pull requests and Actions",
+  "version": "1.0.0",
+  "websiteUrl": "https://github.com",
+  "repository": {
+    "url": "https://github.com/github/github-mcp-server",
+    "source": "github"
   },
-  "icon": "github.svg",
-  "color": "#24292f",
-  "category": "code",
-  "featured": 5,
-  "registryName": "io.github.github/github-mcp-server",
-  "server": {
-    "transport": "http",
-    "url": "https://api.githubcopilot.com/mcp/",
-    "headers": {
-      "Authorization": "Bearer ${GITHUB_APP_TOKEN}"
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/taskdeskdev/taskdesk/master/web/public/connectors/github.svg",
+      "mimeType": "image/svg+xml"
     }
-  },
-  "auth": {
-    "kind": "account",
-    "provider": "github",
-    "keys": [
-      {
-        "name": "GITHUB_APP_TOKEN",
-        "label": "GitHub App sign-in",
-        "help": "Not a stored key: the token of your Dreamshift GitHub App sign-in (taskdesk github login), renewed by Dreamshift."
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {GITHUB_APP_TOKEN}",
+          "isSecret": true,
+          "isRequired": true,
+          "variables": {
+            "GITHUB_APP_TOKEN": {
+              "description": "Not a stored key: the token of your Dreamshift GitHub App sign-in (taskdesk github login), renewed by Dreamshift.",
+              "isRequired": true,
+              "isSecret": true
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "_meta": {
+    "dev.dreamshift/connector": {
+      "why": "account",
+      "reason": "Signs in through the Dreamshift GitHub App, so an agent reaches only the repositories you pick; no personal access token",
+      "category": "code",
+      "serviceDomain": "github.com",
+      "auth": {
+        "kind": "account",
+        "provider": "github"
+      },
+      "keys": {
+        "GITHUB_APP_TOKEN": {
+          "label": "GitHub App sign-in"
+        }
       }
-    ]
+    }
   }
 }

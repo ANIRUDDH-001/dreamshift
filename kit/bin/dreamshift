@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import crypto from 'node:crypto'
 import path from 'node:path'
 import { search } from '../lib/catalog.mjs'
+import { addSource, listSources, removeSource, sourceEntries } from '../lib/sources.mjs'
 import { catalogEntries, teamManifests } from '../lib/manifest.mjs'
 import { addConnector, annotate, renameConnector, applyAll, blockers, describe, loadConnectors, saveConnectors, printHeaders, removeConnector, runServer, secretsOf } from '../lib/connectors.mjs'
 import { exportCred, sealable } from '../lib/credseal.mjs'
@@ -60,10 +61,12 @@ setDefaultAutoSelectFamilyAttemptTimeout(2000)
 const HELP = `taskdesk: Claude Code without anything tied to one Claude account
 
 Connectors
-  search <words> [--all]     find a connector: tested and team manifests, then servers the vendor itself
-                             publishes in the official MCP Registry (--all: everyone's)
-  catalog --json             every tested, team and own manifest (docs/connectors-catalog.md)
-  add <name|url|manifest> [--name n] [--var NAME=value]…
+  search <words> [--all]     find a connector: Dreamshift setups, the team's entries, then the official MCP
+                             Registry (--all: every hit, not only the first 25)
+  catalog --json             Dreamshift setups and the team's entries (docs/connectors-catalog.md)
+  sources add|list|remove [url]
+                             team registries: any server that answers the MCP Registry API (/v0.1/servers)
+  add <name|url|server.json> [--name n] [--var NAME=value]…
                              connect it: keys are asked for, vars filled in, everything else signs in
   add <…> --plan --json      what it would need (name, keys, vars, missing), nothing saved
   add <name> --account a [--email e]
@@ -279,20 +282,17 @@ async function main() {
     case 'search': {
       const q = positional().join(' ')
       if (!q) throw new Error('taskdesk search <words>')
-      const hits = await search(q, { all: flag('--all') })
+      const hits = await search(q)
       if (!hits.length) return console.log(`Nothing for "${q}". Any MCP URL works too: taskdesk add https://…`)
-      // server/kit.ts parseSearch reads these columns: keep them. A team manifest counts as tested there.
-      const label = { tested: 'tested', team: 'tested', vendor: 'vendor', community: 'community', proxy: 'proxy' }
-      for (const h of hits.slice(0, 25)) {
-        const how = h.kind === 'recipe' ? 'recipe' : h.server?.package ? 'local' : h.auth?.kind === 'key' ? 'key' : 'login'
-        console.log(`${h.id.padEnd(34)} ${label[h.trust].padEnd(9)} ${how.padEnd(6)} ${h.title}${h.description ? ` · ${h.description.slice(0, 60)}` : ''}`)
-      }
-      if (hits.length > 25) console.log(`… ${hits.length - 25} more`)
+      // server/kit.ts parseSearch reads these columns (id, source, how, title · description): keep them.
+      const shown = flag('--all') ? hits : hits.slice(0, 25)
+      for (const h of shown) console.log(`${h.id.padEnd(34)} ${h.source.padEnd(10)} ${h.how.padEnd(6)} ${h.title}${h.description ? ` · ${h.description.slice(0, 60)}` : ''}`)
+      if (hits.length > shown.length) console.log(`… ${hits.length - shown.length} more (--all)`)
       return
     }
     case 'add': {
       const [input] = positional()
-      if (!input) throw new Error('taskdesk add <name|url|manifest> [--name n] [--var NAME=value]… [--client-id id [--client-secret-key KEY_NAME]] [--plan] [--json]')
+      if (!input) throw new Error('taskdesk add <name|url|server.json> [--name n] [--var NAME=value]… [--client-id id [--client-secret-key KEY_NAME]] [--plan] [--json]')
       // --var NAME=value, as often as the connector has vars.
       const vars = {}
       rest.forEach((a, i) => {
@@ -309,8 +309,23 @@ async function main() {
     }
     case 'catalog': {
       if (!flag('--json')) throw new Error('taskdesk catalog --json')
-      console.log(JSON.stringify({ entries: catalogEntries(Object.keys(loadConnectors()), loadConnectors()) }))
+      // Team registries are fetched here, as this person (lib/sources.mjs): the service never fetches an address a person typed.
+      const extra = await sourceEntries().catch(() => [])
+      console.log(JSON.stringify({ entries: catalogEntries(Object.keys(loadConnectors()), loadConnectors(), {}, extra) }))
       return
+    }
+    case 'sources': {
+      const [sub, url] = positional()
+      if (sub === 'add' && url) return console.log(`+ ${await addSource(url)}`)
+      if (sub === 'remove' && url) return console.log(removeSource(url) ? `- ${url}` : `No team registry ${url}`)
+      if (sub === 'list' || !sub) {
+        const all = listSources()
+        if (flag('--json')) return console.log(JSON.stringify({ sources: all }))
+        if (!all.length) return console.log('No team registries. Add one: taskdesk sources add https://registry.example.com')
+        for (const s of all) console.log(s.url)
+        return
+      }
+      throw new Error('taskdesk sources add <url> | sources list [--json] | sources remove <url>')
     }
     case 'cred': {
       // A connector's credential (lib/credseal.mjs), for Dreamshift only (server/connseal.ts): export prints it in the
@@ -1029,7 +1044,7 @@ async function doctor() {
   const saved = await accounts.list()
   console.log(`Terminal:  ${saved.find(a => a.active)?.email ?? (await accounts.current())?.email ?? 'not logged in'}; ${saved.length} saved login(s)`)
   const team = teamManifests()
-  console.log(`Team:      ${team.manifests.length} connector manifest(s)${team.problems.length ? `, ${team.problems.length} refused` : ''}`)
+  console.log(`Team:      ${team.manifests.length} connector file(s)${team.problems.length ? `, ${team.problems.length} refused` : ''}${listSources().length ? `, ${listSources().length} team registr${listSources().length === 1 ? 'y' : 'ies'}` : ''}`)
   for (const p of team.problems) console.log(`           ! ${tilde(p.file)}: ${p.errors.join('; ')}`)
   console.log('\nToken budget')
   for (const l of budgetLines()) console.log(`  ${l}`)

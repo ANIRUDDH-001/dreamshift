@@ -1,36 +1,59 @@
 {
-  "$schema": "../connector.schema.json",
-  "id": "calcom",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "dev.dreamshift/calcom",
   "title": "Cal.com",
-  "about": "Bookings and event types",
-  "publisher": {
-    "name": "Cal.com",
-    "domain": "cal.com"
+  "description": "Bookings and event types",
+  "version": "0.0.6",
+  "websiteUrl": "https://cal.com",
+  "repository": {
+    "url": "https://github.com/calcom/cal-mcp",
+    "source": "github"
   },
-  "icon": "calcom.svg",
-  "color": "#292929",
-  "category": "work",
-  "server": {
-    "transport": "stdio",
-    "package": {
-      "type": "npm",
-      "name": "@calcom/cal-mcp",
-      "version": "0.0.6"
-    },
-    "env": {
-      "CAL_API_KEY": "${CAL_API_KEY}"
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/taskdeskdev/taskdesk/master/web/public/connectors/calcom.svg",
+      "mimeType": "image/svg+xml"
     }
-  },
-  "auth": {
-    "kind": "key",
-    "keys": [
-      {
-        "name": "CAL_API_KEY",
-        "label": "API key",
-        "help": "cal.com → Settings → Developer → API Keys.",
-        "url": "https://app.cal.com/settings/developer/api-keys"
-      }
-    ]
-  },
-  "accounts": true
+  ],
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@calcom/cal-mcp",
+      "version": "0.0.6",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "CAL_API_KEY",
+          "value": "{CAL_API_KEY}",
+          "isSecret": true,
+          "isRequired": true,
+          "variables": {
+            "CAL_API_KEY": {
+              "description": "cal.com → Settings → Developer → API Keys.",
+              "isRequired": true,
+              "isSecret": true
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "_meta": {
+    "dev.dreamshift/connector": {
+      "why": "key-guide",
+      "reason": "Cal.com's own package with an API key and the page to make one; the registry only has a relay",
+      "category": "work",
+      "serviceDomain": "cal.com",
+      "keys": {
+        "CAL_API_KEY": {
+          "label": "API key",
+          "url": "https://app.cal.com/settings/developer/api-keys"
+        }
+      },
+      "accounts": true
+    }
+  }
 }

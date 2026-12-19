@@ -7,7 +7,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { resolve } from './catalog.mjs'
-import { allManifests, builtinManifests, connectorFrom, isManifestRef, loadManifestRef, manifestOf, trustOf } from './manifest.mjs'
+import { allManifests, builtinManifests, connectorFrom, isManifestRef, loadManifestRef, manifestOf } from './manifest.mjs'
 import { providerOf } from './providers/index.mjs'
 import { ms365Paths } from './providers/microsoft.mjs'
 import { LOGIN_TEXT, loginMethod } from './probe.mjs'
@@ -20,14 +20,17 @@ import { ms365Pin } from './msclient.mjs'
 import { cloudScopes, launcherArgs } from './googleclient.mjs'
 
 // `directory`: connectors added from Anthropic's connector directory before it was dropped as a source (2026-12-19).
-const SOURCE_TEXT = { recipe: 'tested recipe', team: 'team manifest', registry: 'MCP Registry', url: 'added by URL', directory: 'connector directory' }
+const SOURCE_TEXT = { recipe: 'Dreamshift setup', team: 'team', registry: 'MCP Registry', url: 'added by URL', directory: 'connector directory' }
 
 /** How a manifest's connector signs in, in words, when its kind says more than its keys do. */
 const loginTextOf = m => (m?.thisMachine ? 'local app' : (providerOf(m)?.LOGIN_TEXT ?? null))
 
-/** One line on where a connector comes from and how it logs in, e.g. "vendor com.notion · browser login". */
+/**
+ * One line on where a connector comes from and how it logs in, e.g. "MCP Registry com.notion · browser login". Works
+ * without the entry it was made from (a setup that was dropped since: manifestOf is null).
+ */
 export function describe(c) {
-  const who = c.trust === 'vendor' ? `vendor ${c.registryName?.split('/')[0]}` : c.trust === 'community' || c.trust === 'proxy' ? `${c.trust} ${c.registryName?.split('/')[0]}` : c.registryName ? `${SOURCE_TEXT[c.source] ?? c.source} ${c.registryName.split('/')[0]}` : SOURCE_TEXT[c.source] ?? c.source
+  const who = c.registryName && c.source !== 'recipe' ? `${SOURCE_TEXT[c.source] ?? c.source} ${c.registryName.split('/')[0]}` : SOURCE_TEXT[c.source] ?? c.source ?? 'added by hand'
   const how = loginTextOf(manifestOf(c)) ?? (c.type === 'stdio' ? (secretsOf(c).length ? 'key' : 'local') : secretsOf(c).length ? 'key' : c.login ? LOGIN_TEXT[c.login] : 'OAuth')
   return `${who} · ${how}`
 }
@@ -158,8 +161,8 @@ const KIND_OF_LOGIN = { login: 'oauth', 'own-app': 'oauth-app', cimd: 'cimd', op
 const bareUrl = u => (u ?? '').replace(/\/+$/, '')
 
 /**
- * Adds a connector by manifest id (built-in or team), MCP Registry name, a manifest (a .json file or https address of
- * one) or an MCP server's URL (`--name` for a URL). Keys and vars come from the manifest (lib/manifest.mjs
+ * Adds a connector by a setup's id, a team or MCP Registry name, a server.json (a .json file or https address of
+ * one) or an MCP server's URL (`--name` for a URL). Keys and vars come from the entry (lib/manifest.mjs
  * connectorFrom); an account provider (lib/providers) adds what it needs. Remote servers without a key sign in with OAuth.
  * plan: says what it would need and saves nothing: { name, kind, keys, vars, missing: { keys, vars } }.
  * details: returns { name, kind, waitsFor } instead of the name.
@@ -213,9 +216,10 @@ export async function addConnector(input, { name: wanted, account, email, client
       for (let n = 2; saved[name] && !same(saved[name]); n++) name = `${m.id}-${n}`
     }
     provider?.planAdd?.(c, { name })
-  } else if (Object.keys(vars).length) throw new Error('--var: only for a connector from the catalog (a manifest)')
-  // A remote server whose sign-in the manifest only guesses (the registry, a pasted address): read it from its metadata.
-  const guessed = !m || m.source === 'registry' || m.source === 'url'
+  } else if (Object.keys(vars).length) throw new Error('--var: only for a connector from the catalog (a server.json)')
+  // A remote server whose sign-in the entry only guesses (the registry, a team entry, a pasted address): read it from
+  // its metadata. Our setups say theirs.
+  const guessed = !m || (m.source !== 'dreamshift' && m.auth.kind === 'oauth')
   const kindOf = login => (guessed && c.type !== 'stdio' && !secretsOf(c).length && login ? KIND_OF_LOGIN[login] : m.auth.kind)
   if (plan) {
     const keys = secretsOf(c)
@@ -268,7 +272,6 @@ export async function addConnector(input, { name: wanted, account, email, client
   log(`+ ${name} (${describe(c)})`)
   for (const l of applyPluginServersQuietly()) log(`  ${l}`)
   if (note) log(`  ${note}`)
-  if (c.trust === 'community' || c.trust === 'proxy') log(`  Note: published by ${c.registryName?.split('/')[0]}, not by the service itself.`)
   if (c.login === 'login' || c.login === 'unknown') log(`  Log in once: Dreamshift › Connectors → Sign in (or in Claude Code: /mcp → ${name} → Authenticate). The login stays on this machine.`)
   if (c.login === 'own-app' && !c.oauthClient) log(`  This service doesn't let apps register themselves, so the login needs an OAuth app of your own. See docs/connectors.md#own-oauth-app, or use a recipe if there is one (taskdesk search ${name}).`)
   if (c.login === 'cimd' && !c.oauthClient) log(`  This service takes a client metadata document (CIMD) instead of registering apps: publish one that names your sign-in's redirect at a public https address, then add the connector with --client-id <that address>. See docs/connectors.md#client-metadata-document.`)
@@ -425,7 +428,7 @@ export function removeConnector(name) {
 }
 
 /**
- * Fills in where older connectors come from and how they log in (matched by URL against the built-in manifests), so
+ * Fills in where older connectors come from and how they log in (matched by URL against our setups), so
  * `doctor` and `list` can show it. Changes nothing Claude Code sees.
  */
 export async function annotate() {
@@ -435,10 +438,6 @@ export async function annotate() {
   await Promise.all(
     Object.values(connectors).map(async c => {
       if (c.source === 'url' && c.url && byUrl[bareUrl(c.url)]) Object.assign(c, { source: 'recipe', recipe: byUrl[bareUrl(c.url)] }), (changed = true)
-      if (!c.trust) {
-        c.trust = c.source === 'recipe' ? 'tested' : c.registryName ? trustOf(c.registryName, c.title ?? '', c.url).trust : undefined
-        if (c.trust) changed = true
-      }
       if (c.type !== 'stdio' && !secretsOf(c).length && !c.login) (c.login = await loginMethod(c.url)), (changed = true)
     }),
   )
@@ -453,7 +452,7 @@ export async function annotate() {
   save(fresh)
   return fresh
 }
-const ANNOTATED = ['source', 'recipe', 'registryName', 'title', 'trust', 'login']
+const ANNOTATED = ['source', 'recipe', 'registryName', 'title', 'login']
 
 /**
  * Brings connectors made from a manifest (built-in `recipe`, team `manifest`) up to date with it: command, arguments

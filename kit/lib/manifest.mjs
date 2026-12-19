@@ -1,133 +1,129 @@
-// Connector manifests (docs/connectors-catalog.md, schema kit/connector.schema.json): one format for every connector,
-// wherever it comes from.
-//   built-in   kit/connectors/*.json, tested by us (source "dreamshift")
-//   team       ~/.config/taskdesk/connectors.d (the person's own), $TASKDESK_TEAM_CONNECTORS_DIR (the server's, set by
-//              Dreamshift to <data>/connectors.d) and each set-up profile's connectors/ folder (source "team")
-//   registry   an official MCP Registry server.json, converted by fromRegistry (source "registry")
-// connectorFrom turns a manifest into what connectors.json keeps (lib/connectors.mjs).
+// Connectors are MCP `server.json` files (docs/connectors-catalog.md): Dreamshift has no format of its own. Every
+// connector, wherever it comes from, is read by the one reader below (`fromRegistry`) into the entry the rest of the kit
+// works with (`connectorFrom` turns that into what connectors.json keeps).
+//   dreamshift  our setups, kit/connectors/<id>.json, named dev.dreamshift/<id> (kit/connectors/README.md)
+//   team        server.json files in ~/.config/taskdesk/connectors.d (the person's own), $TASKDESK_TEAM_CONNECTORS_DIR
+//               (the server's) and each set-up profile's connectors/ folder, and team registries (lib/sources.mjs)
+//   registry    an MCP Registry entry (registry.modelcontextprotocol.io, a team registry)
+// What the standard cannot say lives under _meta["dev.dreamshift/connector"] (META), read only for our setups and team
+// files, never for a registry entry: category, auth (oauth-app, account + provider, step help), key labels and key
+// pages, accounts, thisMachine, requires, note, serviceDomain, and for our setups why/reason/beats.
 import fs from 'node:fs'
 import path from 'node:path'
 import { CONFIG_DIR, KIT, readJson, slug } from './util.mjs'
 import { profileDir } from './profiles.mjs'
 
+export const META = 'dev.dreamshift/connector'
+export const SCHEMA = 'https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json'
+/** Our setups' namespace: a setup never takes the name of the service it connects to. */
+export const NAMESPACE = 'dev.dreamshift'
 export const CATEGORIES = ['work', 'tasks', 'code', 'cloud', 'sales', 'money', 'data', 'design', 'web', 'auto', 'other']
 export const AUTH_KINDS = ['none', 'oauth', 'oauth-app', 'cimd', 'key', 'account']
 export const PROVIDERS = ['google', 'microsoft', 'github']
+/** Why a setup of ours exists (kit/connectors/README.md). */
+export const WHY = ['account', 'key-guide', 'oauth-app', 'this-computer', 'more-power']
 export const BUILTIN_DIR = path.join(KIT, 'connectors')
+/** A setup's icon: a file of web/public/connectors, named by its address in this (public) repository. */
+export const BUILTIN_ICONS = 'https://raw.githubusercontent.com/taskdeskdev/taskdesk/master/web/public/connectors/'
 /** An exact package version: 1.2.3, with an optional pre-release or build suffix; never a range or "latest". */
 export const EXACT_VERSION = /^\d+\.\d+\.\d+([-+.][0-9A-Za-z.+-]*)?$/
+const NAME = /^[a-zA-Z0-9.-]+\/[a-zA-Z0-9._-]+$/
 const ID = /^[a-z0-9][a-z0-9-]{0,79}$/
 const UPPER = /^[A-Z][A-Z0-9_]*$/
-const FIELDS = ['$schema', 'id', 'title', 'about', 'publisher', 'icon', 'color', 'category', 'featured', 'registryName', 'server', 'auth', 'vars', 'accounts', 'account', 'thisMachine', 'requires', 'note', 'unsupported']
-/** Added when a manifest is loaded, never written in one. */
-const ANNOTATIONS = ['source', 'trust', 'vendor', 'file', 'connected']
-const SERVER_FIELDS = ['transport', 'url', 'headers', 'package', 'command', 'runtimeArgs', 'args', 'env', 'launchArgs']
-/** ${NAME}s that are no key: filled in by the kit itself (lib/util.mjs fill). */
+/** {NAME}s that are no key or value: filled in by the kit itself (lib/util.mjs fill). Only in our setups. */
 const BUILTIN_PLACEHOLDERS = ['HOME', 'TASKDESK_KIT_HOME']
+const META_FIELDS = ['category', 'auth', 'keys', 'accounts', 'thisMachine', 'requires', 'note', 'serviceDomain', 'why', 'reason', 'beats']
 
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x)
 const strings = x => Array.isArray(x) && x.every(s => typeof s === 'string')
-const stringMap = x => isObj(x) && Object.values(x).every(s => typeof s === 'string')
 const placeholdersIn = s => [...String(s).matchAll(/\$\{([A-Za-z0-9_]+)\}/g)].map(m => m[1])
-const httpUrl = u => {
-  try {
-    const x = new URL(u.replace(/\$\{[A-Za-z0-9_]+\}/g, 'x'))
-    return x.protocol === 'https:' || x.protocol === 'http:'
-  } catch {
-    return false
-  }
-}
+const bare = u => (u ?? '').replace(/\/+$/, '')
 
-/** Every text of a server that may hold ${NAME}. */
-function serverTexts(s) {
-  return [s.url, ...Object.values(s.headers ?? {}), ...Object.values(s.env ?? {}), ...(s.args ?? []), ...(s.runtimeArgs ?? [])].filter(x => typeof x === 'string')
-}
+// ---------- Checking a server.json of ours or a team's ----------
 
 /**
- * What is wrong with a manifest, as one line each (an empty list: valid). origin: 'builtin' (kit/connectors), 'team'
- * (connectors.d, a profile, `taskdesk add <file>`) or 'registry' (fromRegistry). builtinIds: the ids a team manifest
- * may not take.
+ * What is wrong with a server.json given as a setup ('builtin') or a team file ('team'), one line each (empty: fine).
+ * The official schema's rules that matter here (kit/test/serverjson.test.mjs checks our setups against the schema
+ * itself), our _meta rules, and whether the reader can run it. builtin: `file` is its path (the id is its name).
  */
-export function validateManifest(m, { origin = 'builtin', builtinIds = [] } = {}) {
+export function checkServerJson(j, { origin = 'team', file } = {}) {
   const errors = []
   const no = msg => errors.push(msg)
-  if (!isObj(m)) return ['not a JSON object']
-  for (const k of Object.keys(m)) if (!FIELDS.includes(k) && !ANNOTATIONS.includes(k)) no(`unknown field "${k}"`)
-  if (typeof m.id !== 'string' || !ID.test(m.id)) no('id: lower-case letters, digits and dashes')
-  if (typeof m.title !== 'string' || !m.title.trim()) no('title: missing')
-  if (m.about !== undefined && typeof m.about !== 'string') no('about: text')
-  if (m.publisher !== undefined && (!isObj(m.publisher) || typeof m.publisher.name !== 'string' || (m.publisher.domain !== undefined && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(m.publisher.domain)))) no('publisher: { name, domain }')
-  if (m.icon !== undefined) {
-    const file = typeof m.icon === 'string' && /^[a-z0-9][a-z0-9._-]*\.(svg|png)$/.test(m.icon)
-    const url = typeof m.icon === 'string' && /^https:\/\/\S+$/.test(m.icon)
-    if (origin === 'builtin' ? !file : !url) no(origin === 'builtin' ? 'icon: a file in web/public/connectors/' : 'icon: an https address')
+  if (!isObj(j)) return ['not a JSON object']
+  if (typeof j.name !== 'string' || !NAME.test(j.name) || j.name.length > 200) no('name: namespace/name (reverse DNS, e.g. com.example/weather)')
+  if (typeof j.description !== 'string' || !j.description || j.description.length > 100) no('description: 1 to 100 characters')
+  if (typeof j.version !== 'string' || !j.version || j.version.length > 255) no('version: missing')
+  if (j.title !== undefined && (typeof j.title !== 'string' || !j.title || j.title.length > 100)) no('title: 1 to 100 characters')
+  for (const k of ['websiteUrl']) if (j[k] !== undefined && !/^https?:\/\/\S+$/.test(String(j[k]))) no(`${k}: an address`)
+  if (j.repository !== undefined && (!isObj(j.repository) || typeof j.repository.url !== 'string' || typeof j.repository.source !== 'string')) no('repository: { url, source }')
+  if (j.icons !== undefined && (!Array.isArray(j.icons) || !j.icons.every(i => isObj(i) && typeof i.src === 'string' && /^https:\/\/\S+$/.test(i.src) && i.src.length <= 255))) no('icons: [{ src: an https address }]')
+  for (const r of Array.isArray(j.remotes) ? j.remotes : j.remotes === undefined ? [] : [null]) {
+    if (!isObj(r) || !['streamable-http', 'sse'].includes(r.type) || typeof r.url !== 'string' || !/^https?:\/\/[^\s]+$/.test(r.url)) no('remotes: [{ type: streamable-http | sse, url }]')
   }
-  if (m.color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(m.color)) no('color: #rrggbb')
-  if (m.category !== undefined && !CATEGORIES.includes(m.category)) no(`category: one of ${CATEGORIES.join(', ')}`)
-  if (m.featured !== undefined && (origin !== 'builtin' || !Number.isInteger(m.featured) || m.featured < 1)) no('featured: only built-in manifests, a rank from 1')
-  if (m.thisMachine !== undefined && (typeof m.thisMachine !== 'boolean' || (m.thisMachine && origin !== 'builtin'))) no('thisMachine: only built-in manifests')
-  if (m.registryName !== undefined && (typeof m.registryName !== 'string' || !/^[A-Za-z0-9.-]+\/[A-Za-z0-9._-]+$/.test(m.registryName))) no('registryName: namespace/name')
-  if (m.accounts !== undefined && typeof m.accounts !== 'boolean') no('accounts: true or false')
-  if (m.requires !== undefined && !strings(m.requires)) no('requires: a list of commands')
-  if (m.note !== undefined && typeof m.note !== 'string') no('note: text')
-  if (m.unsupported !== undefined && (origin !== 'registry' || typeof m.unsupported !== 'string')) no('unsupported: only for registry entries')
-  if (origin === 'team' && builtinIds.includes(m.id)) no(`id: "${m.id}" is a built-in connector`)
+  for (const p of Array.isArray(j.packages) ? j.packages : j.packages === undefined ? [] : [null]) {
+    if (!isObj(p) || typeof p.registryType !== 'string' || typeof p.identifier !== 'string' || !isObj(p.transport)) no('packages: [{ registryType, identifier, transport }]')
+    else if (['npm', 'pypi'].includes(p.registryType) && !EXACT_VERSION.test(String(p.version ?? ''))) no(`packages: ${p.identifier} needs an exact version (1.2.3)`)
+  }
+  const ns = typeof j.name === 'string' ? j.name.split('/')[0] : ''
+  if (origin === 'builtin') {
+    const id = typeof j.name === 'string' ? j.name.split('/')[1] : ''
+    if (ns !== NAMESPACE || !ID.test(id ?? '')) no(`name: ${NAMESPACE}/<id> (lower-case letters, digits, dashes)`)
+    if (file && path.basename(file) !== `${id}.json`) no(`name: ${NAMESPACE}/${path.basename(file, '.json')} (the file's name)`)
+  } else if (ns === NAMESPACE || ns.startsWith(`${NAMESPACE}.`)) no(`name: ${NAMESPACE} is Dreamshift's own namespace`)
 
-  const s = m.server
-  if (!isObj(s)) no('server: missing')
-  else {
-    for (const k of Object.keys(s)) if (!SERVER_FIELDS.includes(k)) no(`server: unknown field "${k}"`)
-    if (!['http', 'sse', 'stdio'].includes(s.transport)) no('server.transport: http, sse or stdio')
-    const ways = ['url', 'package', 'command'].filter(k => s[k] !== undefined)
-    if (ways.length > 1 || (!ways.length && !m.unsupported)) no('server: exactly one of url, package and command')
-    if (s.url !== undefined && (typeof s.url !== 'string' || !httpUrl(s.url) || s.transport === 'stdio')) no('server.url: an http(s) address, transport http or sse')
-    if (s.headers !== undefined && (!stringMap(s.headers) || s.transport === 'stdio')) no('server.headers: names to texts, for http or sse')
-    if (s.package !== undefined) {
-      const p = s.package
-      if (!isObj(p) || typeof p.name !== 'string' || !p.name || typeof p.type !== 'string') no('server.package: { type, name, version }')
-      else {
-        if (!['npm', 'pypi'].includes(p.type) && !m.unsupported) no('server.package.type: npm or pypi')
-        if (typeof p.version !== 'string' || (!m.unsupported && !EXACT_VERSION.test(p.version))) no(`server.package.version: an exact version (${p.name}@1.2.3)`)
+  const meta = j._meta?.[META]
+  if (j._meta !== undefined && !isObj(j._meta)) no('_meta: an object')
+  if (meta !== undefined) {
+    if (!isObj(meta)) no(`_meta["${META}"]: an object`)
+    else {
+      for (const k of Object.keys(meta)) if (!META_FIELDS.includes(k) && k !== '$comment') no(`_meta: unknown field "${k}"`)
+      if (meta.category !== undefined && !CATEGORIES.includes(meta.category)) no(`_meta.category: one of ${CATEGORIES.join(', ')}`)
+      const a = meta.auth
+      if (a !== undefined) {
+        if (!isObj(a) || !['oauth-app', 'account'].includes(a.kind)) no('_meta.auth.kind: oauth-app or account')
+        else {
+          for (const k of Object.keys(a)) if (!['kind', 'provider', 'help', 'url'].includes(k)) no(`_meta.auth: unknown field "${k}"`)
+          if (a.kind === 'account' && !PROVIDERS.includes(a.provider)) no(`_meta.auth.provider: ${PROVIDERS.join(', ')}`)
+          if (a.kind !== 'account' && a.provider !== undefined) no('_meta.auth.provider: only with kind account')
+          if (a.kind === 'account' && origin !== 'builtin') no('_meta.auth: account sign-ins are Dreamshift setups only')
+          if (a.help !== undefined && typeof a.help !== 'string') no('_meta.auth.help: text')
+          if (a.url !== undefined && !/^https:\/\/\S+$/.test(String(a.url))) no('_meta.auth.url: an https address')
+        }
       }
-      if (s.transport !== 'stdio') no('server.package: transport stdio')
+      if (meta.keys !== undefined && (!isObj(meta.keys) || !Object.entries(meta.keys).every(([n, k]) => UPPER.test(n) && isObj(k) && Object.keys(k).every(f => ['label', 'help', 'url', 'shared'].includes(f)) && (k.url === undefined || /^https:\/\/\S+$/.test(k.url))))) no('_meta.keys: { NAME: { label, help, url (https), shared } }')
+      if (meta.accounts !== undefined && meta.accounts !== true && meta.accounts !== false && !(isObj(meta.accounts) && UPPER.test(meta.accounts.env ?? '') && Object.keys(meta.accounts).length === 1)) no('_meta.accounts: true, or { env: NAME } (the env that pins the account address)')
+      if (meta.thisMachine !== undefined) {
+        const t = meta.thisMachine
+        if (origin !== 'builtin') no('_meta.thisMachine: only Dreamshift setups')
+        else if (t !== true && !(isObj(t) && typeof t.command === 'string' && /^[A-Za-z0-9._-]+$/.test(t.command) && (t.args === undefined || strings(t.args)) && (t.env === undefined || (isObj(t.env) && Object.values(t.env).every(v => typeof v === 'string'))) && (t.launchArgs === undefined || (isObj(t.launchArgs) && Object.values(t.launchArgs).every(strings)))))
+          no('_meta.thisMachine: true, or { command, args, env, launchArgs } for a program on this computer')
+        if (isObj(t) && (j.remotes?.length || j.packages?.length)) no('_meta.thisMachine.command: only for a server.json without remotes and packages')
+      }
+      if (meta.requires !== undefined && !strings(meta.requires)) no('_meta.requires: a list of commands')
+      if (meta.note !== undefined && typeof meta.note !== 'string') no('_meta.note: text')
+      if (meta.serviceDomain !== undefined && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(String(meta.serviceDomain))) no('_meta.serviceDomain: a domain (example.com)')
+      for (const k of ['why', 'reason', 'beats']) if (meta[k] !== undefined && origin !== 'builtin') no(`_meta.${k}: only Dreamshift setups`)
     }
-    if (s.command !== undefined) {
-      if (typeof s.command !== 'string' || !/^[A-Za-z0-9._-]+$/.test(s.command)) no('server.command: a program name')
-      if (origin !== 'builtin' || !m.thisMachine) no('server.command: only built-in manifests that drive this computer (thisMachine)')
-      if (s.transport !== 'stdio') no('server.command: transport stdio')
-    }
-    for (const k of ['args', 'runtimeArgs']) if (s[k] !== undefined && !strings(s[k])) no(`server.${k}: a list of texts`)
-    if (s.env !== undefined && !stringMap(s.env)) no('server.env: names to texts')
-    if (s.launchArgs !== undefined && (origin !== 'builtin' || !isObj(s.launchArgs) || !Object.values(s.launchArgs).every(strings))) no('server.launchArgs: only built-in manifests')
   }
-
-  const a = m.auth
-  if (!isObj(a) || !AUTH_KINDS.includes(a.kind)) no(`auth.kind: one of ${AUTH_KINDS.join(', ')}`)
-  else {
-    for (const k of Object.keys(a)) if (!['kind', 'keys', 'provider'].includes(k)) no(`auth: unknown field "${k}"`)
-    if (a.keys !== undefined && (!Array.isArray(a.keys) || !a.keys.every(k => isObj(k) && UPPER.test(k.name ?? '') && Object.keys(k).every(f => ['name', 'label', 'help', 'url', 'shared'].includes(f)) && (k.url === undefined || /^https:\/\//.test(k.url))))) no('auth.keys: [{ name: UPPER_CASE, label, help, url (https), shared }]')
-    if (a.kind === 'key' && !a.keys?.length) no('auth.keys: a key connector names its keys')
-    if (a.provider !== undefined && (!PROVIDERS.includes(a.provider) || a.kind !== 'account')) no(`auth.provider: ${PROVIDERS.join(', ')}, with kind account`)
-    if (a.kind === 'account' && !a.provider) no('auth.provider: an account connector names its provider')
-    if (a.provider && origin !== 'builtin') no('auth.provider: only built-in manifests')
+  if (origin === 'builtin') {
+    if (!WHY.includes(meta?.why)) no(`_meta.why: one of ${WHY.join(', ')} (kit/connectors/README.md)`)
+    if (typeof meta?.reason !== 'string' || !meta.reason.trim()) no('_meta.reason: one line on what this setup adds')
+    if (meta?.why === 'more-power' && !(meta.beats === null || (typeof meta.beats === 'string' && NAME.test(meta.beats)))) no('_meta.beats: the registry entry this setup beats (its name), or null when the registries have none')
+    if (meta?.why !== 'more-power' && meta?.beats !== undefined) no('_meta.beats: only with why more-power')
   }
-  if (m.vars !== undefined) {
-    if (!Array.isArray(m.vars) || !m.vars.every(v => isObj(v) && UPPER.test(v.name ?? '') && Object.keys(v).every(f => ['name', 'label', 'help', 'required', 'default', 'choices'].includes(f)) && (v.default == null || typeof v.default === 'string') && (v.choices === undefined || strings(v.choices)))) no('vars: [{ name: UPPER_CASE, label, help, required, default, choices }]')
+  if (errors.length) return errors
+  // The reader's own refusals (an unknown {NAME}, a server it cannot run).
+  let m
+  try {
+    m = fromRegistry(j, { origin })
+  } catch (e) {
+    return [e.message]
   }
-  if (m.account !== undefined && (!isObj(m.account) || !UPPER.test(m.account.env ?? '') || a?.kind !== 'account')) no('account: { env: NAME }, for account connectors')
-
-  // Every ${NAME} is a key, a var or one the kit fills in itself.
-  if (isObj(s) && isObj(a)) {
-    const keys = (a.keys ?? []).map(k => k.name)
-    const vars = Array.isArray(m.vars) ? m.vars.map(v => v.name) : []
-    for (const n of new Set(serverTexts(s).flatMap(placeholdersIn))) if (!keys.includes(n) && !vars.includes(n) && !BUILTIN_PLACEHOLDERS.includes(n)) no(`server: \${${n}} is neither a key (auth.keys) nor a var`)
-    const both = keys.filter(k => vars.includes(k))
-    if (both.length) no(`${both.join(', ')}: a key and a var at once`)
-  }
+  if (m.unsupported) errors.push(`cannot run: ${UNSUPPORTED_TEXT[m.unsupported] ?? m.unsupported}`)
   return errors
 }
 
-// ---------- Loading ----------
+// ---------- Loading our setups and the team's files ----------
 
 const cache = new Map()
 function readDir(dir) {
@@ -140,28 +136,28 @@ function readDir(dir) {
   return files.map(f => {
     const file = path.join(dir, f)
     try {
-      return { file, m: JSON.parse(fs.readFileSync(file, 'utf8')) }
+      return { file, j: JSON.parse(fs.readFileSync(file, 'utf8')) }
     } catch (e) {
       return { file, error: `not JSON (${e.message})` }
     }
   })
 }
 
-/** The built-in manifests (kit/connectors/*.json), each with source "dreamshift" and trust "tested". Read once. */
+/** Our setups (kit/connectors/*.json), source "dreamshift". Read once. */
 export function builtinManifests({ dir = BUILTIN_DIR } = {}) {
   if (cache.has(dir)) return cache.get(dir)
   const out = []
-  for (const { file, m, error } of readDir(dir)) {
-    const errors = error ? [error] : validateManifest(m, { origin: 'builtin' })
-    // A broken built-in is a bug of ours (kit/test/manifests.test.mjs fails on it): left out, never a crash.
+  for (const { file, j, error } of readDir(dir)) {
+    const errors = error ? [error] : checkServerJson(j, { origin: 'builtin', file })
+    // A broken setup is a bug of ours (kit/test/manifests.test.mjs fails on it): left out, never a crash.
     if (errors.length) console.error(`taskdesk: ${path.basename(file)}: ${errors.join('; ')}`)
-    else out.push({ ...m, source: 'dreamshift', trust: 'tested' })
+    else out.push(fromRegistry(j, { origin: 'builtin' }))
   }
   cache.set(dir, out)
   return out
 }
 
-/** The folders team manifests come from, in this order (the first manifest of an id wins). */
+/** The folders team server.json files come from, in this order (the first file of a name wins). */
 export function teamDirs({ env = process.env, configDir = CONFIG_DIR, profiles } = {}) {
   profiles ??= readJson(path.join(configDir, 'config.json'), {})?.profiles
   const dirs = [path.join(configDir, 'connectors.d')]
@@ -174,56 +170,66 @@ export function teamDirs({ env = process.env, configDir = CONFIG_DIR, profiles }
   return [...new Set(dirs)]
 }
 
-/** Team manifests ({ manifests, problems }): valid ones with source and trust "team"; problems names each file left out. */
+/** Team files ({ manifests, problems }): valid ones with source "team"; problems names each file left out. */
 export function teamManifests(opts = {}) {
-  const builtinIds = builtinManifests(opts.builtinDir ? { dir: opts.builtinDir } : {}).map(m => m.id)
   const manifests = []
   const problems = []
   const seen = new Set()
   for (const dir of opts.dirs ?? teamDirs(opts)) {
-    for (const { file, m, error } of readDir(dir)) {
-      const errors = error ? [error] : validateManifest(m, { origin: 'team', builtinIds })
+    for (const { file, j, error } of readDir(dir)) {
+      const errors = error ? [error] : checkServerJson(j, { origin: 'team' })
       if (errors.length) {
         problems.push({ file, errors })
         continue
       }
-      if (seen.has(m.id)) continue
-      seen.add(m.id)
-      manifests.push({ ...m, source: 'team', trust: 'team', file })
+      if (seen.has(j.name)) continue
+      seen.add(j.name)
+      manifests.push({ ...fromRegistry(j, { origin: 'team' }), file })
     }
   }
   return { manifests, problems }
 }
 
-/** Built-in, then team manifests. */
+/** Our setups, then the team's files. */
 export function allManifests(opts = {}) {
   return [...builtinManifests(opts.builtinDir ? { dir: opts.builtinDir } : {}), ...teamManifests(opts).manifests]
 }
 
-/** The manifest a saved connector was made from (built-in by `recipe`, team by `manifest`), or null. */
+/**
+ * The entry a saved connector was made from (our setup by `recipe`, a team file by `manifest`), or null. Null is
+ * normal: a setup we dropped because the registry has an equal entry (notion, stripe …) leaves its saved connectors
+ * as they are, and everything that reads them (list, describe, refreshFromRecipes, doctor, the gateway) goes on
+ * without one.
+ */
 export function manifestOf(c, opts) {
   if (!c) return null
   if (c.recipe) return builtinManifests(opts).find(m => m.id === c.recipe) ?? null
-  if (c.source === 'team' && c.manifest) return teamManifests(opts).manifests.find(m => m.id === c.manifest) ?? null
+  if (c.source === 'team' && c.manifest) return teamManifests(opts).manifests.find(m => m.registryName === c.manifest || m.id === c.manifest) ?? null
   return null
 }
 
+/** Whether a saved connector was made from this entry (its setup, team file, registry name or address). */
+export function madeFrom(m, c) {
+  if (m.source === 'dreamshift') return c.recipe === m.id || (!!m.server.url && !!c.url && !c.recipe && bare(c.url) === bare(m.server.url))
+  if (m.source === 'team' && c.source === 'team') return c.manifest === m.registryName || c.manifest === m.id
+  return (!!m.registryName && c.registryName === m.registryName) || (!!m.server.url && !!c.url && bare(c.url) === bare(m.server.url))
+}
+
 /**
- * `taskdesk catalog --json`: every built-in and team manifest with its source, trust and the connectors made from it
- * (`connected`: names in connectors.json whose recipe, team manifest, registry name or address is this one).
+ * `taskdesk catalog --json`: our setups and the team's entries (files and team registries, `extra`), each with the
+ * names it is connected as (`connected`).
  */
-export function catalogEntries(_names, connectors = {}, opts = {}) {
-  const bare = u => (u ?? '').replace(/\/+$/, '')
-  return allManifests(opts).map(m => {
+export function catalogEntries(_names, connectors = {}, opts = {}, extra = []) {
+  return [...allManifests(opts), ...extra].map(m => {
     const connected = Object.entries(connectors)
-      .filter(([, c]) => (m.source === 'dreamshift' && c.recipe === m.id) || (m.source === 'team' && c.source === 'team' && c.manifest === m.id) || (!!m.registryName && c.registryName === m.registryName) || (!!m.server.url && !!c.url && bare(c.url) === bare(m.server.url)))
+      .filter(([, c]) => madeFrom(m, c))
       .map(([n]) => n)
     const { file: _file, ...rest } = m
     return { ...rest, connected }
   })
 }
 
-/** `taskdesk add <x>`: a manifest file (a path to an existing .json) or an https address of one (ends in .json). */
+/** `taskdesk add <x>`: a server.json file (a path to an existing .json) or an https address of one (ends in .json). */
 export function isManifestRef(input) {
   if (typeof input !== 'string' || !/\.json$/i.test(input.split(/[?#]/)[0])) return false
   if (/^https:\/\//.test(input)) return true
@@ -231,11 +237,11 @@ export function isManifestRef(input) {
 }
 
 /**
- * One manifest from a file or an https address, checked by the team rules; null when an address does not answer a
- * manifest (then it is an MCP server's address after all). Source "team" for a file, "url" for an address.
+ * One server.json from a file or an https address, checked by the team rules; null when an address does not answer
+ * a server.json (then it is an MCP server's address after all). Source "team" for a file, "url" for an address.
  */
 export async function loadManifestRef(input, { f = fetch } = {}) {
-  let m
+  let j
   const remote = /^https:\/\//.test(input)
   if (remote) {
     try {
@@ -243,33 +249,34 @@ export async function loadManifestRef(input, { f = fetch } = {}) {
       if (!res.ok) return null
       const text = await res.text()
       if (text.length > 256 * 1024) return null
-      m = JSON.parse(text)
+      j = JSON.parse(text)
     } catch {
       return null
     }
-    if (!isObj(m) || !('server' in m) || !('id' in m)) return null
+    if (!isObj(j) || typeof j.name !== 'string' || !('version' in j)) return null
   } else {
     try {
-      m = JSON.parse(fs.readFileSync(path.resolve(input), 'utf8'))
+      j = JSON.parse(fs.readFileSync(path.resolve(input), 'utf8'))
     } catch (e) {
-      throw new Error(`${input}: not a JSON manifest (${e.message})`)
+      throw new Error(`${input}: not a server.json (${e.message})`)
     }
   }
-  const errors = validateManifest(m, { origin: 'team', builtinIds: builtinManifests().map(b => b.id) })
+  const errors = checkServerJson(j, { origin: 'team' })
   if (errors.length) throw new Error(`${input}: ${errors.join('; ')}`)
-  return remote ? { ...m, source: 'url', trust: 'url' } : { ...m, source: 'team', trust: 'team', file: path.resolve(input) }
+  const m = fromRegistry(j, { origin: 'team' })
+  return remote ? { ...m, source: 'url' } : { ...m, file: path.resolve(input) }
 }
 
-/** What `server/computerimport.ts` checks a local connector against: each built-in's command and arguments. */
+/** What `server/computerimport.ts` checks a local connector against: each setup's command and arguments. */
 export function builtinRuns(opts) {
   return builtinManifests(opts)
     .map(m => (m.server.package || m.server.command ? (({ command, args }) => [command, ...args])(runOf(m.server)) : null))
     .filter(Boolean)
 }
 
-// ---------- A manifest → a connector ----------
+// ---------- An entry → a connector ----------
 
-/** How a stdio server starts: npx/uvx with the pinned package, or the built-in's own command. */
+/** How a stdio server starts: npx/uvx with the pinned package, or a setup's own program. */
 function runOf(s) {
   if (s.command) return { command: s.command, args: [...(s.args ?? [])] }
   const p = s.package
@@ -281,7 +288,7 @@ function runOf(s) {
   return p.type === 'npm' ? { command: 'npx', args: ['-y', ...rt, ...pkg, ...(s.args ?? [])] } : { command: 'uvx', args: [...rt, ...pkg, ...(s.args ?? [])] }
 }
 
-/** A manifest's server in the shape connectors.json keeps (type, url and headers, or command, args, env, launchArgs). */
+/** An entry's server in the shape connectors.json keeps (type, url and headers, or command, args, env, launchArgs). */
 export function savedServer(s) {
   if (s.url) return { type: s.transport, url: s.url, ...(s.headers ? { headers: { ...s.headers } } : {}) }
   const run = runOf(s)
@@ -303,15 +310,15 @@ export const unsupportedText = m => `${m.title ?? m.id}: ${UNSUPPORTED_TEXT[m.un
 const suffixOf = label => (label ? `_${label.toUpperCase().replace(/-/g, '_')}` : '')
 
 /**
- * The connector (as connectors.json keeps it) a manifest makes, without saving or asking anything:
+ * The connector (as connectors.json keeps it) an entry makes, without saving or asking anything:
  * { c, help: { KEY: help }, keys: [key names, account-suffixed], vars: [names], missingVars: [names] }.
- * label: the --account part (its own keys get _LABEL, shared keys stay); email: --email (an account manifest puts it into
- * `account.env`); vars: { NAME: value } (--var).
+ * label: the --account part (its own keys get _LABEL, shared keys stay); email: --email (an entry with
+ * `account.env` pins it there); vars: { NAME: value } (--var).
  */
 export function connectorFrom(m, { label = null, email, vars = {}, lenient = false } = {}) {
   if (m.unsupported) throw new Error(`Cannot add ${unsupportedText(m)}`)
   const defs = m.vars ?? []
-  // lenient: a saved connector brought up to date (refreshFromRecipes) keeps going when its manifest dropped a var.
+  // lenient: a saved connector brought up to date (refreshFromRecipes) keeps going when its entry dropped a var.
   if (lenient) vars = Object.fromEntries(Object.entries(vars).filter(([n]) => defs.some(v => v.name === n)))
   for (const n of Object.keys(vars)) if (!defs.some(v => v.name === n)) throw new Error(`--var ${n}: ${m.id} takes ${defs.length ? defs.map(v => v.name).join(', ') : 'no vars'}`)
   const values = {}
@@ -334,8 +341,8 @@ export function connectorFrom(m, { label = null, email, vars = {}, lenient = fal
   const subMap = o => o && Object.fromEntries(Object.entries(o).map(([k, v]) => [k, sub(v)]))
   const s = m.server
   const origin =
-    m.source === 'dreamshift' ? { source: 'recipe', recipe: m.id } : m.source === 'team' ? { source: 'team', manifest: m.id, title: m.title } : m.source === 'url' ? { source: 'url', title: m.title } : { source: 'registry', registryName: m.registryName, trust: m.trust, title: m.title }
-  if (m.registryName && !origin.registryName) origin.registryName = m.registryName
+    m.source === 'dreamshift' ? { source: 'recipe', recipe: m.id } : m.source === 'team' ? { source: 'team', manifest: m.registryName, title: m.title } : m.source === 'url' ? { source: 'url', title: m.title } : { source: 'registry', registryName: m.registryName, title: m.title }
+  if (m.source !== 'dreamshift' && m.registryName && !origin.registryName) origin.registryName = m.registryName
   let c
   if (s.url) {
     c = { ...origin, type: s.transport, url: sub(s.url) }
@@ -365,40 +372,7 @@ export function connectorFrom(m, { label = null, email, vars = {}, lenient = fal
   return { c, help, keys, vars: defs.map(v => v.name), missingVars }
 }
 
-// ---------- The official MCP Registry ----------
-
-// Publishers that run other people's services through their own servers (and their own key).
-const PROXIES = ['ai.smithery', 'ai.waystation', 'io.github.pipeworx-io', 'com.pulsemcp']
-// Namespaces where anyone gets a subdomain: app.lovable.<site> is a Lovable user, not Lovable.
-const HOSTING = ['app.vercel', 'app.lovable', 'dev.workers', 'app.netlify', 'app.onrender', 'com.herokuapp', 'dev.pages', 'app.fly', 'app.replit']
-const GENERIC = ['mcp', 'mcp-server', 'server', 'remote-mcp']
-
-/**
- * Who publishes a registry entry, from its name (namespace/server) and where it runs. The registry
- * only lets you publish com.notion/… if you control notion.com, and io.github.notion/… if you are
- * the GitHub org "notion".
- *   vendor     the service publishes it itself: named after the namespace, running on its domain
- *   proxy      a third party relaying other services through its own servers (and its own key)
- *   community  everything else
- * `vendor` is the publisher's name (notion, linear …), to check it against what you searched for.
- */
-export function trustOf(name, title = '', url) {
-  const [ns, part = ''] = name.split('/')
-  const labels = ns.toLowerCase().split('.')
-  if (PROXIES.some(p => ns === p || ns.startsWith(`${p}.`))) return { trust: 'proxy', vendor: null }
-  if (labels.length < 2 || HOSTING.some(h => ns.startsWith(`${h}.`))) return { trust: 'community', vendor: null }
-  const github = ns.startsWith('io.github.')
-  const label = github ? labels[2] : labels[1]
-  const words = slug(`${part} ${title}`).split('-')
-  const named = GENERIC.includes(part.toLowerCase()) || words.includes(label) || slug(part) === label
-  const domain = github ? null : [...labels].reverse().join('.')
-  let host = ''
-  try {
-    host = url ? new URL(url).hostname : ''
-  } catch {}
-  const onDomain = !url || (github ? host.includes(label) : host === domain || host.endsWith(`.${domain}`))
-  return named && onDomain && label ? { trust: 'vendor', vendor: label } : { trust: 'community', vendor: null }
-}
+// ---------- The reader ----------
 
 /**
  * The connector name for a registry entry: its title without "mcp"/"server" words (figma-mcp-server → figma), or,
@@ -415,10 +389,10 @@ export function registryId(registryName, title = '') {
 }
 
 /**
- * A readable title for a registry entry without one: its name part without "mcp"/"server" words, in title case
+ * A readable title for an entry without one: its name part without "mcp"/"server" words, in title case
  * (com.example/figma-mcp-server → "Figma"); when nothing is left (com.notion/mcp), the publisher (→ "Notion").
  */
-function titleOf(registryName) {
+export function titleOf(registryName) {
   const part = registryName.split('/')[1] ?? ''
   const words = slug(part).split('-').filter(w => w && !['mcp', 'server', 'remote'].includes(w))
   const base = words.length ? words : [registryId(registryName)]
@@ -426,8 +400,21 @@ function titleOf(registryName) {
 }
 
 /**
- * A registry entry's category from words in its title, name and description; the first that fits wins, else
- * "other". Only a guess for the catalog's filter: a built-in or team manifest names its own.
+ * The publisher's name from a namespace (com.notion → notion, io.github.zoom → zoom) and, when the registry verified
+ * a domain for it (DNS or HTTP; never io.github.*), that domain (com.notion → notion.com).
+ */
+export function publisherOf(registryName) {
+  const ns = registryName.split('/')[0].toLowerCase()
+  const labels = ns.split('.')
+  const github = ns.startsWith('io.github.')
+  const out = { name: (github ? labels[2] : labels[1]) || ns }
+  if (!github && labels.length >= 2) out.domain = [...labels].reverse().join('.')
+  return out
+}
+
+/**
+ * An entry's category from words in its title, name and description; the first that fits wins, else "other". Only a
+ * guess for the catalog's filter: a setup or team file names its own (_meta category).
  */
 const CATEGORY_WORDS = [
   ['money', /\b(payments?|invoices?|invoicing|accounting|bank(ing)?|stripe|paypal|finance|financial|expenses?|billing|crypto|wallet|ledger)\b/],
@@ -453,23 +440,27 @@ const up = s => {
 }
 
 /**
- * A registry server.json (the `server` of an answer of registry.modelcontextprotocol.io/v0.1/servers, or the whole
- * item `{ server, _meta }`) as a manifest with source "registry", its trust (trustOf) and publisher. A remote
- * (streamable-http first, then sse) wins over a package; npm and pypi packages run with npx/uvx at the published
- * version. Template variables (`{name}` in a remote's URL or headers, in package and runtime arguments, environment
- * variables) become `vars` (a value the person gives, not a secret) or `auth.keys` (isSecret), instead of being
- * dropped. An entry Dreamshift cannot start (only oci, mcpb, cargo or nuget packages, …) is still a manifest, marked
- * `unsupported` with the reason, so a catalog can show it and `add` refuses it with that reason.
+ * The one reader: a server.json (the `server` of a registry answer, the whole item `{ server, _meta }`, one of our
+ * setups or a team file) as the entry the kit works with. A remote (streamable-http first, then sse) wins over a
+ * package; npm and pypi packages run with npx/uvx at the published version. Template variables (`{name}` in a remote's
+ * URL or headers, in package and runtime arguments, environment variables) become `vars` (a value the person gives)
+ * or `auth.keys` (isSecret), instead of being dropped. A registry entry's key names carry its id (NOTION_TOKEN), so two
+ * servers never share a key; in our setups and team files an UPPER_SNAKE variable is the key's name as it is
+ * ({LINEAR_API_KEY}), so keys people already stored keep their names. An entry Dreamshift cannot start (only oci, mcpb,
+ * cargo or nuget packages, …) is still read, marked `unsupported` with the reason, so a catalog can leave it out and
+ * `add` refuses it with that reason. origin: 'registry' (the default; _meta is not read), 'team' or 'builtin'.
  */
-export function fromRegistry(serverJson, meta) {
-  // meta (the item's _meta) is taken for the caller's convenience: what to index is its choice (currentEntry).
+export function fromRegistry(serverJson, opts = {}) {
+  const origin = ['builtin', 'team'].includes(opts?.origin) ? opts.origin : 'registry'
   const server = serverJson?.server && !serverJson.name ? serverJson.server : serverJson
   if (!isObj(server) || typeof server.name !== 'string') throw new Error('fromRegistry: not a server.json')
   const name = server.name
+  const meta = origin === 'registry' ? {} : isObj(server._meta?.[META]) ? server._meta[META] : {}
   const title = server.title || titleOf(name)
-  const id = registryId(name, server.title ?? '')
+  const id = origin === 'builtin' ? name.split('/')[1] : registryId(name, server.title ?? '')
   const keys = new Map()
   const vars = new Map()
+  const keyName = x => (origin !== 'registry' && UPPER.test(x) ? x : `${up(id)}_${up(x)}`)
   const key = (n, info = {}) => {
     if (!keys.has(n)) keys.set(n, { name: n, ...(info.description ? { help: info.description } : {}) })
     return `\${${n}}`
@@ -493,19 +484,28 @@ export function fromRegistry(serverJson, meta) {
   const template = (value, defs, { secret = false, optional = false } = {}) => {
     let open = false
     const out = String(value).replace(/\{([A-Za-z0-9_.-]+)\}/g, (_, x) => {
+      if (origin === 'builtin' && BUILTIN_PLACEHOLDERS.includes(x)) return `\${${x}}`
       const d = defs?.[x] ?? {}
       if (optional && d.default == null && d.isRequired !== true) open = true
-      return secret || d.isSecret ? key(`${up(id)}_${up(x)}`, d) : variable(up(x), d)
+      return secret || d.isSecret ? key(keyName(x), d) : variable(up(x), d)
     })
     return open ? null : out
   }
   const remotes = Array.isArray(server.remotes) ? server.remotes : []
-  const remote = remotes.find(r => r.type === 'streamable-http') ?? remotes.find(r => r.type === 'sse')
+  const remote = remotes.find(r => r?.type === 'streamable-http') ?? remotes.find(r => r?.type === 'sse')
   const packages = Array.isArray(server.packages) ? server.packages : []
-  const pkg = packages.find(p => ['npm', 'pypi'].includes(p.registryType) && (p.transport?.type ?? 'stdio') === 'stdio')
+  const pkg = packages.find(p => ['npm', 'pypi'].includes(p?.registryType) && (p.transport?.type ?? 'stdio') === 'stdio')
+  const machine = origin === 'builtin' && isObj(meta.thisMachine) ? meta.thisMachine : null
   let unsupported
   const s = {}
-  if (remote && typeof remote.url === 'string') {
+  if (machine && !remotes.length && !packages.length) {
+    // A program on this computer (one of our setups only): the standard has no way to say "run this command".
+    s.transport = 'stdio'
+    s.command = machine.command
+    if (machine.args?.length) s.args = [...machine.args]
+    if (machine.env && Object.keys(machine.env).length) s.env = { ...machine.env }
+    if (machine.launchArgs) s.launchArgs = structuredClone(machine.launchArgs)
+  } else if (remote && typeof remote.url === 'string') {
     s.transport = remote.type === 'sse' ? 'sse' : 'http'
     const urlDefs = remote.variables ?? {}
     if (/\{[^}]+\}/.test(remote.url) && Object.entries(urlDefs).some(([x, d]) => d?.isSecret && remote.url.includes(`{${x}}`))) unsupported = 'key-in-url'
@@ -520,7 +520,7 @@ export function fromRegistry(serverJson, meta) {
       } else if (h.value != null && !h.isSecret) headers[h.name] = String(h.value)
       // "Authorization" without a template is a bearer token: store just the token.
       else if (/^authorization$/i.test(h.name)) headers[h.name] = `Bearer ${key(`${up(id)}_TOKEN`, h)}`
-      else if (h.isSecret) headers[h.name] = key(`${up(id)}_${up(h.name)}`, h)
+      else if (h.isSecret) headers[h.name] = key(keyName(h.name), h)
       else if (h.isRequired || h.default != null) headers[h.name] = variable(up(h.name), h)
     }
     if (Object.keys(headers).length) s.headers = headers
@@ -538,7 +538,6 @@ export function fromRegistry(serverJson, meta) {
         const value = a.value != null ? String(a.value) : hint ? `{${hint}}` : null
         const defs = { ...(a.variables ?? {}), ...(a.value == null && hint ? { [hint]: a } : {}) }
         const v = value == null ? null : template(value, defs, { secret: !!a.isSecret, optional: a.isRequired !== true })
-        if (v == null && a.type === 'named' && a.value == null && a.isRequired !== true) continue
         if (v == null) continue
         if (a.type === 'named') out.push(String(a.name), v)
         else out.push(v)
@@ -568,28 +567,57 @@ export function fromRegistry(serverJson, meta) {
     s.transport = 'stdio'
     if (other) s.package = { type: String(other.registryType), name: String(other.identifier ?? ''), version: String(other.version ?? '') }
   }
-  const t = trustOf(name, server.title ?? '', s.url)
-  const ns = name.split('/')[0].toLowerCase()
-  const labels = ns.split('.')
-  const github = ns.startsWith('io.github.')
-  const publisher = { name: (github ? labels[2] : labels[1]) || ns }
-  if (!github && labels.length >= 2) publisher.domain = [...labels].reverse().join('.')
-  const icon = (Array.isArray(server.icons) ? server.icons : []).find(i => typeof i?.src === 'string' && /^https:\/\/\S+$/.test(i.src) && (/^image\/(svg\+xml|png)$/.test(i.mimeType ?? '') || /\.(svg|png)(\?|$)/i.test(i.src)))?.src
+  // A {NAME} our setup or a team file uses but never declares is a mistake there, not a value to ask for.
+  if (origin !== 'registry') {
+    const declared = new Set([...keys.keys(), ...vars.keys()])
+    for (const n of new Set([s.url, ...Object.values(s.headers ?? {}), ...Object.values(s.env ?? {}), ...(s.args ?? []), ...(s.runtimeArgs ?? [])].filter(x => typeof x === 'string').flatMap(placeholdersIn)))
+      if (!declared.has(n) && !(origin === 'builtin' && BUILTIN_PLACEHOLDERS.includes(n))) throw new Error(`\${${n}} is neither a secret nor a value`)
+  }
+
+  // Keys: their labels, key pages and sharing from _meta (the help is the standard's description).
+  const keyMeta = isObj(meta.keys) ? meta.keys : {}
+  const keyList = [...keys.values()].map(k => {
+    const x = keyMeta[k.name] ?? {}
+    return { ...k, ...(x.label ? { label: x.label } : {}), ...(x.help && !k.help ? { help: x.help } : {}), ...(x.url ? { url: x.url } : {}), ...(x.shared ? { shared: true } : {}) }
+  })
+  const auth = { kind: keyList.length ? 'key' : s.url ? 'oauth' : 'none' }
+  if (keyList.length) auth.keys = keyList
+  if (isObj(meta.auth) && ['oauth-app', 'account'].includes(meta.auth.kind)) {
+    auth.kind = meta.auth.kind
+    if (meta.auth.kind === 'account' && origin === 'builtin' && PROVIDERS.includes(meta.auth.provider)) auth.provider = meta.auth.provider
+    if (typeof meta.auth.help === 'string') auth.help = meta.auth.help
+    if (typeof meta.auth.url === 'string' && /^https:\/\//.test(meta.auth.url)) auth.url = meta.auth.url
+  }
+
+  const iconSrc = (Array.isArray(server.icons) ? server.icons : []).find(i => typeof i?.src === 'string' && /^https:\/\/\S+$/.test(i.src) && (/^image\/(svg\+xml|png|jpeg|jpg|webp)$/.test(i.mimeType ?? '') || /\.(svg|png|jpe?g|webp)(\?|$)/i.test(i.src)))?.src
+  const ownIcon = origin === 'builtin' && iconSrc?.startsWith(BUILTIN_ICONS) ? iconSrc.slice(BUILTIN_ICONS.length) : null
+  const icon = ownIcon && /^[a-z0-9][a-z0-9._-]*\.(svg|png)$/.test(ownIcon) ? ownIcon : iconSrc
+  const repository = isObj(server.repository) && typeof server.repository.url === 'string' && /^https:\/\/\S+$/.test(server.repository.url) ? server.repository.url : undefined
+  const websiteUrl = typeof server.websiteUrl === 'string' && /^https?:\/\/\S+$/.test(server.websiteUrl) ? server.websiteUrl : undefined
+  const thisMachine = origin === 'builtin' && (meta.thisMachine === true || !!machine)
   const m = {
     id,
     title,
     about: String(server.description ?? '').slice(0, 300),
-    publisher,
+    publisher: publisherOf(name),
     ...(icon ? { icon } : {}),
-    category: categoryOf(`${title} ${name.split('/')[1] ?? ''} ${server.description ?? ''}`),
+    category: CATEGORIES.includes(meta.category) ? meta.category : categoryOf(`${title} ${name.split('/')[1] ?? ''} ${server.description ?? ''}`),
     registryName: name,
+    ...(server.version ? { version: String(server.version) } : {}),
+    ...(websiteUrl ? { websiteUrl } : {}),
+    ...(repository ? { repository } : {}),
+    ...(typeof meta.serviceDomain === 'string' ? { serviceDomain: meta.serviceDomain } : {}),
     server: s,
-    auth: keys.size ? { kind: 'key', keys: [...keys.values()] } : { kind: s.url ? 'oauth' : 'none' },
+    auth,
     ...(vars.size ? { vars: [...vars.values()] } : {}),
+    ...(meta.accounts ? { accounts: true } : {}),
+    ...(isObj(meta.accounts) && UPPER.test(meta.accounts.env ?? '') ? { account: { env: meta.accounts.env } } : {}),
+    ...(thisMachine ? { thisMachine: true } : {}),
+    ...(strings(meta.requires) && meta.requires.length ? { requires: [...meta.requires] } : {}),
+    ...(typeof meta.note === 'string' ? { note: meta.note } : {}),
+    ...(origin === 'builtin' && WHY.includes(meta.why) ? { setup: { why: meta.why, reason: String(meta.reason ?? ''), ...(meta.why === 'more-power' ? { beats: meta.beats ?? null } : {}) } } : {}),
     ...(unsupported ? { unsupported } : {}),
-    source: 'registry',
-    trust: t.trust,
-    vendor: t.vendor,
+    source: origin === 'builtin' ? 'dreamshift' : origin,
   }
   return m
 }
@@ -598,4 +626,16 @@ export function fromRegistry(serverJson, meta) {
 export function currentEntry(item) {
   const o = item?._meta?.['io.modelcontextprotocol.registry/official']
   return !o || (o.isLatest !== false && (o.status ?? 'active') === 'active')
+}
+
+/**
+ * Whether two entries are the same server: the same remote address or the same npm/pypi package. A setup of ours
+ * stands in the catalog for the registry entries it is the same server as (the registry entry is left out there).
+ */
+export function sameServer(a, b) {
+  const ua = bare(a?.server?.url).toLowerCase()
+  if (ua && ua === bare(b?.server?.url).toLowerCase()) return true
+  const pa = a?.server?.package
+  const pb = b?.server?.package
+  return !!pa?.name && !!pb?.name && pa.type === pb.type && pa.name === pb.name
 }

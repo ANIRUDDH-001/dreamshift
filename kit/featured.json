@@ -1,0 +1,15 @@
+{
+  "$comment": "Featured on the Connectors page, in this order (docs/connectors-catalog.md \"Featured\"). The rule: the most used MCP servers worldwide, measured by GitHub stars and package installs (node kit/scripts/featured-suggest.mjs prints the current top), among servers people connect to a service or tool they use; no developer-only toys, and never a pick because we use it ourselves. A Dreamshift setup is featured only when its service is among the most used. Each item is a registry name or a setup id; an item that does not resolve is skipped.",
+  "featured": [
+    "io.github.github/github-mcp-server",
+    "chrome-devtools",
+    "google",
+    "ms365",
+    "slack",
+    "hubspot",
+    "com.apify/apify-mcp-server",
+    "com.notion/mcp",
+    "com.supabase/mcp",
+    "com.figma.mcp/mcp"
+  ]
+}

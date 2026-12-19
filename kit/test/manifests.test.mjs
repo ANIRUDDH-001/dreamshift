@@ -1,67 +1,131 @@
-// One manifest format for every connector (docs/connectors-catalog.md): the built-ins in kit/connectors are valid,
-// team manifests follow their rules, and MCP Registry entries convert to the same format.
+// Connectors are MCP server.json files (docs/connectors-catalog.md): our setups in kit/connectors are valid against
+// the official schema and follow kit/connectors/README.md, team files follow their rules, and one reader turns every
+// server.json (ours, a team's, a registry entry) into the same entry.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { AUTH_KINDS, CATEGORIES, categoryOf, EXACT_VERSION, builtinManifests, builtinRuns, catalogEntries, connectorFrom, currentEntry, fromRegistry, teamManifests, validateManifest } from '../lib/manifest.mjs'
+import { validate } from './fixtures/jsonschema.mjs'
+import { AUTH_KINDS, BUILTIN_ICONS, CATEGORIES, META, NAMESPACE, SCHEMA, WHY, builtinManifests, builtinRuns, catalogEntries, categoryOf, checkServerJson, connectorFrom, currentEntry, EXACT_VERSION, fromRegistry, sameServer, teamManifests } from '../lib/manifest.mjs'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'td-manifests-'))
+const DIR = path.resolve(import.meta.dirname, '..', 'connectors')
+const files = fs.readdirSync(DIR).filter(f => f.endsWith('.json'))
+const schema = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'server.schema.json'), 'utf8'))
 
-test('every built-in manifest is valid, named after its file and has an icon file', () => {
-  const dir = path.resolve(import.meta.dirname, '..', 'connectors')
-  const files = fs.readdirSync(dir).filter(f => f.endsWith('.json'))
-  assert.ok(files.length >= 50, `only ${files.length} built-in manifests`)
+test('the official schema is the one we vendored', () => {
+  assert.equal(schema.$id, SCHEMA)
+})
+
+test('every setup is a valid server.json (official schema), named dev.dreamshift/<file>, with an icon file', () => {
+  assert.ok(files.length >= 10, `only ${files.length} setups`)
   const icons = path.resolve(import.meta.dirname, '..', '..', 'web', 'public', 'connectors')
   for (const f of files) {
-    const m = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))
-    assert.deepEqual(validateManifest(m), [], f)
-    assert.equal(`${m.id}.json`, f)
-    assert.ok(CATEGORIES.includes(m.category), `${f}: category`)
-    assert.ok(AUTH_KINDS.includes(m.auth.kind), `${f}: auth.kind`)
-    if (m.icon && !/^https:/.test(m.icon) && fs.existsSync(icons)) assert.ok(fs.existsSync(path.join(icons, m.icon)), `${f}: icon ${m.icon}`)
-    if (m.server.package) assert.match(m.server.package.version, EXACT_VERSION, `${f}: exact version`)
+    const j = JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'))
+    assert.deepEqual(validate(schema, j), [], `${f} against the official schema`)
+    assert.equal(j.$schema, SCHEMA, `${f}: $schema`)
+    assert.equal(j.name, `${NAMESPACE}/${path.basename(f, '.json')}`, `${f}: name`)
+    assert.deepEqual(checkServerJson(j, { origin: 'builtin', file: f }), [], f)
+    for (const i of j.icons ?? []) if (i.src.startsWith(BUILTIN_ICONS) && fs.existsSync(icons)) assert.ok(fs.existsSync(path.join(icons, i.src.slice(BUILTIN_ICONS.length))), `${f}: icon ${i.src}`)
+    for (const p of j.packages ?? []) assert.match(p.version, EXACT_VERSION, `${f}: exact version`)
   }
 })
 
-test('featured ranks are unique and only on built-ins', () => {
-  const ranks = builtinManifests().filter(m => m.featured != null).map(m => m.featured)
-  assert.ok(ranks.length >= 5)
-  assert.equal(new Set(ranks).size, ranks.length)
+test('every setup says why it exists; more-power names what it beats (kit/connectors/README.md)', () => {
+  for (const f of files) {
+    const meta = JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'))._meta?.[META] ?? {}
+    assert.ok(WHY.includes(meta.why), `${f}: why`)
+    assert.ok(typeof meta.reason === 'string' && meta.reason.trim().length > 10, `${f}: reason`)
+    if (meta.why === 'more-power') assert.ok(meta.beats === null || /^[a-zA-Z0-9.-]+\/[a-zA-Z0-9._-]+$/.test(meta.beats), `${f}: beats`)
+  }
+  const base = j => ({ $schema: SCHEMA, name: 'dev.dreamshift/x', description: 'X', version: '1.0.0', remotes: [{ type: 'streamable-http', url: 'https://mcp.example.com/mcp' }], ...j })
+  assert.match(checkServerJson(base({}), { origin: 'builtin', file: 'x.json' }).join(), /why/)
+  assert.match(checkServerJson(base({ _meta: { [META]: { why: 'account' } } }), { origin: 'builtin', file: 'x.json' }).join(), /reason/)
+  assert.match(checkServerJson(base({ _meta: { [META]: { why: 'more-power', reason: 'It does more than the other one' } } }), { origin: 'builtin', file: 'x.json' }).join(), /beats/)
+  assert.deepEqual(checkServerJson(base({ _meta: { [META]: { why: 'more-power', reason: 'It does more than the other one', beats: null } } }), { origin: 'builtin', file: 'x.json' }), [])
+  assert.match(checkServerJson(base({ _meta: { [META]: { why: 'nice', reason: 'Because' } } }), { origin: 'builtin', file: 'x.json' }).join(), /why/)
 })
 
-test('built-in manifests come out as tested, and every local one has a run', () => {
+test('setups come out as source dreamshift, with their kind, and every local one has a run', () => {
   const all = builtinManifests()
-  assert.ok(all.every(m => m.source === 'dreamshift' && m.trust === 'tested'))
+  assert.equal(all.length, files.length, 'a setup was refused (see the error above)')
+  for (const m of all) {
+    assert.equal(m.source, 'dreamshift')
+    assert.ok(CATEGORIES.includes(m.category), `${m.id}: category`)
+    assert.ok(AUTH_KINDS.includes(m.auth.kind), `${m.id}: auth.kind`)
+    assert.ok(m.setup?.why, `${m.id}: setup.why`)
+    assert.ok(!('trust' in m) && !('featured' in m), `${m.id}: no trust, no featured rank`)
+  }
   const runs = builtinRuns()
-  assert.ok(runs.length > 0)
-  assert.ok(runs.every(r => Array.isArray(r) && r.every(a => typeof a === 'string')))
-  assert.ok(runs.some(r => r.includes('workspace-mcp@2.7.0') || r.join(' ').includes('workspace-mcp')))
+  assert.ok(runs.some(r => r.join(' ').includes('workspace-mcp@')))
+  assert.ok(runs.some(r => r[0] === 'cua-driver'))
 })
 
-test('a team manifest may not take a built-in id, be featured or drive this computer', () => {
+test('key names people already stored stay the same', () => {
+  const keys = id => (builtinManifests().find(m => m.id === id)?.auth.keys ?? []).map(k => k.name)
+  assert.deepEqual(keys('linear'), ['LINEAR_API_KEY'])
+  assert.deepEqual(keys('slack'), ['SLACK_USER_TOKEN'])
+  assert.deepEqual(keys('hubspot'), ['HUBSPOT_PRIVATE_APP_TOKEN'])
+  assert.deepEqual(keys('calcom'), ['CAL_API_KEY'])
+  assert.deepEqual(keys('google'), ['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET'])
+  assert.deepEqual(keys('github'), ['GITHUB_APP_TOKEN'])
+  const slack = connectorFrom(builtinManifests().find(m => m.id === 'slack'), { label: 'work' })
+  assert.equal(slack.c.env.SLACK_MCP_XOXP_TOKEN, '${SLACK_USER_TOKEN_WORK}')
+  assert.deepEqual(slack.c.args, ['-y', 'slack-mcp-server@1.3.0', '--transport', 'stdio'])
+  const google = connectorFrom(builtinManifests().find(m => m.id === 'google'), { label: 'work', email: 'a@example.com' })
+  assert.equal(google.c.env.GOOGLE_OAUTH_CLIENT_ID, '${GOOGLE_OAUTH_CLIENT_ID}', 'shared keys keep their name per account')
+  assert.equal(google.c.env.WORKSPACE_MCP_CREDENTIALS_DIR, '${HOME}/.config/taskdesk/google')
+  assert.equal(google.c.env.USER_GOOGLE_EMAIL, 'a@example.com')
+  const cua = connectorFrom(builtinManifests().find(m => m.id === 'cua-driver'))
+  assert.deepEqual([cua.c.command, cua.c.args, cua.c.thisMachine], ['cua-driver', ['mcp'], true])
+  assert.ok(cua.c.launchArgs.start.includes('--no-overlay'))
+})
+
+test('a registry entry keeps prefixed key names; ours and a team file use UPPER_SNAKE names as they are', () => {
+  const j = {
+    name: 'com.example/crm',
+    description: 'CRM',
+    version: '1.0.0',
+    remotes: [{ type: 'streamable-http', url: 'https://mcp.example.com/mcp', headers: [{ name: 'X-Key', value: '{CRM_KEY}', isSecret: true, variables: { CRM_KEY: { isSecret: true, description: 'The key' } } }] }],
+  }
+  assert.deepEqual(fromRegistry(j).auth.keys.map(k => k.name), ['EXAMPLE_CRM_KEY'])
+  assert.deepEqual(fromRegistry(j, { origin: 'team' }).auth.keys.map(k => k.name), ['CRM_KEY'])
+  // A registry entry's _meta is never read (a published entry cannot make itself a setup of ours).
+  const sneaky = { ...j, _meta: { [META]: { thisMachine: true, auth: { kind: 'account', provider: 'google' }, category: 'money' } } }
+  const r = fromRegistry(sneaky)
+  assert.ok(!r.thisMachine && r.auth.kind === 'key' && r.category !== 'money')
+})
+
+test('team files: valid server.json, never our namespace, no thisMachine or account sign-in', () => {
   const dir = tmp()
-  const base = { title: 'Weather', category: 'data', server: { transport: 'http', url: 'https://mcp.weather.example.com/mcp' }, auth: { kind: 'none' } }
-  fs.writeFileSync(path.join(dir, 'weather.json'), JSON.stringify({ id: 'weather', ...base }))
-  fs.writeFileSync(path.join(dir, 'linear.json'), JSON.stringify({ id: 'linear', ...base }))
-  fs.writeFileSync(path.join(dir, 'top.json'), JSON.stringify({ id: 'top', featured: 1, ...base }))
-  fs.writeFileSync(path.join(dir, 'mine.json'), JSON.stringify({ id: 'mine', thisMachine: true, ...base }))
+  const base = { $schema: SCHEMA, description: 'Weather', version: '1.0.0', remotes: [{ type: 'streamable-http', url: 'https://mcp.weather.example.com/mcp' }] }
+  fs.writeFileSync(path.join(dir, 'weather.json'), JSON.stringify({ name: 'com.example/weather', title: 'Weather', ...base, _meta: { [META]: { category: 'data', auth: { kind: 'oauth-app', help: 'Make an app', url: 'https://example.com/apps' } } } }))
+  fs.writeFileSync(path.join(dir, 'ours.json'), JSON.stringify({ name: 'dev.dreamshift/weather', ...base }))
+  fs.writeFileSync(path.join(dir, 'mine.json'), JSON.stringify({ name: 'com.example/mine', ...base, _meta: { [META]: { thisMachine: true } } }))
+  fs.writeFileSync(path.join(dir, 'acct.json'), JSON.stringify({ name: 'com.example/acct', ...base, _meta: { [META]: { auth: { kind: 'account', provider: 'google' } } } }))
+  fs.writeFileSync(path.join(dir, 'why.json'), JSON.stringify({ name: 'com.example/why', ...base, _meta: { [META]: { why: 'more-power', reason: 'x' } } }))
+  fs.writeFileSync(path.join(dir, 'long.json'), JSON.stringify({ name: 'com.example/long', ...base, description: 'x'.repeat(101) }))
   fs.writeFileSync(path.join(dir, 'broken.json'), '{ not json')
   const { manifests, problems } = teamManifests({ dirs: [dir] })
-  assert.deepEqual(manifests.map(m => m.id), ['weather'])
-  assert.equal(manifests[0].source, 'team')
-  assert.equal(manifests[0].trust, 'team')
-  assert.equal(problems.length, 4)
+  assert.deepEqual(manifests.map(m => m.registryName), ['com.example/weather'])
+  const w = manifests[0]
+  assert.equal(w.source, 'team')
+  assert.equal(w.category, 'data')
+  assert.deepEqual(w.auth, { kind: 'oauth-app', help: 'Make an app', url: 'https://example.com/apps' })
+  assert.equal(problems.length, 6)
+  const c = connectorFrom(w).c
+  assert.equal(c.source, 'team')
+  assert.equal(c.manifest, 'com.example/weather')
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
-test('the first team folder wins for an id', () => {
+test('the first team folder wins for a name', () => {
   const a = tmp()
   const b = tmp()
-  const m = { id: 'notes', title: 'Notes', category: 'work', server: { transport: 'http', url: 'https://a.example.com/mcp' }, auth: { kind: 'oauth' } }
-  fs.writeFileSync(path.join(a, 'notes.json'), JSON.stringify(m))
-  fs.writeFileSync(path.join(b, 'notes.json'), JSON.stringify({ ...m, server: { transport: 'http', url: 'https://b.example.com/mcp' } }))
+  const j = url => ({ name: 'com.example/notes', description: 'Notes', version: '1.0.0', remotes: [{ type: 'streamable-http', url }] })
+  fs.writeFileSync(path.join(a, 'notes.json'), JSON.stringify(j('https://a.example.com/mcp')))
+  fs.writeFileSync(path.join(b, 'notes.json'), JSON.stringify(j('https://b.example.com/mcp')))
   const { manifests } = teamManifests({ dirs: [a, b] })
   assert.equal(manifests.length, 1)
   assert.equal(manifests[0].server.url, 'https://a.example.com/mcp')
@@ -75,6 +139,8 @@ test('fromRegistry: a remote with a URL variable and a secret header', () => {
     title: 'Weather',
     description: 'Forecasts',
     version: '1.0.0',
+    repository: { url: 'https://github.com/example/weather', source: 'github' },
+    websiteUrl: 'https://weather.example.com',
     remotes: [
       {
         type: 'streamable-http',
@@ -88,11 +154,14 @@ test('fromRegistry: a remote with a URL variable and a secret header', () => {
   assert.match(m.server.url, /\$\{TENANT\}/)
   assert.equal(m.auth.kind, 'key')
   assert.equal(m.auth.keys.length, 1)
-  assert.match(m.server.headers.Authorization, /^Bearer \$\{[A-Z0-9_]+\}$/)
+  assert.match(m.server.headers.Authorization, /^Bearer \$\{WEATHER_TOKEN\}$/)
   assert.deepEqual(m.vars.map(v => v.name), ['TENANT'])
   assert.equal(m.vars[0].required, true)
   assert.equal(m.registryName, 'com.example/weather')
-  assert.deepEqual(validateManifest(m, { origin: 'registry' }), [])
+  assert.equal(m.repository, 'https://github.com/example/weather')
+  assert.equal(m.websiteUrl, 'https://weather.example.com')
+  assert.deepEqual(m.publisher, { name: 'example', domain: 'example.com' })
+  assert.equal(m.source, 'registry')
 })
 
 test('fromRegistry: an npm package with a secret env and a positional argument', () => {
@@ -115,6 +184,7 @@ test('fromRegistry: an npm package with a secret env and a positional argument',
   assert.ok(m.server.args.includes('--readonly'))
   assert.equal(m.auth.kind, 'key')
   assert.ok(m.auth.keys.some(k => /NOTES_TOKEN/.test(k.name)))
+  assert.deepEqual(m.publisher, { name: 'someone' }, 'no domain for io.github.*: the registry never verified one')
 })
 
 test('fromRegistry: a server Dreamshift cannot run says so', () => {
@@ -131,7 +201,7 @@ test('currentEntry keeps only the latest active version', () => {
 })
 
 test('connectorFrom: vars fill the template, a missing one is reported, a bad one refused', () => {
-  const m = { id: 'wx', title: 'Weather', category: 'data', server: { transport: 'http', url: 'https://${TENANT}.weather.example.com/mcp' }, auth: { kind: 'none' }, vars: [{ name: 'TENANT', required: true }] }
+  const m = fromRegistry({ name: 'com.example/wx', title: 'Weather', description: 'x', version: '1.0.0', remotes: [{ type: 'streamable-http', url: 'https://{tenant}.weather.example.com/mcp', variables: { tenant: { isRequired: true } } }] })
   const ok = connectorFrom(m, { vars: { TENANT: 'acme' } })
   assert.equal(ok.c.url, 'https://acme.weather.example.com/mcp')
   assert.deepEqual(ok.missingVars, [])
@@ -141,7 +211,7 @@ test('connectorFrom: vars fill the template, a missing one is reported, a bad on
   assert.doesNotThrow(() => connectorFrom(m, { vars: { TENANT: 'acme', REGION: 'eu' }, lenient: true }))
 })
 
-test('catalogEntries: built-ins with the names they are connected as', () => {
+test('catalogEntries: setups with the names they are connected as', () => {
   const entries = catalogEntries([], { linear: { recipe: 'linear', type: 'http', url: 'https://mcp.linear.app/mcp' }, 'linear-work': { recipe: 'linear', type: 'http' } })
   const linear = entries.find(e => e.id === 'linear')
   assert.deepEqual(linear.connected.sort(), ['linear', 'linear-work'])
@@ -158,5 +228,12 @@ test('fromRegistry: a readable title and a category for entries that name neithe
   assert.equal(categoryOf('Query your Postgres database'), 'data')
   assert.equal(categoryOf('Deploy to Vercel'), 'cloud')
   assert.equal(categoryOf('Something unrelated'), 'other')
-  for (const c of ['money', 'data', 'cloud', 'work', 'other']) assert.ok(CATEGORIES.includes(c))
+})
+
+test('sameServer: the same remote address or package, nothing else', () => {
+  const a = { server: { url: 'https://mcp.linear.app/mcp/' } }
+  assert.ok(sameServer(a, { server: { url: 'https://mcp.linear.app/mcp' } }))
+  assert.ok(sameServer({ server: { package: { type: 'npm', name: 'x' } } }, { server: { package: { type: 'npm', name: 'x' } } }))
+  assert.ok(!sameServer({ server: { package: { type: 'npm', name: 'x' } } }, { server: { package: { type: 'pypi', name: 'x' } } }))
+  assert.ok(!sameServer(a, { server: { url: 'https://mcp.linear.app/other' } }))
 })

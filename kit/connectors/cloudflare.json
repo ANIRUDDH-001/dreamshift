@@ -1,20 +1,29 @@
 {
-  "$schema": "../connector.schema.json",
-  "id": "cloudflare",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "dev.dreamshift/cloudflare",
   "title": "Cloudflare",
-  "about": "Workers, DNS and zones",
-  "publisher": {
-    "name": "Cloudflare",
-    "domain": "cloudflare.com"
-  },
-  "icon": "cloudflare.svg",
-  "color": "#f38020",
-  "category": "cloud",
-  "server": {
-    "transport": "http",
-    "url": "https://mcp.cloudflare.com/mcp"
-  },
-  "auth": {
-    "kind": "oauth"
+  "description": "Workers, DNS and zones",
+  "version": "1.0.0",
+  "websiteUrl": "https://www.cloudflare.com",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/taskdeskdev/taskdesk/master/web/public/connectors/cloudflare.svg",
+      "mimeType": "image/svg+xml"
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.cloudflare.com/mcp"
+    }
+  ],
+  "_meta": {
+    "dev.dreamshift/connector": {
+      "why": "more-power",
+      "reason": "Cloudflare's API server (accounts, DNS, Workers); com.cloudflare.mcp/mcp only searches Cloudflare's docs",
+      "beats": "com.cloudflare.mcp/mcp",
+      "category": "cloud",
+      "serviceDomain": "cloudflare.com"
+    }
   }
 }
