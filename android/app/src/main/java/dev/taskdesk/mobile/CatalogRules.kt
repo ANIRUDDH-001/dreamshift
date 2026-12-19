@@ -148,13 +148,15 @@ object CatalogRules {
     /** Featured tiles: the server's pick without what is connected already. */
     fun featured(a: CatalogAnswer?): List<CatalogItem> = a?.featured.orEmpty().filter { it.connected.isEmpty() }
 
-    /** Where it runs, when the entry says (its `server`): a remote server's host, or a package run on this side. */
-    fun runs(e: CatalogItem): String? {
-        val s = e.server ?: return null
-        s.url?.takeIf { it.isNotBlank() }?.let { u -> return tr("On {host}", "host" to (runCatching { java.net.URI(u).authority }.getOrNull()?.takeIf { it.isNotBlank() } ?: u)) }
-        val name = s.pkg?.name?.takeIf { it.isNotBlank() } ?: return null
-        val what = "${s.pkg?.type ?: "package"} $name" // i18n-ignore: a package's type and name
-        return tr("On your connectors' side: {what}", "what" to what)
+    /** Where it runs, when the entry says (its `runs`): a remote server's host, or a package that runs on this server
+     *  (the app talks to a shared server) or on this computer. */
+    fun runs(e: CatalogItem, server: Boolean): String? {
+        val r = e.runs ?: return null
+        return when (r.where) {
+            "remote" -> r.host?.takeIf { it.isNotBlank() }?.let { tr("On {host}", "host" to it) }
+            "local" -> r.pkg?.takeIf { it.isNotBlank() }?.let { if (server) tr("On this server: {what}", "what" to it) else tr("On this computer: {what}", "what" to it) }
+            else -> null
+        }
     }
 
     /** The levels of the form, all three ("Asks you" can be picked only on a shared server, where the approval goes to
@@ -214,6 +216,11 @@ object CatalogRules {
         data class Command(val name: String, val command: String) : Next()
         data class Failed(val name: String, val error: String) : Next()
     }
+
+    /** A connector added whose sign-in is the kit's command (Next.Command): the web's words; the command goes under it
+     *  as a code line with Copy. `server`: the app talks to a shared server. */
+    fun commandNote(name: String, server: Boolean): String =
+        tr("{name} is added. Sign it in: run this in a terminal on {where}.", "name" to name, "where" to tr(if (server) "this server" else "this computer"))
 
     fun next(a: ConnectAnswer): Next = when {
         a.next != "signin" -> Next.Done(a.name)

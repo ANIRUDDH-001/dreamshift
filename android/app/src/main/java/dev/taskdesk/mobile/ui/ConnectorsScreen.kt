@@ -97,6 +97,8 @@ fun ConnectorsScreen(
     vault: dev.taskdesk.mobile.vault.VaultModel? = null,
     /** The GitHub row's detail: Settings › GitHub (the GitHub App and the repositories); null: not offered. */
     onGithub: (() -> Unit)? = null,
+    /** The app talks to a shared server (where a connector's package runs: this server or this computer). */
+    server: Boolean = false,
     onBack: () -> Unit,
 ) {
     val p = LocalPalette.current
@@ -130,6 +132,8 @@ fun ConnectorsScreen(
     var finish by remember { mutableStateOf<Triple<CatalogItem, String, String>?>(null) }
     // The entry a one-tap Connect (or a pasted address) is connecting.
     var connecting by remember { mutableStateOf<String?>(null) }
+    // The kit's command that signs a just-added connector in, shown under its note while that note stands.
+    var signInCommand by remember { mutableStateOf<Pair<Note, String>?>(null) }
     // The connector whose level choice is open.
     var leveling by remember { mutableStateOf<LoginConnector?>(null) }
     var codeSignIn by remember { mutableStateOf<Triple<String, String, dev.taskdesk.mobile.api.CodeSignIn?>?>(null) }
@@ -141,7 +145,9 @@ fun ConnectorsScreen(
             .onFailure { error = it.message }
     }
     LaunchedEffect(Unit) { load() }
-    LaunchedEffect(page?.available) { if (page?.available == true && catalog.answer == null) catalog.load() }
+    // The catalog shows on a shared server and on a computer for one person alike (there the kit runs as the service's
+    // own user and "Asks you" is off), so it loads once the page is there.
+    LaunchedEffect(page != null) { if (page != null && catalog.answer == null) catalog.load() }
     // While the server still reads the MCP Registry for the first time, the catalog asks again every few seconds.
     LaunchedEffect(catalog.answer?.indexing == true) {
         while (catalog.answer?.indexing == true) { delay(5_000); catalog.load() }
@@ -234,7 +240,7 @@ fun ConnectorsScreen(
             is CatalogRules.Next.Done -> note = Note(true, tr("{name} is connected. Your chats get it from their next turn.", "name" to e.title))
             is CatalogRules.Next.Open -> openInAppTab(ctx, next.url)
             is CatalogRules.Next.Device -> if (next.provider == "github") githubSignIn() else codeLogin(next.name)
-            is CatalogRules.Next.Command -> note = Note(false, tr("{name} is added. Sign it in on your computer: {command}", "name" to e.title, "command" to next.command))
+            is CatalogRules.Next.Command -> Note(true, CatalogRules.commandNote(e.title, server)).let { n -> note = n; signInCommand = n to next.command }
             is CatalogRules.Next.Failed -> {
                 note = Note(false, tr("{name} was added, but its sign-in did not start: {why}", "name" to e.title, "why" to next.error))
                 finish = Triple(e, next.name, next.error)
@@ -364,6 +370,7 @@ fun ConnectorsScreen(
         github = runCatching { api.githubSignedIn() }.getOrNull() ?: github
     }) {
         note?.let { n -> item { NoteRow(n) } }
+        signInCommand?.takeIf { it.first === note }?.let { (_, c) -> item { CodeCopyLine(c, Modifier.padding(horizontal = 16.dp)) } }
         finish?.let { (e, name, why) ->
             item {
                 TextButton(onClick = { scope.launch { doItForMe(e, name, why)?.let { note = Note(false, "${e.title}: $it") } } }, enabled = !offline, modifier = Modifier.padding(horizontal = 8.dp)) {
@@ -374,10 +381,24 @@ fun ConnectorsScreen(
         error?.let { e -> item { Text(e, color = p.danger, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp)) } }
         codeSignIn?.let { (name, _, s) -> item { CodeSignInPanel(name, s) } }
         githubCode?.let { (_, s) -> item { GithubCodePanel(s) } }
+        // Connect a service: the whole catalog (Featured, search, filters, results, Paste an address or a manifest).
+        fun androidx.compose.foundation.lazy.LazyListScope.connectService() {
+            item { Head(tr(SettingsTree.Connectors.CONNECT_SERVICE)) }
+            catalogSection(
+                api, catalog, offline, connecting,
+                onOpen = { e, form -> sheet = CatalogSheet(e, form) },
+                onConnect = { quickConnect(it) },
+                onAddress = { CatalogRules.entryOf(it).let { e -> connectAtOnce(e, CatalogRules.startLevel(e, page?.available == true)) } },
+            )
+        }
         val pg = page
         when {
             pg == null -> if (error == null) item { SkeletonRows(4, leading = SkeletonLeading.ICON, trailing = SkeletonTrailing.CHEVRON) }
-            !pg.available -> item { Foot(tr("Connectors are per person on a shared server. This Dreamshift uses the computer's own sign-ins.")) }
+            !pg.available -> {
+                // A computer for one person: no per-person list, but the same catalog ("Asks you" off).
+                item { Foot(tr("Connectors are per person on a shared server. This Dreamshift uses the computer's own sign-ins.")) }
+                connectService()
+            }
             else -> {
                 // Needs you (the spec's blocks: Needs you, Connected, Connect a service): what does not work now, each with
                 // the one button that fixes it. Shown only while something needs you, as on the web.
@@ -448,14 +469,7 @@ fun ConnectorsScreen(
                     }
                 }
                 item { Foot(tr("Every connector that works now, by name; each row says how it gets in")) }
-                // Connect a service: the whole catalog (Featured, search, filters, results, Paste an address or a manifest).
-                item { Head(tr(SettingsTree.Connectors.CONNECT_SERVICE)) }
-                catalogSection(
-                    api, catalog, offline, connecting,
-                    onOpen = { e, form -> sheet = CatalogSheet(e, form) },
-                    onConnect = { quickConnect(it) },
-                    onAddress = { CatalogRules.entryOf(it).let { e -> connectAtOnce(e, CatalogRules.startLevel(e, page?.available == true)) } },
-                )
+                connectService()
             }
         }
         // The phone's own blocks at the page's end (the spec: approvals happen on the phone).
@@ -464,10 +478,10 @@ fun ConnectorsScreen(
     removingAccount?.let { a -> if (vault != null) AsksYouRemoveDialog(vault, a) { removingAccount = null } }
 
     // A catalog entry's detail sheet with its connect form. "Asks you" is there on a shared server (the approval goes to
-    // your phone); this page shows the catalog only there.
+    // your phone); on a computer for one person it is off.
     sheet?.let { sh ->
         val e = sh.e
-        ConnectSheet(api, e, asksYou = page?.available == true, offline = offline, startForm = sh.form, startMissing = sh.missing,
+        ConnectSheet(api, e, asksYou = page?.available == true, server = server, offline = offline, startForm = sh.form, startMissing = sh.missing,
             onConnect = { r -> connectEntry(e, r) }, onDoItForMe = { doItForMe(e) }, onDismiss = { sheet = null })
     }
 

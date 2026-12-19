@@ -29,7 +29,8 @@
   "{n} tools": "{n} outils",
   "Not stated": "Non indiqué",
   "On {host}": "Sur {host}",
-  "On your connectors' side: {what}": "Du côté de vos connecteurs : {what}",
+  "On this server: {what}": "Sur ce serveur : {what}",
+  "On this computer: {what}": "Sur cet ordinateur : {what}",
   "Your agents use it without asking you": "Vos agents l’utilisent sans vous demander",
   "Each chat asks you first, on your phone (face or fingerprint)": "Chaque discussion vous demande d’abord, sur votre téléphone (visage ou empreinte)",
   "Turned off for agents: no chat gets it": "Désactivé pour les agents : aucune discussion n’y a accès",
@@ -67,7 +68,7 @@
   "Redirect address for your OAuth app": "Adresse de redirection pour votre app OAuth",
   "Shown once the connector is added; Do it for me sets the app up for you.": "Affichée une fois le connecteur ajouté ; « Fais-le pour moi » configure l’app pour vous.",
   "Make an OAuth app at the service with this redirect address, then paste its client id and secret.": "Créez une app OAuth chez le service avec cette adresse de redirection, puis collez son identifiant client et son secret.",
-  "{name} is added. Sign it in on your computer: {command}": "{name} est ajouté. Connecte-le sur ton ordinateur : {command}",
+  "{name} is added. Sign it in: run this in a terminal on {where}.": "{name} est ajouté. Connectez-le : lancez ceci dans un terminal sur {where}.",
   "{name} was added, but its sign-in did not start: {why}": "{name} a été ajouté, mais la connexion n’a pas démarré : {why}",
   "It did not start.": "Ça n'a pas démarré."
 }

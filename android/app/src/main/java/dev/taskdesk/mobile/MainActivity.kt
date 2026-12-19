@@ -593,6 +593,7 @@ class MainActivity : ComponentActivity() {
                                 Api(pairing!!), loginReturn, offline, onBroken = { store.brokenLogins.value = it }, onOpenTask = { tid -> subpage.value = null; store.openNew(tid) },
                                 vault = if (pairing!!.isDemo) null else store.vault,
                                 onGithub = if (pairing!!.isDemo) null else ({ subpage.value = null; dev.taskdesk.mobile.ui.SettingsNav.page = "connector-github" }),
+                                server = macPage?.side == "server" || me?.multiplayer == true,
                             ) { subpage.value = null }
                             else if (sub == "keys") dev.taskdesk.mobile.ui.SecretsPage(
                                 { path, method, body -> Api(pairing!!).call(path, method, body) }, offline,

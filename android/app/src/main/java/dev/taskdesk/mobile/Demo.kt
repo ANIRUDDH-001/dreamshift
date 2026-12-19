@@ -672,13 +672,13 @@ object Demo {
     /** Settings › Connectors › Connect a service in the demo (server/routes/connectorcatalog.ts's demo entries): built-in,
      *  team, GitHub's MCP Registry and official MCP Registry entries, so every group, label and form shows. Example names only. */
     private fun demoEntry(id: String, title: String, about: String, publisher: String, domain: String?, category: String, kind: String, source: String, stars: Int?,
-                          featured: Int? = null, tools: Int? = null, keys: List<Map<String, Any?>> = emptyList(), vars: List<Map<String, Any?>> = emptyList(), icon: String? = null, accounts: Boolean = false, note: String? = null, server: Map<String, Any?>? = null): Map<String, Any?> = buildMap {
+                          featured: Int? = null, tools: Int? = null, keys: List<Map<String, Any?>> = emptyList(), vars: List<Map<String, Any?>> = emptyList(), icon: String? = null, accounts: Boolean = false, note: String? = null): Map<String, Any?> = buildMap {
         put("id", id); put("name", id.substringAfterLast('/')); put("title", title); put("about", about)
         put("publisher", buildMap { put("name", publisher); domain?.let { put("domain", it) } }); put("icon", icon); put("category", category)
         put("source", source); stars?.let { put("stars", it) }; put("auth", mapOf("kind" to kind, "keys" to keys)); put("vars", vars); put("accounts", accounts); put("tools", tools)
         featured?.let { put("featured", it) }; note?.let { put("note", it) }
         // Where it runs: a remote address, else (an entry of a registry) the package run on this side.
-        put("server", server ?: domain?.let { mapOf("transport" to "http", "url" to "https://mcp.$it/mcp") } ?: mapOf("transport" to "stdio", "package" to mapOf("type" to "npm", "name" to "@${publisher.lowercase()}/${id.substringAfterLast('/')}-mcp"))) // i18n-ignore: demo data
+        put("runs", domain?.let { mapOf("where" to "remote", "host" to "mcp.$it") } ?: mapOf("where" to "local", "package" to "npm @${publisher.lowercase()}/${id.substringAfterLast('/')}-mcp@1.0.0")) // i18n-ignore: demo data
     }
     private fun demoKey(name: String, label: String, help: String) = mapOf("name" to name, "label" to label, "help" to help, "url" to "https://example.com/settings/keys")
     private val DEMO_CATALOG = listOf( // i18n-ignore: demo data

@@ -18,9 +18,9 @@ import kotlinx.serialization.Serializable
 /** How it signs in: none, oauth, cimd, oauth-app, key, account (`provider` for an account). */
 @Serializable data class CatalogAuth(val kind: String = "none", val keys: List<CatalogKey> = emptyList(), val provider: String? = null)
 
-/** Where it runs, when the server says (the manifest's `server`): a remote address, or a package run on this side. */
-@Serializable data class CatalogPackage(val type: String? = null, val name: String? = null)
-@Serializable data class CatalogServer(val transport: String? = null, val url: String? = null, @kotlinx.serialization.SerialName("package") val pkg: CatalogPackage? = null)
+/** Where it runs (the server's `Runs`): `remote` with the server's host, or `local` with a ready package string such as
+ *  "npm @example/maps-mcp@1.2.0", run on the Dreamshift side. */
+@Serializable data class CatalogRuns(val where: String = "", val host: String? = null, @kotlinx.serialization.SerialName("package") val pkg: String? = null)
 
 @Serializable data class CatalogItem(
     /** What Connect takes: the manifest id (built-in, team) or the registry name (registry). */
@@ -46,7 +46,7 @@ import kotlinx.serialization.Serializable
     val featured: Int? = null,
     val registryName: String? = null,
     val note: String? = null,
-    val server: CatalogServer? = null,
+    val runs: CatalogRuns? = null,
 )
 
 @Serializable data class CatalogFacets(

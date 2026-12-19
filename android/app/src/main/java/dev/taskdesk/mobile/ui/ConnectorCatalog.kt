@@ -407,6 +407,8 @@ internal fun ConnectSheet(
     api: Api,
     e: CatalogItem,
     asksYou: Boolean,
+    /** The app talks to a shared server: a local package runs "on this server", else "on this computer". */
+    server: Boolean,
     offline: Boolean,
     /** Opens with the connect form (else the details first, Connect shows the form). */
     startForm: Boolean,
@@ -469,7 +471,7 @@ internal fun ConnectSheet(
             Column(Modifier.fillMaxWidth().background(p.surface, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 2.dp)) {
                 val rows = listOfNotNull(
                     tr("Source##catalog") to CatalogRules.sourceLabel(CatalogRules.sourceOf(e)),
-                    CatalogRules.runs(e)?.let { tr("Runs") to it },
+                    CatalogRules.runs(e, server)?.let { tr("Runs") to it },
                     tr("Sign-in") to CatalogRules.kindAbout(e.auth.kind),
                     e.stars?.let { tr("Stars") to CatalogRules.starsLine(it) },
                     tr("Category") to CatalogRules.categoryLabel(e.category),
@@ -546,7 +548,6 @@ internal fun ConnectSheet(
 @Composable
 private fun RedirectBlock(api: Api, e: CatalogItem, asksYou: Boolean) {
     val p = LocalPalette.current
-    val clip = LocalClipboardManager.current
     val redirect by produceState<String?>(null, e.name, asksYou) {
         value = if (!asksYou) "http://localhost:53682/callback" // i18n-ignore: an address
         else runCatching { api.loginRedirect(e.name) }.getOrDefault("")
@@ -556,12 +557,20 @@ private fun RedirectBlock(api: Api, e: CatalogItem, asksYou: Boolean) {
         when (val r = redirect) {
             null -> Skeleton(width = 240.dp, height = 36.dp, radius = 8.dp)
             "" -> Text(tr("Shown once the connector is added; Do it for me sets the app up for you."), style = MaterialTheme.typography.bodySmall, color = p.inkMuted)
-            else -> Row(Modifier.fillMaxWidth().background(p.surface, RoundedCornerShape(8.dp)).border(1.dp, p.line, RoundedCornerShape(8.dp)).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(r, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = p.ink)
-                TextButton(onClick = { clip.setText(AnnotatedString(r)) }) { Text(tr("Copy")) }
-            }
+            else -> CodeCopyLine(r)
         }
         Text(tr("Make an OAuth app at the service with this redirect address, then paste its client id and secret."), style = MaterialTheme.typography.bodySmall, color = p.inkMuted)
+    }
+}
+
+/** A line of code (an address, a command) in monospace with a Copy button, as the web's code line with Copy. */
+@Composable
+internal fun CodeCopyLine(code: String, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    val clip = LocalClipboardManager.current
+    Row(modifier.fillMaxWidth().background(p.surface, RoundedCornerShape(8.dp)).border(1.dp, p.line, RoundedCornerShape(8.dp)).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(code, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = p.ink)
+        TextButton(onClick = { clip.setText(AnnotatedString(code)) }) { Text(tr("Copy")) }
     }
 }
 

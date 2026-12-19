@@ -120,9 +120,28 @@ class CatalogRulesTest {
     }
 
     @Test fun whereItRunsComesFromTheServerOnly() {
-        assertNull(CatalogRules.runs(CatalogItem(id = "x")))
-        assertEquals("On mcp.example.com", CatalogRules.runs(CatalogRules.parse("""{"entries":[{"id":"x","server":{"transport":"http","url":"https://mcp.example.com/mcp"}}]}""").entries.single()))
-        assertEquals("On your connectors' side: npm @example/notes", CatalogRules.runs(CatalogRules.parse("""{"entries":[{"id":"x","server":{"package":{"type":"npm","name":"@example/notes"}}}]}""").entries.single()))
+        fun one(runs: String) = CatalogRules.parse("""{"entries":[{"id":"x","runs":$runs}]}""").entries.single()
+        assertNull(CatalogRules.runs(CatalogItem(id = "x"), server = false))
+        assertNull(CatalogRules.runs(one("null"), server = true))
+        val remote = one("""{"where":"remote","host":"mcp.example.com"}""")
+        assertEquals("On mcp.example.com", CatalogRules.runs(remote, server = false))
+        assertEquals("On mcp.example.com", CatalogRules.runs(remote, server = true))
+        val local = one("""{"where":"local","package":"npm @example/maps-mcp@1.2.0"}""")
+        assertEquals("On this server: npm @example/maps-mcp@1.2.0", CatalogRules.runs(local, server = true))
+        assertEquals("On this computer: npm @example/maps-mcp@1.2.0", CatalogRules.runs(local, server = false))
+        // The demo sends the same shape.
+        val demo = CatalogRules.parse(dev.taskdesk.mobile.Demo.handle("/api/connectors/catalog", "GET", null)).entries
+        assertTrue(demo.isNotEmpty() && demo.all { it.runs?.where == "remote" || it.runs?.where == "local" })
+    }
+
+    @Test fun aComputerForOnePersonSignsInWithTheKitsCommand() {
+        // Single-user Dreamshift answers the catalog and Connect too; a sign-in there is the kit's command.
+        val a = dev.taskdesk.mobile.api.json.decodeFromString(ConnectAnswer.serializer(), """{"name":"notes","next":"signin","command":"taskdesk connectors login notes"}""")
+        assertEquals(CatalogRules.Next.Command("notes", "taskdesk connectors login notes"), CatalogRules.next(a))
+        assertEquals("Notes is added. Sign it in: run this in a terminal on this computer.", CatalogRules.commandNote("Notes", server = false))
+        assertEquals("Notes is added. Sign it in: run this in a terminal on this server.", CatalogRules.commandNote("Notes", server = true))
+        // "Asks you" is off there: an entry not set up here starts free.
+        assertEquals("free", CatalogRules.startLevel(CatalogItem(id = "io.example/notes", source = "registry"), asksYou = false))
     }
 
     @Test fun theFormComesFromAuthAndVarsOnly() {
