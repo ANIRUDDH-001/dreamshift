@@ -76,13 +76,14 @@ object CatalogRules {
 
     /** Where an entry comes from, one line (the detail sheet and the connect form); null for a source the app does not know. */
     fun sourceNote(e: CatalogItem): String? = when (sourceOf(e)) {
-        "github" -> tr("From GitHub's MCP Registry. GitHub picks its entries (partners and the community) and sorts them by stars; it does not check them for security.")
-        "registry" -> tr("From the official MCP Registry. Anyone can publish there; it only checks who owns the name.")
-        "dreamshift" -> tr("Set up by Dreamshift: how this server signs in and runs here.")
-        "team" -> tr("Added by your team.")
-        "url" -> tr("An address you added.")
+        "github" -> tr("GitHub picks these entries (partners and the community) and sorts them by stars; it does not check them for security.")
+        "registry" -> tr("Anyone can publish there; it only checks who owns the name.")
+        "dreamshift" -> tr("Dreamshift wrote how it signs in and runs here.")
         else -> null
     }
+
+    /** The sheet's one quiet note: the entry's own note, its source's note, then No guarantee. */
+    fun notes(e: CatalogItem): List<String> = listOfNotNull(e.note?.takeIf { it.isNotBlank() }, sourceNote(e), noGuarantee())
 
     /** The same line under every entry, whatever its source. */
     fun noGuarantee(): String = tr("No guarantee: Dreamshift does not check connectors. Connect only what you trust.")
@@ -95,8 +96,8 @@ object CatalogRules {
         else -> "%.1fM".format(java.util.Locale.ROOT, n / 1_000_000.0).replace(".0M", "M")
     }
 
-    /** The stars in full, for the sheet: "1,234 on GitHub". */
-    fun starsLine(n: Int): String = tr("{n} on GitHub", "n" to "%,d".format(n))
+    /** The stars for the sheet: "48.2K on GitHub". */
+    fun starsLine(n: Int): String = tr("{n} on GitHub", "n" to (stars(n) ?: "$n"))
 
     /** How it signs in, in a word (the web's `KINDS`); an unknown kind counts as none. */
     fun kindLabel(kind: String): String = when (kind) {
@@ -141,9 +142,11 @@ object CatalogRules {
     fun publisherText(e: CatalogItem): String =
         listOfNotNull(e.publisher?.name?.takeIf { it.isNotBlank() }, e.publisher?.domain?.takeIf { it.isNotBlank() }).joinToString(", ").ifEmpty { tr("Not stated") }
 
-    /** A row's second line: what it does (else who publishes it). The source and the sign-in kind are in the sheet. */
-    fun rowLine(e: CatalogItem): String =
-        e.about.takeIf { it.isNotBlank() } ?: e.publisher?.name?.takeIf { it.isNotBlank() } ?: e.publisher?.domain.orEmpty()
+    /** A row's second line: what it does. The source, publisher and sign-in kind are in the sheet. */
+    fun rowLine(e: CatalogItem): String = e.about.trim()
+
+    /** Featured tiles: the server's pick without what is connected already. */
+    fun featured(a: CatalogAnswer?): List<CatalogItem> = a?.featured.orEmpty().filter { it.connected.isEmpty() }
 
     /** Where it runs, when the entry says (its `server`): a remote server's host, or a package run on this side. */
     fun runs(e: CatalogItem): String? {
@@ -178,13 +181,10 @@ object CatalogRules {
         if (e.accounts) add(Field(Field.Kind.ACCOUNT, "account", tr("Account name"), tr("A short name for this account (lower-case letters, digits, dashes), for more than one account of the service")))
         if (e.auth.kind == "account") add(Field(Field.Kind.EMAIL, "email", tr("Account address")))
         val keys = e.auth.keys.map { it.name }.toSet()
-        // A key shows its label (else its help line, else "API key"), never its name in the key store.
-        fun keyLabel(label: String?, help: String?) = label?.takeIf { it.isNotBlank() } ?: help?.takeIf { it.isNotBlank() } ?: tr("API key")
-        e.auth.keys.forEach { k ->
-            val label = keyLabel(k.label, k.help)
-            add(Field(Field.Kind.KEY, k.name, label, k.help?.takeIf { it.isNotBlank() && it != label }, k.url?.takeIf { it.startsWith("https://") }, required = true))
-        }
-        missing?.keys.orEmpty().filter { it !in keys }.forEach { add(Field(Field.Kind.KEY, it, keyLabel(null, null), required = true)) }
+        // A key shows its own label ("API key" without one), never its name in the key store.
+        fun keyLabel(label: String?) = label?.takeIf { it.isNotBlank() } ?: tr("API key")
+        e.auth.keys.forEach { k -> add(Field(Field.Kind.KEY, k.name, keyLabel(k.label), k.help?.takeIf { it.isNotBlank() }, k.url?.takeIf { it.startsWith("https://") }, required = true)) }
+        missing?.keys.orEmpty().filter { it !in keys }.forEach { add(Field(Field.Kind.KEY, it, keyLabel(null), required = true)) }
         val vars = e.vars.map { it.name }.toSet()
         e.vars.forEach { v -> add(Field(Field.Kind.VAR, v.name, v.label?.takeIf { it.isNotBlank() } ?: v.name, v.help?.takeIf { it.isNotBlank() }, required = v.required, default = v.default)) }
         missing?.vars.orEmpty().filter { it !in vars }.forEach { add(Field(Field.Kind.VAR, it, it, required = true)) }

@@ -72,7 +72,12 @@ class CatalogRulesTest {
         assertEquals("Set up by Dreamshift", CatalogRules.sourceLabel("dreamshift"))
         // A source the app does not know yet still shows, as it is.
         assertEquals("Verified", CatalogRules.sourceLabel("verified"))
-        assertTrue(CatalogRules.sourceNote(gh)!!.startsWith("From GitHub's MCP Registry"))
+        assertTrue(CatalogRules.sourceNote(gh)!!.startsWith("GitHub picks these entries"))
+        assertNull(CatalogRules.sourceNote(gh.copy(source = "team")))
+        // The sheet's one note: the entry's own, the source's, then No guarantee.
+        assertEquals(listOf("Needs a paid plan", CatalogRules.sourceNote(gh), CatalogRules.noGuarantee()), CatalogRules.notes(gh.copy(note = "Needs a paid plan")))
+        // Featured leaves out what is connected.
+        assertEquals(listOf("a"), CatalogRules.featured(CatalogAnswer(featured = listOf(CatalogItem(id = "a"), CatalogItem(id = "b", connected = listOf("b"))))).map { it.id })
         assertTrue(CatalogRules.noGuarantee().startsWith("No guarantee"))
         // Chips: the facets' keys, known ones in order, then the rest by count; empty ones only while picked.
         val chips = CatalogRules.chips(mapOf("registry" to 5, "dreamshift" to 14, "github" to 0, "more" to 3), CatalogRules.SOURCES, setOf("github"))
@@ -89,8 +94,9 @@ class CatalogRulesTest {
         assertNull(CatalogRules.stars(null))
         // A row's second line is what it does (no source, no sign-in kind); the sheet says "950 on GitHub".
         assertEquals("Maps", CatalogRules.rowLine(gh.copy(about = "Maps", publisher = dev.taskdesk.mobile.api.CatalogPublisher("Example", "example.com"))))
-        assertEquals("Example", CatalogRules.rowLine(gh.copy(publisher = dev.taskdesk.mobile.api.CatalogPublisher("Example", "example.com"))))
+        assertEquals("", CatalogRules.rowLine(gh.copy(publisher = dev.taskdesk.mobile.api.CatalogPublisher("Example", "example.com"))))
         assertEquals("950 on GitHub", CatalogRules.starsLine(950))
+        assertEquals("48.2K on GitHub", CatalogRules.starsLine(48_200))
         assertEquals("Sign-in", CatalogRules.kindLabel("cimd"))
         assertEquals("Own app", CatalogRules.kindLabel("oauth-app"))
     }
@@ -131,7 +137,7 @@ class CatalogRulesTest {
         assertEquals("https://example.com/keys", f[1].url)
         // A key shows its label, else its help, else "API key"; never its name in the key store.
         assertEquals("API key", f[1].label)
-        assertEquals("Paste it here", CatalogRules.fields(CatalogItem(id = "k", auth = CatalogAuth("key", listOf(CatalogKey("K", help = "Paste it here"))))).single().label)
+        assertEquals("API key", CatalogRules.fields(CatalogItem(id = "k", auth = CatalogAuth("key", listOf(CatalogKey("K", help = "Paste it here"))))).single().label)
         assertEquals("API key", CatalogRules.fields(CatalogItem(id = "k", auth = CatalogAuth("key", listOf(CatalogKey("SECRET_TOKEN"))))).single().label)
         assertEquals("TEAM", f[3].label)
         // A required var with a default counts as filled; the key does not.
@@ -169,7 +175,7 @@ class CatalogRulesTest {
         val e = CatalogRules.entryOf("https://www.mcp.example.com/mcp")
         assertEquals("url", e.source)
         assertEquals("mcp.example.com", e.title)
-        assertEquals("An address you added.", CatalogRules.sourceNote(e))
+        assertNull(CatalogRules.sourceNote(e))
         assertEquals("M", CatalogRules.letter(e))
     }
 
