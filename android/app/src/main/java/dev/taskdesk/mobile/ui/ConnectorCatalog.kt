@@ -61,6 +61,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import dev.taskdesk.mobile.api.loginRedirect
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -409,7 +413,8 @@ internal fun ConnectSheet(
     /** What a Connect without the form (one tap, a pasted address) said is still missing. */
     startMissing: ConnectMissing?,
     onConnect: suspend (ConnectRequest) -> SheetOutcome,
-    onDoItForMe: suspend () -> Unit,
+    /** Starts the Do it for me chat; the server's error, if any. */
+    onDoItForMe: suspend () -> String?,
     onDismiss: () -> Unit,
 ) {
     val p = LocalPalette.current
@@ -479,8 +484,9 @@ internal fun ConnectSheet(
             }
             // The connect form, from the entry's auth and vars only.
             if (form) {
-                if (e.auth.kind == "oauth-app") Text(tr("The sign-in needs an OAuth app of your own at the service. Its redirect address shows in this form on your computer; Do it for me makes the app with you."), style = MaterialTheme.typography.bodySmall, color = p.inkMuted)
                 fields.forEach { f ->
+                    // An OAuth app of the person's own names where the sign-in comes back to, right above its client id.
+                    if (f.kind == Field.Kind.CLIENT_ID) RedirectBlock(api, e, asksYou)
                     val bad = f.id in marked
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         OutlinedTextField(
@@ -520,7 +526,7 @@ internal fun ConnectSheet(
             // Close and Do it for me (quiet), Connect (primary).
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onDismiss) { Text(tr("Close"), color = p.inkMuted) }
-                TextButton(onClick = { scope.launch { busy = "agent"; onDoItForMe(); busy = null } }, enabled = busy == null && !offline) {
+                TextButton(onClick = { scope.launch { busy = "agent"; error = null; onDoItForMe()?.let { error = it }; busy = null } }, enabled = busy == null && !offline) {
                     Text(tr("Do it for me"), Modifier.busy(busy == "agent"), color = p.ink)
                 }
                 Spacer(Modifier.weight(1f))
@@ -531,6 +537,31 @@ internal fun ConnectSheet(
                 }
             }
         }
+    }
+}
+
+/** The redirect address an OAuth app of the person's own must name (the web's form does the same): the address of
+ *  this server for the connector's name (GET /api/logins/redirect), the loopback one on a computer for one person;
+ *  a code line with Copy, then how to use it. */
+@Composable
+private fun RedirectBlock(api: Api, e: CatalogItem, asksYou: Boolean) {
+    val p = LocalPalette.current
+    val clip = LocalClipboardManager.current
+    val redirect by produceState<String?>(null, e.name, asksYou) {
+        value = if (!asksYou) "http://localhost:53682/callback" // i18n-ignore: an address
+        else runCatching { api.loginRedirect(e.name) }.getOrDefault("")
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(tr("Redirect address for your OAuth app"), style = MaterialTheme.typography.labelLarge, color = p.inkMuted)
+        when (val r = redirect) {
+            null -> Skeleton(width = 240.dp, height = 36.dp, radius = 8.dp)
+            "" -> Text(tr("Shown once the connector is added; Do it for me sets the app up for you."), style = MaterialTheme.typography.bodySmall, color = p.inkMuted)
+            else -> Row(Modifier.fillMaxWidth().background(p.surface, RoundedCornerShape(8.dp)).border(1.dp, p.line, RoundedCornerShape(8.dp)).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(r, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = p.ink)
+                TextButton(onClick = { clip.setText(AnnotatedString(r)) }) { Text(tr("Copy")) }
+            }
+        }
+        Text(tr("Make an OAuth app at the service with this redirect address, then paste its client id and secret."), style = MaterialTheme.typography.bodySmall, color = p.inkMuted)
     }
 }
 

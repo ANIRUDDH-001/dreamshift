@@ -234,14 +234,4 @@ object CatalogRules {
 
     /** The first letter of its title, for an icon that is missing or does not load. */
     fun letter(e: CatalogItem): String = e.title.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?"
-
-    /** Do it for me without a brief from the server (an entry its prompt route does not know yet): the same steps for
-     *  every entry, from the manifest's fields. Sent to the agent, in English like every brief. */
-    fun brief(e: CatalogItem): String = buildString { // i18n-ignore: the agent's brief
-        append("Connect the connector \"${e.title}\" for all my agents (catalog id `${e.id}`). ") // i18n-ignore: the agent's brief
-        append("Run `taskdesk add ${e.id} --plan --json` to see what it needs, then `taskdesk add ${e.id}`. ") // i18n-ignore: the agent's brief
-        if (e.auth.keys.isNotEmpty()) append("Get its keys (${e.auth.keys.joinToString { it.name }}) yourself in the server browser where you can, and pipe each into `taskdesk secret set <NAME> --stdin` without printing it. ") // i18n-ignore: the agent's brief
-        if (e.vars.isNotEmpty()) append("It also needs ${e.vars.joinToString { it.name }} (`--var NAME=value`); ask me on a card for what you cannot find. ") // i18n-ignore: the agent's brief
-        append("Then `taskdesk apply`, and the sign-in if it has one. Only a step only I can do goes on a card.") // i18n-ignore: the agent's brief
-    }
 }

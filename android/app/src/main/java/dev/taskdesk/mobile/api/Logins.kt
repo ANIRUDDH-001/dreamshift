@@ -71,10 +71,17 @@ import dev.taskdesk.mobile.tr
 
 suspend fun Api.people(): List<PersonItem> = json.decodeFromString(ListSerializer(PersonItem.serializer()), call("/api/people"))
 
-/** The brief of the task that connects one entry of the catalog (server/routes/connectors.ts; Do it for me), the web's too. */
-suspend fun Api.connectPrompt(id: String): String =
-    (json.parseToJsonElement(call("/api/connectors/prompt?id=" + java.net.URLEncoder.encode(id, "UTF-8"))).jsonObject["prompt"]
-        as? kotlinx.serialization.json.JsonPrimitive)?.content ?: error("No brief for $id")
+/** The brief of the task that connects one entry of the catalog (GET /api/connectors/prompt, server/connectprompt.ts;
+ *  Do it for me), the same text on every app. `id`: any catalog id (built-in, team, registry, a pasted address);
+ *  `name`: an existing connector to finish; `failed`: why the sign-in did not start. An error answer is thrown. */
+suspend fun Api.connectPrompt(id: String, name: String? = null, failed: String? = null): String {
+    fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+    val path = "/api/connectors/prompt?id=" + enc(id) +
+        (name?.takeIf { it.isNotBlank() }?.let { "&name=" + enc(it) } ?: "") +
+        (failed?.takeIf { it.isNotBlank() }?.let { "&failed=" + enc(it.take(500)) } ?: "")
+    return (json.parseToJsonElement(call(path)).jsonObject["prompt"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        ?: error("No brief for $id")
+}
 
 /** Connectors per folder (GET /api/connectors): the rules (the longest matching folder wins), the connectors of every
  *  other folder (null: all) and the connectors there are (`local`: one process per session). */

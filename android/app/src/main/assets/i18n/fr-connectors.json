@@ -58,13 +58,16 @@
   "Runs": "S’exécute",
   "Stars": "Étoiles",
   "Category": "Catégorie",
-  "The sign-in needs an OAuth app of your own at the service. Its redirect address shows in this form on your computer; Do it for me makes the app with you.": "La connexion demande une application OAuth à toi chez le service. Son adresse de redirection s'affiche dans ce formulaire sur ton ordinateur ; Fais-le pour moi crée l'application avec toi.",
   "optional": "facultatif",
   "Paste the key": "Collez la clé",
   "Open the key page": "Ouvrir la page de la clé",
   "It goes into your key store and never shows again.": "Elle va dans votre coffre de clés et ne s’affiche plus jamais.",
   "For agents": "Pour les agents",
   "Do it for me": "Fais-le pour moi",
+  "Redirect address for your OAuth app": "Adresse de redirection pour votre app OAuth",
+  "Shown once the connector is added; Do it for me sets the app up for you.": "Affichée une fois le connecteur ajouté ; « Fais-le pour moi » configure l’app pour vous.",
+  "Make an OAuth app at the service with this redirect address, then paste its client id and secret.": "Créez une app OAuth chez le service avec cette adresse de redirection, puis collez son identifiant client et son secret.",
   "{name} is added. Sign it in on your computer: {command}": "{name} est ajouté. Connecte-le sur ton ordinateur : {command}",
-  "{name} was added, but its sign-in did not start: {why}": "{name} a été ajouté, mais la connexion n’a pas démarré : {why}"
+  "{name} was added, but its sign-in did not start: {why}": "{name} a été ajouté, mais la connexion n’a pas démarré : {why}",
+  "It did not start.": "Ça n'a pas démarré."
 }

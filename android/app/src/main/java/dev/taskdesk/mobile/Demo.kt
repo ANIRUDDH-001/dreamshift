@@ -310,6 +310,7 @@ object Demo {
                 url == "/api/logins" -> logins(s, now)
                 url == "/api/connectors/prompt" -> encode(mapOf("prompt" to "Connect " + (DEMO_CATALOG.firstOrNull { it["id"] == java.net.URLDecoder.decode(path.substringAfter("id=", "").substringBefore('&'), "UTF-8") }?.get("title") ?: "it") + " as a connector for all my agents."))
                 url == "/api/connectors/catalog" -> catalogDemo(s, path)
+                url == "/api/logins/redirect" -> encode(mapOf("redirect" to "https://dreamshift.example.com/api/logins/callback")) // i18n-ignore: demo data
                 url == "/api/logins/summary" -> encode(mapOf("broken" to if (s.stripeKeyOk) 0 else 1))
                 url == "/api/providers" -> encode(mapOf("providers" to listOf(mapOf("id" to "claude", "kind" to "claude", "name" to "Claude", "ready" to true, "status" to "ok"))))
                 url == "/api/settings/personal" -> encode(personal(s))

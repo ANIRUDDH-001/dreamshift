@@ -163,5 +163,9 @@ fun missingOf(e: ApiException): ConnectResult.Missing? {
     return ConnectResult.Missing(b.error.ifBlank { e.message ?: "" }, m)
 }
 
-/** The brief of the task that connects an entry (Do it for me); null when the server has no brief for it. */
-suspend fun Api.connectBrief(id: String): String? = runCatching { connectPrompt(id) }.getOrNull()
+@Serializable private data class RedirectAnswer(val redirect: String = "")
+
+/** The redirect address an OAuth app of the person's own must name for the connector `name` (GET
+ *  /api/logins/redirect, the same address its sign-in comes back to); a 400 is thrown. */
+suspend fun Api.loginRedirect(name: String): String =
+    json.decodeFromString(RedirectAnswer.serializer(), call("/api/logins/redirect?name=" + java.net.URLEncoder.encode(name, "UTF-8"))).redirect

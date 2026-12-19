@@ -191,5 +191,8 @@ class CatalogRulesTest {
         assertEquals(key.auth.keys.map { it.name }, missingOf(e)!!.missing.keys)
         Demo.handle("/api/connectors/connect", "POST", """{"id":"${key.id}","keys":{"${key.auth.keys.first().name}":"x"}}""")
         assertTrue(CatalogRules.parse(Demo.handle("/api/connectors/catalog", "GET", null)).entries.first { it.id == key.id }.connected.isNotEmpty())
+        // An OAuth app's redirect address and Do it for me's brief come from the server (here the demo).
+        assertTrue(Demo.handle("/api/logins/redirect?name=maps", "GET", null).contains("\"redirect\":\"https://"))
+        assertTrue(Demo.handle("/api/connectors/prompt?id=${key.id}&name=maps", "GET", null).contains("\"prompt\""))
     }
 }

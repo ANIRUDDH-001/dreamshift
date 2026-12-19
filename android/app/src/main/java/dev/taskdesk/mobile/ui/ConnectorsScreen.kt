@@ -58,7 +58,7 @@ import dev.taskdesk.mobile.api.CatalogItem
 import dev.taskdesk.mobile.api.ConnectRequest
 import dev.taskdesk.mobile.api.ConnectResult
 import dev.taskdesk.mobile.api.connect
-import dev.taskdesk.mobile.api.connectBrief
+import dev.taskdesk.mobile.api.connectPrompt
 import dev.taskdesk.mobile.api.LoginConnector
 import dev.taskdesk.mobile.api.LoginSecret
 import dev.taskdesk.mobile.api.LoginsPage
@@ -126,6 +126,8 @@ fun ConnectorsScreen(
     // Connect a service: the whole catalog (ConnectorCatalog.kt) and the entry whose sheet is open.
     val catalog = remember { CatalogModel(api, scope) }
     var sheet by remember { mutableStateOf<CatalogSheet?>(null) }
+    // A connector that was added but whose sign-in did not start: its entry, its name and why (Do it for me finishes it).
+    var finish by remember { mutableStateOf<Triple<CatalogItem, String, String>?>(null) }
     // The entry a one-tap Connect (or a pasted address) is connecting.
     var connecting by remember { mutableStateOf<String?>(null) }
     // The connector whose level choice is open.
@@ -227,12 +229,16 @@ fun ConnectorsScreen(
             is ConnectResult.Ok -> res.answer
         }
         sheet = null
+        finish = null
         when (val next = CatalogRules.next(ok)) {
             is CatalogRules.Next.Done -> note = Note(true, tr("{name} is connected. Your chats get it from their next turn.", "name" to e.title))
             is CatalogRules.Next.Open -> openInAppTab(ctx, next.url)
             is CatalogRules.Next.Device -> if (next.provider == "github") githubSignIn() else codeLogin(next.name)
             is CatalogRules.Next.Command -> note = Note(false, tr("{name} is added. Sign it in on your computer: {command}", "name" to e.title, "command" to next.command))
-            is CatalogRules.Next.Failed -> note = Note(false, tr("{name} was added, but its sign-in did not start: {why}", "name" to e.title, "why" to next.error))
+            is CatalogRules.Next.Failed -> {
+                note = Note(false, tr("{name} was added, but its sign-in did not start: {why}", "name" to e.title, "why" to next.error))
+                finish = Triple(e, next.name, next.error)
+            }
         }
         load()
         catalog.load()
@@ -254,12 +260,11 @@ fun ConnectorsScreen(
         if (CatalogRules.oneClick(e)) connectAtOnce(e, "free") else sheet = CatalogSheet(e, form = true)
     }
 
-    // Do it for me: a chat whose agent connects the entry (the server's brief, else the same steps for every entry).
-    suspend fun doItForMe(e: CatalogItem) {
-        runCatching { api.newTask(api.connectBrief(e.id) ?: CatalogRules.brief(e), "~", null) }
-            .onSuccess { sheet = null; onOpenTask(it.id) }
-            .onFailure { note = Note(false, "${e.title}: ${it.message}") }
-    }
+    // Do it for me: a chat whose agent connects the entry, with the server's brief (the same text on every app); `name`
+    // and `failed` finish a connector that was added but did not sign in. The server's error comes back to show.
+    suspend fun doItForMe(e: CatalogItem, name: String? = null, failed: String? = null): String? =
+        runCatching { api.newTask(api.connectPrompt(e.id, name, failed), "~", null) }
+            .fold({ sheet = null; finish = null; onOpenTask(it.id); null }, { it.message ?: tr("It did not start.") })
 
     // Remove a connector from the server (after the confirmation).
     fun remove(name: String) = scope.launch {
@@ -359,6 +364,13 @@ fun ConnectorsScreen(
         github = runCatching { api.githubSignedIn() }.getOrNull() ?: github
     }) {
         note?.let { n -> item { NoteRow(n) } }
+        finish?.let { (e, name, why) ->
+            item {
+                TextButton(onClick = { scope.launch { doItForMe(e, name, why)?.let { note = Note(false, "${e.title}: $it") } } }, enabled = !offline, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Text(tr("Do it for me"), fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
         error?.let { e -> item { Text(e, color = p.danger, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp)) } }
         codeSignIn?.let { (name, _, s) -> item { CodeSignInPanel(name, s) } }
         githubCode?.let { (_, s) -> item { GithubCodePanel(s) } }
