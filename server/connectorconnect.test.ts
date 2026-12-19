@@ -268,3 +268,30 @@ test('the connect brief: from our setups and the registry index, never a fixed l
   assert.match(String(alpha.json.prompt), /failed: no window/);
   assert.equal((await call('alice', 'GET', '/api/connectors/prompt?id=nothing-here')).status, 404);
 });
+
+test("the connect brief: every id the catalog shows, also the person's team entries", async () => {
+  const crm = await call('alice', 'GET', '/api/connectors/prompt?id=team-crm');
+  assert.equal(crm.status, 200, crm.text);
+  assert.match(String(crm.json.prompt), /^Connect Team CRM /);
+  assert.match(String(crm.json.prompt), /`taskdesk add team-crm --name team-crm`\. Nothing to sign in to\./);
+  // A setup the person's kit lists (and an agent of theirs may read it too).
+  const linear = await call('alice', 'GET', '/api/connectors/prompt?id=linear', undefined, { agent: true });
+  assert.equal(linear.status, 200, linear.text);
+  assert.match(String(linear.json.prompt), /`taskdesk add linear --name linear`\. It names the key it waits for\./);
+});
+
+test('the connect brief for a connector that is there already (a retry): finishes it, never adds it again', async () => {
+  const r = await call('alice', 'GET', '/api/connectors/prompt?id=slack&name=slack-2&failed=denied');
+  assert.equal(r.status, 200, r.text);
+  const prompt = String(r.json.prompt);
+  assert.match(prompt, /^Finish my Slack connector `slack-2` /);
+  assert.match(prompt, /`slack-2` is added already/);
+  assert.doesNotMatch(prompt, /taskdesk add/);
+  const notion = String((await call('alice', 'GET', '/api/connectors/prompt?id=notion&name=notion-work')).json.prompt);
+  assert.match(notion, /`notion-work` is added already/);
+  assert.match(notion, /taskdesk gateway login notion-work --start|"name": "notion-work"/);
+  assert.doesNotMatch(notion, /taskdesk add/);
+  for (const bad of ['Slack', 'slack 2', '-x', 'a'.repeat(81), '../x']) {
+    assert.equal((await call('alice', 'GET', `/api/connectors/prompt?id=slack&name=${encodeURIComponent(bad)}`)).status, 400, bad);
+  }
+});

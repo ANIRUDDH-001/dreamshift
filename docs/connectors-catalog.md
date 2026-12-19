@@ -207,8 +207,16 @@ GitHub). A registry or team icon, or a GitHub owner avatar, is fetched once by t
 `/connector-icons/<sha256 of the URL>.<png|svg>` (only URLs the catalog named, https only, at most 256 KB, image types
 only, SVG with `content-security-policy: default-src 'none'`). The phone apps load the same addresses.
 
-The phone apps' "Connect a service" (`GET /api/logins` `catalog`), the setup agent's brief and the connect task's brief
-(`GET /api/connectors/prompt?id=`) take the featured entries and our setups the same way (`server/connectorpicks.ts`).
+The phone apps' "Connect a service" (`GET /api/logins` `catalog`) and the setup agent's brief take the featured entries
+and our setups the same way (`server/connectorpicks.ts`).
+
+The connect task's brief, `GET /api/connectors/prompt?id=&name=&failed=` → `{ prompt }` (`server/connectprompt.ts`,
+read only, an agent may read it): `id` is any id the person's catalog shows (a setup, a team entry from their kit, a
+GitHub or registry entry; a registry name a setup replaces is that setup) or a pick's id from `GET /api/logins`, else
+404. `name` (optional, a connector name: lower-case letters, digits and dashes, else 400) is a connector of that service
+that is there already, for a retry after its sign-in failed (`slack-2`): the brief then finishes that connector (its
+key or its sign-in) and never adds the service again. `failed` (optional, up to 500 characters) is why the in-place
+connect failed.
 
 ## Connecting
 

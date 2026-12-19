@@ -8,6 +8,11 @@
 //        The person only, never an agent (403). Keys and the client secret go into the vault on the kit's stdin, one by
 //        one, never into argv, a log or an answer; vars and the client id go to `taskdesk add` (`--var`, `--client-id`).
 //        A connector that signs in starts its sign-in the same way POST /api/logins/login does (startSignin).
+//   GET  /api/connectors/prompt?id=&name=&failed=   { prompt }: the brief of the task that connects one service
+//        (connectprompt.ts). `id`: any id the catalog shows (a setup, the person's team entry, a GitHub or registry
+//        entry; a registry name a setup replaces is the setup) or a pick's id (GET /api/logins `catalog`). `name`: a
+//        connector of it that is there already (a retry after a failed sign-in, slack-2): the brief finishes that one.
+//        Read only, an agent may read it.
 // Team manifests of the server: <data>/connectors.d/*.json (TASKDESK_TEAM_CONNECTORS_DIR overrides), written by an
 // admin on the server's file system (no route writes there); the kit reads them through that env name.
 // Single-user Dreamshift runs this install's kit as the service's own user (the person); there a connector that
@@ -25,7 +30,9 @@ import { connectorIndex, type Manifest } from '../connectorindex.ts';
 import { githubList, type GithubEntry } from '../connectorgithub.ts';
 import { popularityData, type PopularityLookup } from '../connectorpopularity.ts';
 import { catalogPage, catalogRows, wanted, type Catalog, type KitEntry, type MyConnector } from '../connectorcatalog.ts';
-import { featured } from '../connectorpicks.ts';
+import { featured, findPick, howOf, type Pick } from '../connectorpicks.ts';
+import { connectPrompt } from '../connectprompt.ts';
+import { NEW_CONNECTOR_NAME } from '../kit.ts';
 import { forgetPersonServers } from '../mcp.ts';
 import { refreshLogins } from '../logins.ts';
 import { startSignin } from './logins.ts';
@@ -258,36 +265,64 @@ async function connect(ctx: Ctx, req: http.IncomingMessage, w: Who, body: Record
 
 // --- Routes ------------------------------------------------------------------------------------------------------
 
+/** The person's catalog rows (built again when the index, GitHub's list or the popularity data changed). */
+async function catalogOf(w: Who): Promise<{ catalog: Catalog; indexing: boolean; warning?: string }> {
+  if (DEMO) {
+    demoCatalog ??= catalogRows({ kit: demoKit, registry: demoRegistry, github: demoGithub, pop: demoPop });
+    return { catalog: demoCatalog, indexing: false };
+  }
+  const index = connectorIndex();
+  const gh = githubList();
+  const pop = popularityData();
+  // Never waits for the registries: the first fetch runs in the background (`indexing` until it is there).
+  index.ensure();
+  gh.ensure();
+  await Promise.all([index.load(), gh.load(), pop.load()]);
+  const inp = await inputsOf(w);
+  const version = `${index.version}.${gh.version}.${pop.version}`;
+  if (!inp.rows || inp.rows.version !== version) {
+    inp.rows = { version, catalog: catalogRows({ kit: inp.kit, registry: index.entries(), mine: inp.mine, github: gh.entries(), pop }) };
+    // Downloads and stars of what the default page shows, in the background (once a day each).
+    pop.ensure(wanted(inp.rows.catalog));
+  }
+  return { catalog: inp.rows.catalog, indexing: index.indexing(), ...(inp.warning ? { warning: inp.warning } : {}) };
+}
+
+/** The service an id of the catalog (or a pick's id) stands for, as the connect brief takes it. */
+async function pickOf(w: Who, id: string): Promise<Pick | null> {
+  if (!id || id.length > 300) return null;
+  const row = (await catalogOf(w)).catalog.find(id);
+  if (row) {
+    const e = row.e;
+    return { id: e.name, title: e.title, about: e.about, how: howOf({ auth: e.auth } as Manifest), add: e.id };
+  }
+  return findPick(id);
+}
+
 export function register(router: Router) {
   router.add(async (ctx, req, res, url) => {
     const { parts, method } = route(req, url);
-    if (parts[0] !== 'api' || parts[1] !== 'connectors' || parts.length !== 3 || (parts[2] !== 'catalog' && parts[2] !== 'connect')) return false;
+    if (parts[0] !== 'api' || parts[1] !== 'connectors' || parts.length !== 3 || !['catalog', 'connect', 'prompt'].includes(parts[2])) return false;
     const w = whoOf(ctx);
     if (!w) return json(res, 403, { error: 'Forbidden' });
+    if (parts[2] === 'prompt') {
+      if (method !== 'GET') return false;
+      const sp = url.searchParams;
+      const name = sp.get('name')?.trim() || undefined;
+      if (name && !NEW_CONNECTOR_NAME.test(name)) return json(res, 400, { error: 'A connector name is lower-case letters, digits and dashes.' });
+      const e = await pickOf(w, sp.get('id')?.trim() ?? '');
+      if (!e) return json(res, 404, { error: 'No such service.' });
+      const failed = sp.get('failed')?.slice(0, 500) || undefined;
+      res.setHeader('cache-control', 'no-store');
+      return json(res, 200, { prompt: connectPrompt(e, { shared: isMultiplayer(), failed, name }) });
+    }
     if (parts[2] === 'catalog') {
       if (method !== 'GET') return false;
       const sp = url.searchParams;
       const query = { q: sp.get('q') ?? '', source: sp.get('source') ?? '', kind: sp.get('kind') ?? '', category: sp.get('category') ?? '', cursor: sp.get('cursor') ?? '' };
-      if (DEMO) {
-        demoCatalog ??= catalogRows({ kit: demoKit, registry: demoRegistry, github: demoGithub, pop: demoPop });
-        return json(res, 200, catalogPage(demoCatalog, query, false, featured()));
-      }
-      const index = connectorIndex();
-      const gh = githubList();
-      const pop = popularityData();
-      // Never waits for the registries: the first fetch runs in the background (`indexing` until it is there).
-      index.ensure();
-      gh.ensure();
-      await Promise.all([index.load(), gh.load(), pop.load()]);
-      const inp = await inputsOf(w);
-      const version = `${index.version}.${gh.version}.${pop.version}`;
-      if (!inp.rows || inp.rows.version !== version) {
-        inp.rows = { version, catalog: catalogRows({ kit: inp.kit, registry: index.entries(), mine: inp.mine, github: gh.entries(), pop }) };
-        // Downloads and stars of what the default page shows, in the background (once a day each).
-        pop.ensure(wanted(inp.rows.catalog));
-      }
+      const c = await catalogOf(w);
       res.setHeader('cache-control', 'no-store');
-      return json(res, 200, { ...catalogPage(inp.rows.catalog, query, index.indexing(), featured()), ...(inp.warning ? { warning: inp.warning } : {}) });
+      return json(res, 200, { ...catalogPage(c.catalog, query, c.indexing, featured()), ...(c.warning ? { warning: c.warning } : {}) });
     }
     if (method !== 'POST') return false;
     // Adding a connector and storing its keys is the person's own click: an agent uses `taskdesk add` in its shell.
