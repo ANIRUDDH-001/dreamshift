@@ -16,22 +16,29 @@ taskdesk add granola
 taskdesk add https://mcp.example.com/mcp --name example
 ```
 
-`search` looks in three places, best first, and labels each hit:
+`search` looks in three places, best first, and names where each hit comes from:
 
-| Label | Source | What it means |
-|---|---|---|
-| `tested` | **Built-in manifests** in [`connectors/`](../connectors) | Tested by us. For services whose vendor publishes no usable server (Slack, HubSpot, Cal.com, Qonto, Google Workspace), or where the vendor's server works better with a key (Linear) |
-| `tested` (team) | **Team manifests** (below) | Your own, your server's or your team profile's |
-| `vendor` | The **official MCP Registry** | Published by the service itself. The registry only accepts `com.notion/…` from whoever controls notion.com, and `io.github.github/…` from the GitHub org "github" |
-| `community`, `proxy` | Official MCP Registry, only with `--all` | Anyone's server, or a third party relaying the service through its own servers and key |
+| Source | What |
+|---|---|
+| `dreamshift` | **Our setups** in [`connectors/`](../connectors), kept only where we add something a registry entry cannot say: a sign-in Dreamshift does itself (Google, Microsoft, the GitHub App), the key page and steps (Slack, HubSpot, Linear), the steps for an own OAuth app (Asana, Box, Zoom …), a server that drives this computer, or clearly more than the registry has ([connectors/README.md](../connectors/README.md)) |
+| `team` | **Team files and team registries** (below): your own, your server's, your team profile's |
+| `registry` | The **official MCP Registry**. A name like `com.notion/…` is only accepted from whoever controls notion.com, `io.github.github/…` only from the GitHub org "github" |
 
-The second column says how it connects: `login` (a remote server), `local` (a package that runs on this computer) or `key`. A service never shows up twice: a built-in manifest that replaces a registry entry names it (`registryName`), and search then shows only the manifest. Anthropic's connector directory is no source any more: its API answers an empty list.
+The next column says how it connects: `setup` (ours or a team file), `local` (a package that runs on this computer), `key` or `login` (a remote server). A service never shows up twice: a registry entry that is the same server as a setup (same address or package) is left out. `--all` lists every hit. Nothing is labelled tested or verified: the source says where it comes from, the rest is yours to judge.
 
-Every connector, wherever it comes from, is described by one **manifest** (schema [`connector.schema.json`](../connector.schema.json), the full contract in [docs/connectors-catalog.md](../../docs/connectors-catalog.md)): who publishes it, its icon and category, how it runs (`server`), how it signs in (`auth.kind`: `none`, `oauth`, `oauth-app`, `cimd`, `key` or `account`) and the values it needs (`vars`). Registry entries are converted to the same format. `taskdesk catalog --json` lists the built-in and team manifests with the names each is connected as.
+Every connector is an MCP **server.json** ([official schema](https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json), the full contract in [docs/connectors-catalog.md](../../docs/connectors-catalog.md)), wherever it comes from, read by one reader (`fromRegistry` in `lib/manifest.mjs`): who publishes it (its namespace), how it runs (`remotes` or `packages`), how it signs in and the values it needs. What the standard cannot say (category, sign-in kind, key labels and pages, several accounts) goes under `_meta["dev.dreamshift/connector"]`, read only from our setups and team files. `taskdesk catalog --json` lists the setups and team entries with the names each is connected as.
 
-### Team manifests
+### Team connectors
 
-A manifest of your own goes into `~/.config/taskdesk/connectors.d/<id>.json`; a server's for everyone into the folder `TASKDESK_TEAM_CONNECTORS_DIR` names; a team profile's into its `connectors/` folder. `taskdesk add <file-or-https-url>` adds one manifest directly. A team manifest may not take the id of a built-in one, set `featured` or set `thisMachine`; `taskdesk doctor` names the files it refused.
+A server.json of your own goes into `~/.config/taskdesk/connectors.d/<name>.json`; a server's for everyone into the folder `TASKDESK_TEAM_CONNECTORS_DIR` names; a team profile's into its `connectors/` folder. `taskdesk add <file-or-https-url>` adds one file directly. A team file may not use the `dev.dreamshift` namespace, `thisMachine` or an `account` sign-in; `taskdesk doctor` names the files it refused. A team file named like a registry entry replaces that entry.
+
+A team that runs its own MCP Registry (any server with the registry's `/v0.1/servers` API) adds it once:
+
+```bash
+taskdesk sources add https://registry.example.com
+```
+
+`taskdesk sources list` and `taskdesk sources remove <url>` manage them; their entries are `team` in search and in Dreamshift's catalog.
 
 ### Values and plans
 
@@ -119,7 +126,7 @@ Limits: "Asks you" needs a shared server (the approval path runs there; on a com
 **Phone-held accounts (until 2027-06-30).** Earlier, a Google or Microsoft account could be added in the phone app with its sign-in on the phone (code name `protected`). Nothing adds new ones now. Existing ones keep working until 2027-06-30 (`PHONE_ACCOUNTS_UNTIL` in `server/vault.ts` and `kit/lib/protected.mjs`) and show in Connectors with "Sign in again on the server". That button runs `taskdesk protect move <name>`, which makes the kit's own `google` or `ms365` connector under the same name and address at "Asks you". The phone-held account is then gone, and the person signs in on the server: Google in the server browser, Microsoft with a device code the server gets and every app shows (web, desktop and phone apps; `GET /api/logins/device/<id>`, `server/msdevice.ts`). `TASKDESK_VAULT_GOOGLE_CLIENT_ID` and `TASKDESK_VAULT_MICROSOFT_CLIENT_ID` only serve these accounts and go with them.
 
 
-## Built-in connectors with a key
+## Setups with a key
 
 | Connector | Key | Where to get it |
 |---|---|---|
@@ -128,11 +135,11 @@ Limits: "Asks you" needs a shared server (the approval path runs there; on a com
 | `google` | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` (not needed on Dreamshift Cloud) | see [Google](#google) |
 | `hubspot` | `HUBSPOT_PRIVATE_APP_TOKEN` | HubSpot → Settings → Integrations → **Service keys** (they replace private apps). Scopes: see [HubSpot](#hubspot) |
 | `calcom` | `CAL_API_KEY` | cal.com → Settings → Developer → API Keys |
-| `qonto` | none | Qonto's official server with a browser login; one connector per Qonto organisation (`--account`) |
+| `qonto` | none | Qonto's own server with a browser login; one connector per Qonto organisation (`--account`) |
 
 Each key is created by you, in your own account at that service. Don't share keys between people.
 
-The built-in manifests' packages are pinned to a tested version (`slack-mcp-server@1.3.0`, `@hubspot/mcp-server@0.4.0`, `@calcom/cal-mcp@0.0.6`), so a broken or tampered release never reaches anyone by itself. To update one: raise `server.package.version` in its file in `connectors/`, test it, merge it to master; every Mac gets it within about 10 minutes ([Same setup on every Mac](same-setup.md)).
+Our setups' packages are pinned to an exact version (`slack-mcp-server@1.3.0`, `@hubspot/mcp-server@0.4.0`, `@calcom/cal-mcp@0.0.6`), so a broken or tampered release never reaches anyone by itself. To update one: raise the package's `version` in its file in `connectors/`, try it, merge it to master; every Mac gets it within about 10 minutes ([Same setup on every Mac](same-setup.md)).
 
 ### Slack
 
