@@ -94,6 +94,13 @@ does not let apps register; the steps for an own OAuth app), `this-computer` (dr
 someone made from one keeps its `recipe` and goes on working (`kit/test/dropped-setups.test.mjs`).
 `node kit/scripts/setups-drift.mjs` checks both registries for each setup and prints keep, review or drop candidate.
 
+Sources are data and neutral in the apps: the filter's chips and the badges come from the keys of `facets.source`, and
+one map (web `connectorBrowse.ts` `SOURCE_LABELS`; the phones the same) gives the known ones a neutral label and a
+one-line note: `dreamshift` "Set up by Dreamshift", `team` "Your team", `github` "GitHub's MCP Registry", `registry`
+"Official MCP Registry", `url` "Your address"; an unknown key shows with its own name. Nothing is called tested,
+verified or checked, and no source gets a warning colour. Every detail sheet and connect form shows where the entry
+comes from and the same line: "No guarantee: Dreamshift does not check connectors. Connect only what you trust."
+
 **Team**: server.json files in `~/.config/taskdesk/connectors.d/` (the person's own), `<data>/connectors.d/` (the
 server's, admins only; every person sees them; `TASKDESK_TEAM_CONNECTORS_DIR` overrides) and a profile's `connectors/`
 folder; and team registries, any MCP Registry (`/v0.1/servers`) a team runs: `taskdesk sources add <https-url>`, `list`,
@@ -263,11 +270,15 @@ built the same way for every service).
 One layout on every app (design option 2, "list with filters"):
 
 - **Yours**: the connected connectors with their state (as today).
-- **Featured**: a row of tiles with icons.
+- **Featured**: a row of tiles with icons, under the line "Picked by Dreamshift from the most used MCP servers
+  worldwide."
 - **Search** over the whole catalog (`/` focuses it), with the total.
 - **Filters**: source, sign-in kind, category, each with its count (a column on wide screens, chips on narrow ones and
   on phones).
-- **Results** in the catalog's order. Each row: icon, title, source badge, publisher, stars, where it runs, sign-in
-  kind, Connect.
-- **Paste an address or a server.json**: adds by URL or file.
-- **Detail sheet**: publisher, source, repository, where it runs, sign-in kind, tools.
+- **Results** grouped: connected, then the rest in the server's order (by popularity; "Popular", or "Results" with a
+  search), then, with a search, the official MCP Registry's entries in a group of their own titled "Official MCP
+  Registry". Each row: icon, title, source label, publisher, sign-in kind, tool count, stars (when the entry has them,
+  small and neutral), Connect. Connect goes in one click only for an entry set up by Dreamshift or the team that asks
+  nothing; any other opens its sheet first, and on a shared server it starts at "Asks you".
+- **Paste an address or a manifest**: adds by URL or manifest file.
+- **Detail sheet**: publisher, source, where it runs, sign-in kind, tools; its source's note and "No guarantee".

@@ -847,4 +847,6 @@ export const DE_APP: Record<string, string> = {
   'Back to the chats': 'Zurück zu den Chats',
   'More lists': 'Weitere Listen',
   'Next run {when}': 'Nächster Lauf {when}',
+  'Connect a service…': 'Dienst verbinden…',
+  'Search the whole catalog: Dreamshift\'s setups, your team\'s and the MCP registries': 'Den ganzen Katalog durchsuchen: Dreamshifts Einrichtungen, die deines Teams und die MCP Registries',
 };

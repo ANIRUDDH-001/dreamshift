@@ -65,6 +65,7 @@ const PROJECT = 'body[data-page="project"]';
 const TODOS = '.issues-pg'; // the To-dos page, also beside a task (⇧J)
 const DISPLAY = '.is-display'; // Display options on To-dos
 const LOGINS = 'body[data-settings="logins"]'; // Connectors with several people
+const CONNECTORS = 'body[data-settings="connectors"]'; // Connectors of one person (this computer)
 const CREATING = 'body[data-creating]';
 const COMPOSER = '.composer'; // a task's reply box
 const STACK = '.stack-card'; // the decision stack
@@ -182,6 +183,7 @@ export const KEYMAP: KeyAction[] = [
   // ---------- Connectors (several people) ----------
   { id: 'connectors.reload', group: 'Connectors', label: 'Read again', keys: ['R'], where: LOGINS, when: 'multiplayer' },
   { id: 'connectors.search', group: 'Connectors', label: 'Search the catalog', keys: ['/'], where: LOGINS, when: 'multiplayer' },
+  { id: 'connectors.search-own', group: 'Connectors', label: 'Search the catalog', keys: ['/'], where: CONNECTORS },
   { id: 'connectors.folders', group: 'Connectors', label: 'Per folder', keys: ['F'], where: LOGINS, when: 'multiplayer' },
   { id: 'connectors.level', group: 'Connectors', label: 'Level of the row under the pointer (else the first): Fills at once, Asks you, Never for agents', keys: ['L'], where: LOGINS, when: 'multiplayer' },
   { id: 'connectors.level-fill', group: 'Connectors', label: 'Fills at once', keys: ['1'], note: 'level open', where: LOGINS, when: 'multiplayer' },

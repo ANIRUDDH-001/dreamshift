@@ -1,165 +1,375 @@
-// The common services with one Connect button each (web/connectorCatalog.ts), on the Connectors page (⇧M on a
-// shared server) and on Connectors per folder (⇧M on a Mac). The page decides what Connect does (`onConnect`): on a
-// shared server a sign-in runs right there in a small window, and a key, an own OAuth app or an account goes to a
-// Dreamshift task that does it for the person (`byAgent`); on a computer on its own a short task does every one.
-// How it went shows under the service's own row (`rowNote`), with "Let an agent do it" when it failed.
-import { useState, type ReactNode, type RefObject } from "react";
-import { CATALOG, CATALOG_GROUPS, HOW_TEXT, connectedAs, entryOf, logoOf, type CatalogEntry, type CatalogGroup } from "./connectorCatalog.ts";
-import { rankBy, terms } from "./search.ts";
+// The connector catalog on the Connectors page (docs/connectors-catalog.md, "The Connectors page"; design option 2,
+// "list with filters"): Featured tiles, a search over the whole catalog (/) with its total, filters by source, sign-in
+// kind and category with their counts (a column when the page is wide, chips when it is narrow), the results grouped
+// (connected, popular or the search's results, then the official MCP Registry's), a detail sheet per entry (where it
+// comes from and "No guarantee", the same for every source) and one connect form
+// built from the entry's manifest (keys, values, account, an OAuth app's id and secret, the level), with "Do it for
+// me" (the agent brief) beside Connect. Data: GET /api/connectors/catalog; Connect: POST /api/connectors/connect.
+// The page (Logins.tsx on a shared server, Connectors.tsx on a computer for one person) follows a sign-in and keeps
+// the notes under the rows. Pure rules: web/connectorBrowse.ts. Nothing here names a service.
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { api, ApiError, type ConnectAnswer } from "./api.ts";
+import { entryOf, logoOf, type BriefEntry, type CatalogEntry } from "./connectorCatalog.ts";
+import {
+  NO_FILTERS,
+  appendPage,
+  briefOf,
+  catalogUrl,
+  categoryLabel,
+  connectBody,
+  emptyForm,
+  entryOfPlan,
+  facetRows,
+  filtersOn,
+  formOf,
+  groupResults,
+  NO_GUARANTEE,
+  isAddress,
+  kindInfo,
+  kindQuery,
+  missingOf,
+  oneClick,
+  sourceInfo,
+  starsText,
+  startLevel,
+  toggleFilter,
+  whereItRuns,
+  type CatalogAnswer,
+  type CatalogItem,
+  type Filters,
+  type FormValues,
+  type Missing,
+} from "./connectorBrowse.ts";
 import { I } from "./icons.tsx";
-import { Count, Button, Kbd, SearchField, SearchEmpty, Highlight } from "./ui.tsx";
+import { Badge, Button, Chip, Count, Dialog, Notice, SearchEmpty, SearchField, Segmented, Shimmer, Skeleton, SkeletonRows } from "./ui.tsx";
+import { Embedded } from "./surface.tsx";
 import { Input } from "./components/ui/input.tsx";
-import { useT } from "./i18n.ts";
+import { Label } from "./components/ui/label.tsx";
+import { openPasswords } from "./secretlink.tsx";
+import { uiLocale, useT } from "./i18n.ts";
 
-/** A key the page asks for right after Connect (a connector that waits for its API key). */
-export type KeyAsk = { entry: string; key: string; help?: string };
 /** How a Connect went, right under its row (a line far above a long list looked like nothing happened). */
-export type RowNote = { entry: string; ok: boolean; text: string; agent?: () => void };
+export type RowNote = { entry: string; ok: boolean; text: string; agent?: () => void; command?: string };
 
-/** The service's own logo on a white tile (dark marks stay visible in the dark theme); its first letter on its brand
- *  colour while the file is missing. */
-function Logo({ e }: { e: CatalogEntry }) {
+/** An entry's icon on a white tile (dark marks stay visible in the dark theme); its first letter on grey without one. */
+function Logo({ src, title, big = false }: { src: string | null; title: string; big?: boolean }) {
   const [broken, setBroken] = useState(false);
-  if (broken)
+  const letter = title.replace(/^[^A-Za-z0-9]*/, "").charAt(0).toUpperCase() || "?";
+  if (!src || broken)
     return (
-      <span className="cc-logo" style={{ background: e.color }} aria-hidden="true">
-        {e.title.replace(/^[^A-Za-z]*/, "").charAt(0).toUpperCase()}
+      <span className={`cc-logo plain ${big ? "big" : ""}`} aria-hidden="true">
+        {letter}
       </span>
     );
   return (
-    <span className="cc-logo img" aria-hidden="true">
-      <img src={logoOf(e)} alt="" loading="lazy" draggable={false} onError={() => setBroken(true)} />
+    <span className={`cc-logo img ${big ? "big" : ""}`} aria-hidden="true">
+      <img src={src} alt="" loading="lazy" draggable={false} onError={() => setBroken(true)} />
     </span>
   );
 }
 
-/** The logo of a connected connector by its name; a connector with no catalog entry (an own one) gets its first letter on grey. */
+/** The logo of a connected connector by its name; a connector with no known service gets its first letter on grey. */
 export function ConnectorLogo({ name, entry }: { name: string; entry?: CatalogEntry | null }) {
   const e = entry === undefined ? entryOf(name) : entry;
-  if (e) return <Logo e={e} />;
-  return (
-    <span className="cc-logo plain" aria-hidden="true">
-      {name.replace(/^[^A-Za-z]*/, "").charAt(0).toUpperCase() || "?"}
-    </span>
-  );
+  return <Logo src={e ? logoOf(e) : null} title={e?.title ?? name} />;
 }
 
-// English (the keys); translated where they show.
-// i18n-ignore
-const SHORT_HOW: Record<CatalogEntry["how"], string> = { login: "Sign-in", key: "API key", app: "Own app", account: "Account", none: "No sign-in" };
-/** The same icons as the Connectors list's access column (web/Logins.tsx): a browser sign-in, a key, an account. */
-const HOW_ICON: Record<CatalogEntry["how"], ReactNode> = { login: <I.globe />, key: <I.key />, app: <I.apps />, account: <I.account />, none: <I.ban /> };
+const KIND_ICON: Record<string, ReactNode> = { oauth: <I.globe />, cimd: <I.globe />, key: <I.key />, "oauth-app": <I.apps />, account: <I.account />, none: <I.ban /> };
+const LEVELS: { value: FormValues["level"]; label: string; tip: string }[] = [
+  { value: "free", label: "Fills at once", tip: "Your agents use it without asking you" }, // i18n-ignore
+  { value: "approval", label: "Asks you", tip: "Each chat asks you first, on your phone (face or fingerprint)" }, // i18n-ignore
+  { value: "never", label: "Never for agents", tip: "Turned off for agents: no chat gets it" }, // i18n-ignore
+];
 
+/** Wide enough for the filters as a column beside the results (the local browser is often 400 to 700 px wide). */
+function useWide(ref: RefObject<HTMLDivElement | null>, min = 720): boolean {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => setWide(e.contentRect.width >= min));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, min]);
+  return wide;
+}
 
-/** The icon of each group's chip. */
-const GROUP_ICON: Record<string, string> = { work: "message", tasks: "check", code: "code", cloud: "server", sales: "people", money: "tag", data: "gauge", design: "pencil", web: "globe", auto: "repeat" };
+/** One list of the catalog (its first page, then more with `next`); `urlFor` null: not read. Reads again when the
+ *  address or `version` changes, and every 5 s while the server still indexes the registry. */
+function useCatalogList(urlFor: ((cursor?: string | null) => string) | null, version: number, onAnswer: (a: CatalogAnswer) => void) {
+  const [page, setPage] = useState<CatalogAnswer | null>(null);
+  const [entries, setEntries] = useState<CatalogItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [more, setMore] = useState(false);
+  const [error, setError] = useState("");
+  const seq = useRef(0);
+  const url = urlFor ? urlFor() : null;
+  const take = useRef(onAnswer);
+  take.current = onAnswer;
+  useEffect(() => {
+    const n = ++seq.current;
+    if (!url) {
+      setPage(null);
+      setEntries([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError("");
+    let poll: ReturnType<typeof setTimeout> | undefined;
+    const read = () =>
+      api
+        .connectorCatalog(url)
+        .then((a) => {
+          if (n !== seq.current) return;
+          setPage(a);
+          setEntries(a.entries);
+          take.current(a);
+          // The registry's first fetch runs on the server: read again until it is there.
+          if (a.indexing) poll = setTimeout(read, 5000);
+        })
+        .catch((e) => n === seq.current && setError((e as Error).message))
+        .finally(() => n === seq.current && setLoading(false));
+    void read();
+    return () => clearTimeout(poll);
+  }, [url, version]);
+  const loadMore = () => {
+    if (!page?.next || more || !urlFor) return;
+    const n = seq.current;
+    setMore(true);
+    api
+      .connectorCatalog(urlFor(page.next))
+      .then((a) => {
+        if (n !== seq.current) return;
+        setPage((p) => (p ? { ...p, next: a.next } : a));
+        setEntries((l) => appendPage(l, a.entries));
+      })
+      .catch((e) => setError((e as Error).message))
+      .finally(() => setMore(false));
+  };
+  return { page, entries, loading, more, error, loadMore };
+}
 
 export function ConnectorCatalog({
-  connected,
-  busy,
-  onConnect,
-  keyAsk,
-  onKey,
-  onKeyCancel,
-  onSearchAll,
+  approval,
+  version,
   searchRef,
-  rowNote,
+  note,
+  onNote,
+  onAgent,
+  onSignin,
+  onConnected,
+  openPopup,
 }: {
-  connected: string[];
-  busy: string | null;
-  onConnect: (e: CatalogEntry) => void;
-  keyAsk?: KeyAsk | null;
-  onKey?: (value: string) => void;
-  onKeyCancel?: () => void;
-  /** Search every connector (the kit's search), or add a pasted URL: the page's own search; without it the box only filters. */
-  onSearchAll?: (q: string) => void;
+  /** "Asks you" can be picked (a shared server: the approval goes to the person's phone). */
+  approval: boolean;
+  /** Changes when the person's connectors changed: the catalog reads again (its "connected"). */
+  version: number;
   searchRef?: RefObject<HTMLInputElement | null>;
-  rowNote?: RowNote | null;
+  note: RowNote | null;
+  onNote: (n: RowNote | null) => void;
+  /** "Do it for me": a Dreamshift chat connects it (the agent brief). */
+  onAgent?: (e: BriefEntry, failed?: string) => void;
+  /** Connect added it and it signs in now: the page opens the link, starts the device sign-in or shows the command. */
+  onSignin: (name: string, a: ConnectAnswer, popup: Window | null, entry: { id: string; title: string }) => void | Promise<void>;
+  /** Connect added it (signed in or not): the page reads its connectors again. */
+  onConnected: (name: string) => void;
+  /** A small window for a sign-in, opened right at the click (browsers block one opened later); null when there is none. */
+  openPopup?: () => Window | null;
 }) {
   const tr = useT();
   const [q, setQ] = useState("");
-  const [group, setGroup] = useState<"all" | "popular" | CatalogGroup>("all");
-  const [value, setValue] = useState("");
-  const query = terms(q).length > 0;
-  const isUrl = /^https?:\/\//i.test(q.trim());
-  const inGroup = (e: CatalogEntry) => group === "all" || (group === "popular" ? !!e.popular : e.group === group);
-  const isOn = (e: CatalogEntry) => !!connectedAs(e, connected);
-  // Only what is still to connect: a connected service has its own row above, with its logo.
-  const open = CATALOG.filter((e) => !isOn(e));
-  const shown = rankBy(open.filter(inGroup), q, (e) => [e.title, e.id, e.about, tr(e.about)]);
-  const button = (e: CatalogEntry) => {
+  const [query, setQuery] = useState("");
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<{ e: CatalogItem; form: boolean; missing?: Missing; error?: string; devices?: boolean } | null>(null);
+  const [paste, setPaste] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const wide = useWide(box, 600);
+  const fmt = (n: number) => n.toLocaleString(uiLocale());
+
+  // The search waits for a short pause in typing; filters and a changed connector list read at once.
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(q), q ? 200 : 0);
+    return () => clearTimeout(t);
+  }, [q]);
+  // One list: the server mixes every source by popularity; the official MCP Registry's entries come only with a search
+  // (or when that source is picked), after the others.
+  const list = useCatalogList((c) => catalogUrl(query, kindQuery(filters), c), version, () => {});
+  const page = list.page;
+  const facets = page?.facets ?? null;
+  const loading = list.loading;
+  const error = list.error;
+
+  const agent = (e: CatalogItem, failed?: string) => (onAgent ? () => (onNote(null), setSheet(null), onAgent(briefOf(e), failed)) : undefined);
+
+  /** Connect: the form's values (or none, one click); a missing value opens the form with it marked. */
+  const connect = (e: CatalogItem, values: FormValues) => {
+    onNote(null);
+    // The sign-in window opens right at the click, for every kind that signs in; it closes when none is needed.
+    const signs = ["oauth", "cimd", "oauth-app", "account"].includes(e.auth.kind) || e.source === "url";
+    const popup = signs && openPopup ? openPopup() : null;
+    setBusy(e.id);
+    setSheet((s) => (s && s.e.id === e.id ? { ...s, missing: undefined, error: undefined, devices: false } : s));
+    api
+      .connectConnector(connectBody(e, values))
+      .then(async (a) => {
+        setSheet(null);
+        setPaste(null);
+        onConnected(a.name);
+        if (a.next === "done") {
+          popup?.close();
+          return onNote({ entry: e.id, ok: true, text: tr("{name} is connected. Your chats get it from their next turn.", { name: e.title }) });
+        }
+        if (a.error) {
+          popup?.close();
+          return onNote({ entry: e.id, ok: false, text: tr("{name} was added, but its sign-in did not start: {why}", { name: e.title, why: a.error }), agent: agent(e, a.error) });
+        }
+        await onSignin(a.name, a, popup, { id: e.id, title: e.title });
+      })
+      .catch((err) => {
+        popup?.close();
+        const data = err instanceof ApiError ? err.data : {};
+        const missing = err instanceof ApiError && err.status === 400 ? missingOf(data) : null;
+        if (missing) {
+          // A pasted address: its form comes from what Connect's plan named.
+          const entry = e.source === "url" && !e.auth.keys.length && !e.vars.length ? { ...entryOfPlan(e.id, data), title: e.title } : e;
+          return setSheet({ e: entry, form: true, missing });
+        }
+        const text = (err as Error).message || tr("It did not connect.");
+        if (data.devices === true) return setSheet((s) => ({ e, form: true, ...(s?.e.id === e.id ? s : {}), error: text, devices: true }));
+        if (sheet?.e.id === e.id) return setSheet((s) => (s ? { ...s, error: text } : s));
+        onNote({ entry: e.id, ok: false, text, agent: agent(e, text) });
+      })
+      .finally(() => setBusy(null));
+  };
+  const quick = (e: CatalogItem) => (oneClick(e) ? connect(e, emptyForm(e, "free")) : setSheet({ e, form: true }));
+  const addAddress = () => {
+    const v = (paste ?? "").trim();
+    if (!isAddress(v)) return;
+    connect(entryOfPlan(v, null), emptyForm(entryOfPlan(v, null), startLevel({ source: "url" }, approval)));
+  };
+
+  const setF = (dim: keyof Filters, value: string) => setFilters((f) => toggleFilter(f, dim, value));
+  const filterBlock = (dim: keyof Filters, title: string) => {
+    const rows = facetRows(dim, facets, filters[dim]);
+    if (!rows.length) return null;
+    const label = (id: string, l: string) => (dim === "category" ? tr(categoryLabel(id)) : dim === "kind" ? tr(kindInfo(id).label) : tr(l));
     return (
-      <Button busy={busy === e.id} variant="primary" size="sm" className="cc-connect" disabled={!!busy} onClick={() => onConnect(e)} tip={tr(HOW_TEXT[e.how])}>
-        {busy === e.id ? (e.how === "login" ? tr("Signing in…") : tr("Connecting…")) : tr("Connect")}
-      </Button>
+      <div className="cc-fgroup" role="group" aria-label={title}>
+        <span className="cc-fh">{title}</span>
+        {rows.map((r) => (
+          <Chip key={r.id} on={filters[dim].includes(r.id)} size="sm" className="cc-fchip" onClick={() => setF(dim, r.id)}>
+            <span className="cc-fname">{label(r.id, r.label)}</span>
+            <Count>{fmt(r.n)}</Count>
+          </Chip>
+        ))}
+      </div>
     );
   };
-  const keyRow = (e: CatalogEntry) =>
-    keyAsk?.entry === e.id && (
-      <div className="cc-key">
-        <span>
-          {keyAsk.help ? tr(keyAsk.help) : tr("Paste the {name} API key.", { name: e.title })} {tr("It goes into your key store; it never shows again.")}
-        </span>
-        <span className="cc-key-row">
-          <Input
-            type="password"
-            className="plain"
-            autoFocus
-            value={value}
-            onChange={(ev) => setValue(ev.target.value)}
-            onKeyDown={(ev) => ev.key === "Enter" && value && (ev.preventDefault(), onKey?.(value), setValue(""))}
-            placeholder={keyAsk.key}
-            autoComplete="off"
-            aria-label={keyAsk.key}
-          />
-          <Button variant="ghost" size="sm" onClick={onKeyCancel}>
-            {tr("Later")}
-          </Button>
-          <Button variant="primary" size="sm" disabled={!value} onClick={() => (onKey?.(value), setValue(""))} kbd="↵">
-            {tr("Save")}
-          </Button>
-        </span>
-      </div>
+
+  const sourceBadge = (e: CatalogItem) => {
+    const s = sourceInfo(e);
+    return (
+      <Badge tone="neutral" size="sm">
+        {tr(s.label)}
+      </Badge>
     );
-  const row = (e: CatalogEntry) => (
-    <div className="mrow" key={e.id}>
-      <div className="mrow-main">
-        <Logo e={e} />
-        <span className="cc-text">
-          <b>{e.title}</b>
-          <span>{tr(e.about)}</span>
-        </span>
-        {/* How it signs in, as the Connectors list's access column shows it: an icon, the sentence in its tooltip. */}
-        <span className="icol cc-how" data-tip={`${tr(SHORT_HOW[e.how])} · ${tr(HOW_TEXT[e.how])}`} role="img" aria-label={tr(SHORT_HOW[e.how])}>
-          {HOW_ICON[e.how]}
-        </span>
-        {button(e)}
-      </div>
-      {keyRow(e)}
-      {rowNote?.entry === e.id && (
-        <div className={`cc-note ${rowNote.ok ? "ok" : "bad"}`} role="status">
-          <span>{rowNote.text}</span>
-          {rowNote.agent && (
-            <Button size="sm" onClick={rowNote.agent} tip={tr("A Dreamshift chat connects it for you")}>
-              {tr("Let an agent do it")}
+  };
+  const who = (e: CatalogItem) => e.publisher?.domain ?? e.publisher?.name ?? "";
+  const tools = (e: CatalogItem) => (e.tools !== null ? (e.tools === 1 ? tr("1 tool") : tr("{n} tools", { n: e.tools })) : "");
+
+  const row = (e: CatalogItem) => {
+    const kind = kindInfo(e.auth.kind);
+    return (
+      <div className="mrow cc-row" key={e.id}>
+        <div className="mrow-main">
+          <Button variant="ghost" className="cc-open" onClick={() => setSheet({ e, form: false })} tip={tr("Details")}>
+            <Logo src={e.icon} title={e.title} />
+            <span className="cc-text">
+              <span className="cc-line1">
+                <b>{e.title}</b>
+              </span>
+              <span className="cc-sub">
+                <span className="cc-src">{tr(sourceInfo(e).label)}</span>
+                {[who(e), e.about].filter(Boolean).map((t) => ` · ${t}`).join("")}
+              </span>
+            </span>
+          </Button>
+          <span className="cc-meta">
+            <span className="cc-how" data-tip={tr(kind.about)}>
+              {KIND_ICON[e.auth.kind] ?? <I.info />}
+              <span>{tr(kind.label)}</span>
+            </span>
+            {e.tools !== null && <span className="cc-tools">{tools(e)}</span>}
+            {typeof e.stars === "number" && <Stars n={e.stars} />}
+          </span>
+          {e.connected.length && !e.accounts ? (
+            <span className="cc-on" data-tip={e.connected.join(", ")}>
+              <I.check /> {tr("Connected")}
+            </span>
+          ) : (
+            <Button busy={busy === e.id} variant={e.connected.length ? "outline" : "primary"} size="sm" className="cc-connect" disabled={!!busy} onClick={() => quick(e)} tip={e.connected.length ? tr("Connect another account") : tr(kind.about)}>
+              {busy === e.id ? tr("Connecting…") : e.connected.length ? tr("Add account") : tr("Connect")}
             </Button>
           )}
         </div>
-      )}
-    </div>
-  );
-  // One list: grouped while nothing narrows it, else one block of results.
-  const blocks: [string, CatalogEntry[]][] =
-    group === "all" && !query
-      ? CATALOG_GROUPS.map((g) => [tr(g.title), shown.filter((e) => e.group === g.id)])
-      : [[query ? tr("Results for “{q}”", { q: q.trim() }) : group === "popular" ? tr("Popular") : tr(CATALOG_GROUPS.find((g) => g.id === group)?.title ?? ""), shown]];
-  const searchAll = () => q.trim() && onSearchAll?.(q.trim());
+        {note?.entry === e.id && <RowNoteLine note={note} />}
+      </div>
+    );
+  };
+
+  const groups = groupResults(list.entries, !!query);
+  const first = loading && !page;
+  const featured = list.page?.featured ?? [];
+  const total = list.page?.total ?? 0;
+  const resultCount = page ? (total === 1 ? tr("1 connector") : tr("{n} connectors", { n: fmt(total) })) : "";
 
   return (
-    <div className="cc cc-list">
+    <div className="cc cc-list" ref={box}>
       <div className="cc-head">
         <div className="mgroup-head">{tr("Connect a service")}</div>
+        <Button variant="ghost" size="sm" onClick={() => setPaste((p) => (p === null ? "" : null))} aria-expanded={paste !== null} tip={tr("An MCP server's https address, or a connector manifest's")}>
+          <I.link /> {tr("Paste an address or a manifest")}
+        </Button>
       </div>
+      {paste !== null && (
+        <div className="cc-paste td-enter">
+          <Input
+            autoFocus
+            value={paste}
+            onChange={(ev) => setPaste(ev.target.value)}
+            onKeyDown={(ev) => {
+              if (ev.key === "Enter") (ev.preventDefault(), addAddress());
+              if (ev.key === "Escape") (ev.preventDefault(), ev.stopPropagation(), setPaste(null));
+            }}
+            placeholder="https://mcp.example.com/mcp"
+            spellCheck={false}
+            aria-label={tr("Paste an address or a manifest")}
+          />
+          <Button variant="primary" size="sm" busy={!!busy && busy === (paste ?? "").trim()} disabled={!isAddress(paste) || !!busy} onClick={addAddress} kbd="↵">
+            {tr("Add")}
+          </Button>
+          {note && note.entry === (paste ?? "").trim() && <RowNoteLine note={note} />}
+        </div>
+      )}
+      {(first || featured.length > 0) && !query && !filtersOn(filters) && (
+        <div className="cc-featured" aria-label={tr("Featured")}>
+          <span className="cc-fh">{tr("Featured")}</span>
+          <span className="cc-fwhy">{tr("Picked by Dreamshift from the most used MCP servers worldwide.")}</span>
+          <div className="cc-strip">
+            {first
+              ? Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="cc-tile sk" />)
+              : featured.map((e) => (
+                  <Button key={e.id} variant="ghost" className="cc-tile" onClick={() => setSheet({ e, form: !e.connected.length })} tip={e.about}>
+                    <Logo src={e.icon} title={e.title} big />
+                    <span className="cc-tile-name">{e.title}</span>
+                    <span className="cc-tile-sub">{e.connected.length ? <><I.check /> {tr("Connected")}</> : tr(kindInfo(e.auth.kind).label)}</span>
+                  </Button>
+                ))}
+          </div>
+        </div>
+      )}
       <div className="cc-bar">
         <SearchField
           size="sm"
@@ -167,49 +377,384 @@ export function ConnectorCatalog({
           ref={searchRef}
           value={q}
           onChange={setQ}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && onSearchAll) (e.preventDefault(), searchAll());
-          }}
-          placeholder={onSearchAll ? tr("Search {n} services, or paste a connector URL", { n: open.length }) : tr("Search {n} services", { n: open.length })}
-          label={tr("Search services")}
+          placeholder={facets ? tr("Search {n} connectors", { n: fmt(Object.values(facets.source).reduce((a, b) => a + b, 0)) }) : tr("Search connectors")}
+          label={tr("Search connectors")}
           shortcut="/"
         />
+        <span className="cc-total" role="status">
+          {loading ? <Shimmer>{page ? resultCount : tr("Loading…")}</Shimmer> : resultCount}
+        </span>
       </div>
-      {/* The groups as one row of chips with icons (scrolls sideways when narrow): one click shows one group. */}
-      <div className="cc-cats" role="toolbar" aria-label={tr("Group")}>
-        {[
-          { value: "all", label: tr("All"), icon: "tray", n: open.length },
-          { value: "popular", label: tr("Popular"), icon: "star", n: open.filter((e) => e.popular).length },
-          ...CATALOG_GROUPS.map((g) => ({ value: g.id, label: tr(g.title), icon: GROUP_ICON[g.id], n: open.filter((e) => e.group === g.id).length })),
-        ].map((c) => {
-          const Ico = I[c.icon as keyof typeof I] as () => ReactNode;
-          return (
-            <Button key={c.value} variant="ghost" size="sm" className={`cc-cat ${group === c.value ? "on" : ""}`} aria-pressed={group === c.value} onClick={() => setGroup(c.value as typeof group)}>
-              <Ico />
-              <span>{c.label}</span>
-              <Count>{c.n}</Count>
-            </Button>
-          );
-        })}
-      </div>
-      {blocks
-        .filter(([, l]) => l.length)
-        .map(([title, l]) => (
-          <div className="mgroup" key={title}>
-            <div className="cc-group">
-              {title} <Count>{l.length}</Count>
-            </div>
-            {l.map(row)}
-          </div>
-        ))}
-      {query && !shown.length && <SearchEmpty query={q} things={tr("services")} onClear={() => setQ("")} />}
-      {(query || isUrl) && onSearchAll && (
-        <div className="cc-more">
-          <Button size="sm" onClick={searchAll} kbd="↵">
-            {isUrl ? tr("Add this URL") : tr("Search all connectors for “{q}”", { q: q.trim() })}
-          </Button>
+      {page?.indexing && (
+        <Notice inline tone="info">
+          {tr("The MCP Registry is still loading on this server: the list grows by itself.")}
+        </Notice>
+      )}
+      {page?.warning && <Notice inline tone="warn">{page.warning}</Notice>}
+      {error && <Notice inline tone="danger">{error}</Notice>}
+      <div className={`cc-body ${wide ? "wide" : "narrow"}`}>
+        <div className="cc-filters" aria-label={tr("Filters")}>
+          {first ? (
+            <SkeletonRows variant="settings" rows={wide ? 6 : 2} label={tr("Loading…")} />
+          ) : (
+            <>
+              {filterBlock("source", tr("Source"))}
+              {filterBlock("kind", tr("Sign-in"))}
+              {filterBlock("category", tr("Category"))}
+              {filtersOn(filters) > 0 && (
+                <Button variant="ghost" size="sm" className="cc-fclear" onClick={() => setFilters(NO_FILTERS)}>
+                  {tr("Clear filters")}
+                </Button>
+              )}
+            </>
+          )}
         </div>
+        <div className="cc-results">
+          {first && (
+            <div className="mgroup">
+              <SkeletonRows variant="settings" rows={5} label={tr("Loading…")} leading="icon" trailing="button" />
+            </div>
+          )}
+          {groups.map((g) => (
+            <div className={`mgroup cc-group-${g.id}`} key={g.id} aria-label={tr(g.title)}>
+              <div className="cc-group">
+                <span>{tr(g.title)}</span>
+              </div>
+              {g.entries.map(row)}
+            </div>
+          ))}
+          {!loading && list.page && !list.entries.length && (query ? <SearchEmpty query={query} things={tr("connectors")} onClear={() => setQ("")} /> : <div className="mrow muted">{tr("No connector matches these filters.")}</div>)}
+          {list.page?.next && (
+            <div className="cc-more">
+              <Button size="sm" busy={list.more} onClick={list.loadMore}>
+                {tr("Show {n} more", { n: fmt(list.page.total - list.entries.length) })}
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+      {sheet && (
+        <CatalogSheet
+          key={sheet.e.id}
+          e={sheet.e}
+          form={sheet.form}
+          missing={sheet.missing}
+          error={sheet.error}
+          devices={sheet.devices}
+          approval={approval}
+          busy={busy === sheet.e.id}
+          onForm={() => setSheet((s) => (s ? { ...s, form: true } : s))}
+          onClose={() => setSheet(null)}
+          onConnect={(v) => connect(sheet.e, v)}
+          onAgent={agent(sheet.e)}
+          badge={sourceBadge(sheet.e)}
+          tools={tools(sheet.e)}
+        />
       )}
     </div>
+  );
+}
+
+/** An entry's stars (its popularity), small and neutral. */
+function Stars({ n }: { n: number }) {
+  const tr = useT();
+  return (
+    <span className="cc-stars" data-tip={tr("{n} stars on GitHub", { n: n.toLocaleString(uiLocale()) })}>
+      <I.star /> {starsText(n, uiLocale())}
+    </span>
+  );
+}
+
+/** Where the entry comes from, and the same "No guarantee" line for every source (sheet and connect form). */
+function SourceNote({ note }: { note: string }) {
+  const tr = useT();
+  return (
+    <Notice inline tone="neutral" className="cc-source-note">
+      {note && <span>{tr(note)}</span>}
+      <span>{tr(NO_GUARANTEE)}</span>
+    </Notice>
+  );
+}
+
+function RowNoteLine({ note }: { note: RowNote }) {
+  const tr = useT();
+  return (
+    <div className={`cc-note ${note.ok ? "ok" : "bad"}`} role="status">
+      <span>{note.text}</span>
+      {note.command && <code className="cc-cmd">{note.command}</code>}
+      {note.command && (
+        <Button size="sm" onClick={() => void navigator.clipboard?.writeText(note.command ?? "").catch(() => {})}>
+          {tr("Copy")}
+        </Button>
+      )}
+      {note.agent && (
+        <Button size="sm" onClick={note.agent} tip={tr("A Dreamshift chat connects it for you")}>
+          {tr("Do it for me")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** One entry: what it is and where it comes from, and its connect form (built from its manifest only). */
+function CatalogSheet({
+  e,
+  form,
+  missing,
+  error,
+  devices,
+  approval,
+  busy,
+  onForm,
+  onClose,
+  onConnect,
+  onAgent,
+  badge,
+  tools,
+}: {
+  e: CatalogItem;
+  form: boolean;
+  missing?: Missing;
+  error?: string;
+  devices?: boolean;
+  approval: boolean;
+  busy: boolean;
+  onForm: () => void;
+  onClose: () => void;
+  onConnect: (v: FormValues) => void;
+  onAgent?: () => void;
+  badge: ReactNode;
+  tools: string;
+}) {
+  const tr = useT();
+  const spec = formOf(e);
+  const [v, setV] = useState<FormValues>(() => emptyForm(e, startLevel(e, approval)));
+  const [redirect, setRedirect] = useState<string | null>(null);
+  const where = whereItRuns(e);
+  const src = sourceInfo(e);
+  const kind = kindInfo(e.auth.kind);
+  // An OAuth app of the person's own names where the sign-in comes back to: the same address the sign-in uses.
+  useEffect(() => {
+    if (!form || !spec.clientApp) return;
+    if (!approval) return setRedirect("http://localhost:53682/callback");
+    api
+      .loginRedirect(e.name)
+      .then((r) => setRedirect(r.redirect))
+      .catch(() => setRedirect(""));
+  }, [form, spec.clientApp, approval, e.name]);
+  const miss = (name: string) => !!missing && (missing.keys.includes(name) || missing.vars.includes(name));
+  const submit = () => !busy && onConnect(v);
+  const enter = (ev: KeyboardEvent) => ev.key === "Enter" && (ev.preventDefault(), submit());
+  const field = (id: string, label: string, input: ReactNode, help?: ReactNode, bad?: boolean) => (
+    <div className={`cc-field ${bad ? "bad" : ""}`} key={id}>
+      <Label htmlFor={id}>{label}</Label>
+      {input}
+      {help && <span className="cc-help">{help}</span>}
+    </div>
+  );
+  const fid = (s: string) => `cc-${e.name}-${s}`.replace(/[^A-Za-z0-9_-]/g, "-");
+  const firstField = spec.keys.length || spec.vars.length || spec.account || spec.email || spec.clientApp;
+
+  return (
+    <Embedded.Provider value={false}>
+      <Dialog
+        className="acct-dialog cc-sheet"
+        onClose={onClose}
+        aria-label={e.title}
+        onKeyDown={(ev) => {
+          if (ev.key === "Escape") (ev.preventDefault(), ev.stopPropagation(), onClose());
+        }}
+      >
+        <div className="cc-sheet-head">
+          <Logo src={e.icon} title={e.title} big />
+          <div className="cc-sheet-title">
+            <h2>{e.title}</h2>
+            <span className="cc-sub">{[e.publisher?.name, e.publisher?.domain].filter(Boolean).join(" · ") || e.id}</span>
+          </div>
+          {badge}
+        </div>
+        {e.about && <p className="cc-about">{e.about}</p>}
+        <SourceNote note={src.note} />
+        <dl className="cc-kv">
+          <dt>{tr("Publisher")}</dt>
+          <dd>{[e.publisher?.name, e.publisher?.domain].filter(Boolean).join(", ") || tr("Not stated")}</dd>
+          <dt>{tr("Source")}</dt>
+          <dd>{tr(src.label)}{e.registryName ? ` · ${e.registryName}` : ""}</dd>
+          {where && (
+            <>
+              <dt>{tr("Runs")}</dt>
+              <dd>{where.remote ? tr("On {host}", { host: where.text }) : tr("On your connectors' side: {what}", { what: where.text })}</dd>
+            </>
+          )}
+          <dt>{tr("Sign-in")}</dt>
+          <dd>{tr(kind.label)} · {tr(kind.about)}</dd>
+          {tools && (
+            <>
+              <dt>{tr("Tools")}</dt>
+              <dd>{tools}</dd>
+            </>
+          )}
+          {typeof e.stars === "number" && (
+            <>
+              <dt>{tr("Stars")}</dt>
+              <dd>{tr("{n} stars on GitHub", { n: e.stars.toLocaleString(uiLocale()) })}</dd>
+            </>
+          )}
+          <dt>{tr("Category")}</dt>
+          <dd>{tr(categoryLabel(e.category))}</dd>
+          {e.connected.length > 0 && (
+            <>
+              <dt>{tr("Connected")}</dt>
+              <dd>{e.connected.join(", ")}</dd>
+            </>
+          )}
+        </dl>
+        {e.note && <Notice inline tone="neutral">{e.note}</Notice>}
+        {form && (
+          <div className="cc-form td-enter" aria-label={tr("Connect {name}", { name: e.title })}>
+            {spec.account &&
+              field(
+                fid("account"),
+                tr("Account name"),
+                <Input id={fid("account")} value={v.account} autoFocus={!!firstField} onChange={(ev) => setV({ ...v, account: ev.target.value })} onKeyDown={enter} placeholder="work" spellCheck={false} autoComplete="off" />,
+                tr("A short name for this account (lower-case letters, digits, dashes), for more than one account of the service"),
+              )}
+            {spec.email &&
+              field(
+                fid("email"),
+                tr("Account address"),
+                <Input id={fid("email")} type="email" value={v.email} autoFocus={!spec.account} onChange={(ev) => setV({ ...v, email: ev.target.value })} onKeyDown={enter} placeholder="name@example.com" autoComplete="off" />, // i18n-ignore
+              )}
+            {spec.clientApp && (
+              <>
+                {field(
+                  fid("redirect"),
+                  tr("Redirect address for your OAuth app"),
+                  redirect === null ? (
+                    <Skeleton className="sk-val" />
+                  ) : redirect ? (
+                    <span className="cc-copyrow">
+                      <code className="cc-cmd">{redirect}</code>
+                      <Button size="sm" onClick={() => void navigator.clipboard?.writeText(redirect).catch(() => {})}>
+                        {tr("Copy")}
+                      </Button>
+                    </span>
+                  ) : (
+                    <span className="cc-help">{tr("Shown once the connector is added; Do it for me sets the app up for you.")}</span>
+                  ),
+                  tr("Make an OAuth app at the service with this redirect address, then paste its client id and secret."),
+                )}
+                {field(
+                  fid("client-id"),
+                  tr("Client id"),
+                  <Input id={fid("client-id")} value={v.clientId} autoFocus={!spec.account && !spec.email} onChange={(ev) => setV({ ...v, clientId: ev.target.value })} onKeyDown={enter} spellCheck={false} autoComplete="off" />,
+                  undefined,
+                  !!missing?.clientId,
+                )}
+                {field(
+                  fid("client-secret"),
+                  tr("Client secret"),
+                  <Input id={fid("client-secret")} type="password" value={v.clientSecret} onChange={(ev) => setV({ ...v, clientSecret: ev.target.value })} onKeyDown={enter} autoComplete="off" />,
+                  tr("Leave it empty when the app has none. It goes into your key store and never shows again."),
+                )}
+              </>
+            )}
+            {spec.keys.map((k, i) =>
+              field(
+                fid(`key-${k.name}`),
+                k.label || k.name,
+                <Input
+                  id={fid(`key-${k.name}`)}
+                  type="password"
+                  value={v.keys[k.name] ?? ""}
+                  autoFocus={i === 0 && !spec.account && !spec.email && !spec.clientApp}
+                  onChange={(ev) => setV({ ...v, keys: { ...v.keys, [k.name]: ev.target.value } })}
+                  onKeyDown={enter}
+                  placeholder={k.name}
+                  autoComplete="off"
+                />,
+                <>
+                  {k.help && <span>{k.help}</span>}
+                  {k.url && (
+                    <a href={k.url} target="_blank" rel="noopener noreferrer" className="cc-keylink">
+                      {tr("Open the key page")} <I.external />
+                    </a>
+                  )}
+                  <span>{tr("It goes into your key store and never shows again.")}</span>
+                </>,
+                miss(k.name),
+              ),
+            )}
+            {spec.vars.map((x, i) =>
+              field(
+                fid(`var-${x.name}`),
+                `${x.label || x.name}${x.required ? "" : ` (${tr("optional")})`}`,
+                <Input
+                  id={fid(`var-${x.name}`)}
+                  value={v.vars[x.name] ?? ""}
+                  autoFocus={i === 0 && !spec.keys.length && !spec.account && !spec.email && !spec.clientApp}
+                  onChange={(ev) => setV({ ...v, vars: { ...v.vars, [x.name]: ev.target.value } })}
+                  onKeyDown={enter}
+                  placeholder={x.default ?? x.name}
+                  spellCheck={false}
+                  autoComplete="off"
+                />,
+                x.help,
+                miss(x.name),
+              ),
+            )}
+            <div className="cc-field">
+              <span className="cc-flabel">{tr("For agents")}</span>
+              <Segmented
+                value={v.level}
+                onChange={(level) => setV({ ...v, level })}
+                label={tr("Level")}
+                options={LEVELS.map((l) => ({
+                  value: l.value,
+                  label: tr(l.label),
+                  tip: l.value === "approval" && !approval ? tr("“Asks you” needs Dreamshift on a shared server: the approval goes to your phone.") : tr(l.tip),
+                  disabled: l.value === "approval" && !approval,
+                }))}
+              />
+            </div>
+            {missing && (
+              <Notice inline tone="warn">
+                {tr("Still needed: {what}", { what: [...missing.keys, ...missing.vars, ...(missing.clientId ? [tr("Client id")] : [])].join(", ") })}
+              </Notice>
+            )}
+          </div>
+        )}
+        {error && (
+          <div className="cc-error">
+            <Notice inline tone="danger">{error}</Notice>
+            {devices && (
+              <Button size="sm" onClick={openPasswords}>
+                <I.phone /> {tr("Set up a device")}
+              </Button>
+            )}
+          </div>
+        )}
+        <div className="dialog-bar">
+          <span style={{ flex: 1 }} />
+          <Button variant="ghost" onClick={onClose} kbd="esc">
+            {tr("Close")}
+          </Button>
+          {onAgent && (
+            <Button onClick={onAgent} tip={tr("A Dreamshift chat connects it for you, step by step")}>
+              {tr("Do it for me")}
+            </Button>
+          )}
+          {form ? (
+            <Button variant="primary" busy={busy} onClick={submit} kbd="↵">
+              {busy ? tr("Connecting…") : tr("Connect")}
+            </Button>
+          ) : (
+            <Button variant="primary" onClick={onForm} autoFocus>
+              {e.connected.length ? tr("Add account") : tr("Connect")}
+            </Button>
+          )}
+        </div>
+      </Dialog>
+    </Embedded.Provider>
   );
 }

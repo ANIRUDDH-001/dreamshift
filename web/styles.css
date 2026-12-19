@@ -615,39 +615,6 @@ textarea.polishing, input.polishing { color: var(--ink-faint); transition: color
    Without a dragged width it shares the room with the chat (fr) after the sidebar and panel have theirs, as before.
    The minimums here match PANES and giveFor in Dividers.tsx. */
 .app.with-preview.with-browser { grid-template-columns: minmax(200px, min(var(--side-w, 304px), 40vw)) minmax(360px, 1fr) minmax(max(320px, min(var(--pane-w, 0px), 100vw - 560px)), var(--pane-w, 1.25fr)); }
-/* Connect a service (web/ConnectorCatalog.tsx): the common services, grouped, one Connect button each. */
-.cc { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 12px; }
-.cc-head { display: flex; align-items: center; gap: 10px; }
-.cc-head .mgroup-head { flex: 1; }
-.cc-bar { display: flex; gap: 8px; align-items: center; }
-.cc-bar .cc-search { flex: 1; height: 32px; }
-.cc-bar .cc-search input { width: auto; flex: 1; min-width: 0; }
-.cc-group-pick { max-width: 40%; }
-.cc-mine { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 0; }
-.cc-mine-label { font-size: var(--fs-xs); color: var(--ink-faint); margin-right: 2px; }
-.cc-pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px 0 3px; border-radius: 13px; box-shadow: 0 0 0 1px var(--line); background: var(--surface); font-size: var(--fs-xs); }
-.cc-pill .cc-logo { width: 20px; height: 20px; border-radius: 10px; font-size: var(--fs-2xs); }
-.cc-pill .cc-logo.img img { width: 12px; height: 12px; }
-.logins-found { display: flex; align-items: center; justify-content: space-between; }
-.cc-more { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: var(--fs-sm); color: var(--ink-muted); }
-.cc-search { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: var(--radius-sm); box-shadow: 0 0 0 1px var(--line); background: var(--surface); color: var(--ink-faint); }
-.cc-search input { border: 0; background: none; font: inherit; font-size: var(--fs-sm); color: var(--ink); width: 150px; outline: none; }
-.cc-logo { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 8px; color: #fff; font-size: var(--fs-sm); font-weight: 650; }
-.cc-logo.img { background: #fff; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08); }
-.cc-logo.img img { width: 18px; height: 18px; object-fit: contain; }
-.cc-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.cc-text b { font-size: var(--fs-sm); font-weight: 550; }
-.cc-text span { font-size: var(--fs-xs); color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cc-group { font-size: var(--fs-xs); color: var(--ink-faint); padding: 8px 12px 2px; text-transform: none; }
-.cc-on { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--add); }
-.cc-on svg { width: 12px; height: 12px; }
-.cc-key { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 4px 40px; font-size: var(--fs-xs); color: var(--ink-muted); }
-.cc-key-row { display: flex; gap: 6px; align-items: center; }
-.cc-key-row input { flex: 1; min-width: 0; }
-.cc-note { display: flex; gap: 8px; align-items: center; padding: 6px 0 4px 40px; font-size: var(--fs-xs); }
-.cc-note > span { flex: 1; min-width: 0; }
-.cc-note.ok { color: var(--add); }
-.cc-note.bad { color: var(--danger); }
 .logins-needs .mgroup-head { color: var(--danger); }
 
 /* Half a laptop screen: the sidebar steps aside, chat and preview share the width.

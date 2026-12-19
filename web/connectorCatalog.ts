@@ -1,5 +1,6 @@
-// The common services, ready to connect with one click (web/ConnectorCatalog.tsx on the Connectors page, and the
-// setup agent's list in server/setupitems.ts). `add` is what `taskdesk add` takes: a kit id from `taskdesk search`
+// The common services (the setup agent's list in server/setupitems.ts, Settings search, Keys, and the titles and logos
+// of connected rows). The Connectors page's catalog no longer lists them: it reads GET /api/connectors/catalog
+// (web/ConnectorCatalog.tsx, web/connectorBrowse.ts); `connectPrompt` here writes its "Do it for me" brief. `add` is what `taskdesk add` takes: a kit id from `taskdesk search`
 // (a tested recipe or the official MCP registry) or the https address of the vendor's own MCP server.
 // `how`: login = a browser sign-in (a small window, right on the page), none = nothing to sign in to; key = an API
 // key, app = an OAuth app of the person's own (the service does not let apps register), account = a Google/Microsoft
@@ -7,6 +8,9 @@
 
 export type CatalogGroup = "work" | "tasks" | "code" | "cloud" | "sales" | "money" | "data" | "design" | "web" | "auto";
 export type CatalogEntry = { id: string; title: string; about: string; add: string; how: "login" | "key" | "app" | "account" | "none"; group: CatalogGroup; popular?: boolean; color: string; logo?: string };
+/** What the agent brief (`connectPrompt`, "Do it for me") needs of a service: its name, title, what `taskdesk add` takes
+ *  and how it signs in. The Connectors page makes it from the catalog's manifest (web/connectorBrowse.ts `briefOf`). */
+export type BriefEntry = Pick<CatalogEntry, "id" | "title" | "add" | "how">;
 
 // The titles, `about` and HOW_TEXT stay English here (the server reads them too); the web translates them where it shows them.
 export const CATALOG_GROUPS: { id: CatalogGroup; title: string }[] = [
@@ -151,7 +155,7 @@ export const newName = (before: string[], after: string[]) => after.find((n) => 
  * can itself (the server browser, the person's saved logins), so the person does as little as possible.
  * `shared`: a shared server (Dreamshift's own sign-in and its redirect), else a computer on its own (the kit's).
  */
-export function connectPrompt(e: CatalogEntry, { shared = false, failed }: { shared?: boolean; failed?: string } = {}): string {
+export function connectPrompt(e: BriefEntry, { shared = false, failed }: { shared?: boolean; failed?: string } = {}): string {
   const name = e.id;
   // On a shared server Dreamshift's own sign-in (its link comes back to the server); on a computer on its own the kit's,
   // which comes back to localhost.

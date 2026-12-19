@@ -243,7 +243,9 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "logins", label: "Connected", words: "connected connectors working list", only: ["mp"] }, // i18n-ignore
   { section: "logins", label: "Keys and tokens", group: "Connected", words: "keys tokens open keys api key secrets", only: ["mp"] }, // i18n-ignore
   { section: "logins", label: "Connect a service", words: "add connect service catalog popular search", only: ["mp"] }, // i18n-ignore
-  { section: "logins", label: "Add a connector", words: "add search connect url mcp integration", find: "Add a connector", only: ["mp"] }, // i18n-ignore
+  { section: "logins", label: "Featured", group: "Connect a service", words: "featured popular suggested tiles", only: ["mp"] }, // i18n-ignore
+  { section: "logins", label: "Paste an address or a manifest", group: "Connect a service", words: "add a connector url address mcp manifest paste own server integration", find: "Paste an address or a manifest", only: ["mp"] }, // i18n-ignore
+  { section: "logins", label: "Official MCP Registry", group: "Connect a service", words: "registry mcp official github search results source no guarantee", only: ["mp"] }, // i18n-ignore
   { section: "logins", label: "Browser logins", group: "Connectors", words: "oauth sign in again login broken", only: ["mp"] }, // i18n-ignore
   { section: "logins", label: "API keys", group: "Connectors", words: "key replace key token secret", only: ["mp"] }, // i18n-ignore
   { section: "logins", label: "Google Workspace and Microsoft 365", group: "Connectors", words: "gmail outlook calendar drive google microsoft workspace 365", only: ["mp"] }, // i18n-ignore
@@ -254,6 +256,10 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "logins", label: "Account access now", words: "end now access live approved protected connector google microsoft revoke stop take back", find: "Account access now", only: ["mp"] }, // i18n-ignore
   { section: "folders", label: "Per folder", words: "connectors per folder project", only: ["mp"] }, // i18n-ignore
   { section: "connectors", label: "Per folder", group: "Connectors per folder", words: "connectors per folder project", only: ["single"] }, // i18n-ignore
+  { section: "connectors", label: "Connect a service", words: "add connect service catalog search registry mcp", only: ["single"] }, // i18n-ignore
+  { section: "connectors", label: "Featured", group: "Connect a service", words: "featured popular suggested tiles", only: ["single"] }, // i18n-ignore
+  { section: "connectors", label: "Paste an address or a manifest", group: "Connect a service", words: "add a connector url address mcp manifest paste own server integration", find: "Paste an address or a manifest", only: ["single"] }, // i18n-ignore
+  { section: "connectors", label: "Official MCP Registry", group: "Connect a service", words: "registry mcp official github search results source no guarantee", only: ["single"] }, // i18n-ignore
   // GitHub: the GitHub row's detail inside Connectors (the sign-in and its GitHub App)
   { section: "connector-github", label: "Signed in", words: "github sign in login gh git account sign out log out logout disconnect" }, // i18n-ignore
   { section: "connector-github", label: "GitHub App", words: "github app taskdesk agents installation" }, // i18n-ignore

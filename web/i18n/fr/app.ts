@@ -841,4 +841,6 @@ export const FR_APP: Record<string, string> = {
   "Manage billing, backups and security": "Gérer la facturation, les sauvegardes et la sécurité",
   "New Folder": "Nouveau dossier",
   "Hide until tomorrow": "Masquer jusqu’à demain",
+  "Connect a service…": "Connecter un service…",
+  "Search the whole catalog: Dreamshift's setups, your team's and the MCP registries": "Rechercher dans tout le catalogue : configurations de Dreamshift, celles de votre équipe et les registres MCP",
 };

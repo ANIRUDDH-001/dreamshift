@@ -1,0 +1,115 @@
+/* The connector catalog on the Connectors page (web/ConnectorCatalog.tsx; docs/connectors-catalog.md, design option 2
+   "list with filters"): Featured tiles in one row that scrolls sideways, the search with its total, the filters as a
+   column beside the results when the page is wide (.cc-body.wide) and as rows of chips when it is narrow, the result
+   rows (icon, title, source, publisher, sign-in kind, tools, stars, Connect), and the detail sheet with its connect
+   form. Sources are neutral: no source gets a colour of its own. Tokens only. */
+.cc { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 12px; }
+.cc-head { display: flex; align-items: center; gap: 8px; }
+.cc-head .mgroup-head { flex: 1; }
+.cc-paste { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cc-paste > input { flex: 1; min-width: 220px; }
+.cc-paste .cc-note { flex-basis: 100%; padding-left: 0; }
+
+/* An entry's icon (the letter tile is in connector-logo.css). */
+.cc-logo { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 8px; color: #fff; font-size: var(--fs-sm); font-weight: 650; } /* design-lint: allow white letter on the grey tile, both themes */
+.cc-logo.img { background: #fff; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08); } /* design-lint: allow icons sit on white so dark marks stay visible in the dark theme */
+.cc-logo.img img { width: 18px; height: 18px; object-fit: contain; }
+.cc-logo.big { width: 36px; height: 36px; border-radius: var(--radius-md); font-size: var(--fs-md); }
+.cc-logo.big.img img { width: 22px; height: 22px; }
+
+/* Featured: tiles with the service's icon, one row, and the line that says how they are picked. */
+.cc-fh { font-size: var(--fs-xs); color: var(--ink-faint); font-weight: 500; }
+.cc-fwhy { font-size: var(--fs-xs); color: var(--ink-muted); }
+.cc-featured { display: flex; flex-direction: column; gap: 6px; }
+.cc-strip { display: flex; gap: 8px; overflow-x: auto; padding: 1px 1px 4px; scrollbar-width: thin; }
+.cc-strip .cc-tile { flex: none; width: 128px; height: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px; border-radius: var(--radius-md); background: var(--surface); box-shadow: 0 0 0 1px var(--line); text-align: left; white-space: normal; }
+.cc-strip .cc-tile:hover { background: var(--surface-hover); }
+.cc-strip .cc-tile.sk { height: 92px; box-shadow: none; }
+.cc-tile-name { font-size: var(--fs-sm); font-weight: 550; color: var(--ink); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-tile-sub { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--ink-muted); font-weight: 400; }
+.cc-tile-sub svg { width: 12px; height: 12px; color: var(--add); }
+
+/* The search and its total. */
+.cc-bar { display: flex; gap: 8px; align-items: center; }
+.cc-search { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: var(--radius-sm); box-shadow: 0 0 0 1px var(--line); background: var(--surface); color: var(--ink-faint); }
+.cc-search input { border: 0; background: none; font: inherit; font-size: var(--fs-sm); color: var(--ink); width: 150px; outline: none; }
+.cc-bar .cc-search { flex: 1; height: 32px; }
+.cc-bar .cc-search input { width: auto; flex: 1; min-width: 0; }
+.cc-bar .cc-total { flex: none; font-size: var(--fs-xs); color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+
+/* Filters beside the results (wide) or above them as chips (narrow). */
+.cc-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cc-body.wide { display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 16px; align-items: start; }
+.cc-filters { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cc-fgroup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cc-body.narrow .cc-fgroup { flex-wrap: nowrap; overflow-x: auto; padding: 1px 1px 3px; scrollbar-width: thin; }
+.cc-body.narrow .cc-fgroup .cc-fh { flex: none; min-width: 64px; }
+.cc-fgroup .cc-fchip { flex: none; gap: 6px; }
+.cc-body.wide .cc-filters { position: sticky; top: 0; gap: 12px; }
+.cc-body.wide .cc-fgroup { flex-direction: column; align-items: stretch; gap: 2px; }
+.cc-body.wide .cc-fgroup .cc-fh { padding: 0 8px 2px; }
+.cc-body.wide .cc-fgroup .cc-fchip { justify-content: flex-start; width: 100%; box-shadow: none; border-color: transparent; background: none; border-radius: var(--radius-sm); }
+.cc-body.wide .cc-fgroup .cc-fchip:hover { background: var(--surface-hover); }
+.cc-body.wide .cc-fgroup .cc-fchip[data-state="on"], .cc-body.wide .cc-fgroup .cc-fchip[aria-pressed="true"] { background: var(--surface-strong); color: var(--ink); }
+.cc-fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.cc-body.narrow .cc-fname { flex: none; }
+.cc-fclear { align-self: flex-start; }
+.cc-results { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+/* Result groups: Connected, Popular (or Results), Official MCP Registry; all the same quiet header. */
+.cc-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--fs-xs); color: var(--ink-faint); padding: 8px 12px 2px; text-transform: none; }
+.cc-more { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: var(--fs-sm); color: var(--ink-muted); }
+
+/* A result row: the whole left part opens the detail sheet. */
+.cc-row .mrow-main { flex-wrap: nowrap; }
+.cc-row .cc-open { flex: 1; min-width: 0; height: auto; justify-content: flex-start; gap: 10px; padding: 2px 4px; margin: -2px -4px; text-align: left; font-weight: 400; white-space: normal; }
+/* Beats `.mgroup .btn.ghost:not(.danger):not(.icon)` (a framed ghost button in settings groups): this one is the row itself. */
+.cc-list .mgroup .cc-row .btn.ghost.cc-open { box-shadow: none; background: none; }
+.cc-list .mgroup .cc-row .btn.ghost.cc-open:focus-visible { box-shadow: 0 0 0 1px var(--ink-faint), 0 0 0 4px color-mix(in srgb, var(--ink-faint) 25%, transparent); }
+.cc-row .cc-open:hover .cc-line1 b { text-decoration: underline; text-underline-offset: 2px; }
+.cc-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.cc-text b { font-size: var(--fs-sm); font-weight: 550; }
+.cc-text span { font-size: var(--fs-xs); color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-line1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cc-line1 b { font-size: var(--fs-sm); font-weight: 550; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 6ch; }
+.cc-sub { font-size: var(--fs-xs); color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; min-width: 0; }
+.cc-text .cc-sub .cc-src { color: var(--ink); font-weight: 500; overflow: visible; }
+.cc-meta { display: flex; align-items: center; gap: 10px; flex: none; font-size: var(--fs-xs); color: var(--ink-faint); }
+.cc-how, .cc-stars { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.cc-how svg { width: 12px; height: 12px; }
+.cc-stars { font-variant-numeric: tabular-nums; }
+.cc-stars svg { width: 12px; height: 12px; }
+.cc-tools { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cc-on { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--add); }
+.cc-on svg { width: 12px; height: 12px; }
+.cc-body.narrow .cc-row .mrow-main { flex-wrap: wrap; }
+.cc-body.narrow .cc-row .cc-open { order: 1; }
+.cc-body.narrow .cc-row .cc-connect, .cc-body.narrow .cc-row .cc-on { order: 2; }
+.cc-body.narrow .cc-row .cc-meta { order: 3; flex-basis: 100%; padding-left: 40px; margin-top: -4px; }
+
+/* How a Connect went, under its row. */
+.cc-note { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0 4px 40px; font-size: var(--fs-xs); }
+.cc-note > span { flex: 1; min-width: 0; }
+.cc-note.ok { color: var(--add); }
+.cc-note.bad { color: var(--danger); }
+.cc-note .cc-cmd, .cc-copyrow .cc-cmd { font-family: var(--font-mono); font-size: var(--fs-xs); background: var(--code-bg); color: var(--code-ink); padding: 2px 6px; border-radius: var(--radius-xs); overflow-wrap: anywhere; }
+
+/* The detail sheet and its connect form. */
+.cc-sheet { width: min(560px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 10px; }
+.cc-sheet-head { display: flex; align-items: center; gap: 12px; }
+.cc-sheet-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cc-sheet-title h2 { margin: 0; }
+.cc-about { margin: 0; color: var(--ink-muted); font-size: var(--fs-sm); }
+.cc-source-note { display: flex; flex-direction: column; gap: 2px; }
+.cc-kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: var(--fs-sm); }
+.cc-kv dt { color: var(--ink-faint); }
+.cc-kv dd { margin: 0; overflow-wrap: anywhere; }
+.cc-form { display: flex; flex-direction: column; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.cc-field { display: flex; flex-direction: column; gap: 4px; }
+.cc-field .cc-flabel { font-size: var(--fs-sm); font-weight: 500; }
+.cc-field.bad input { box-shadow: 0 0 0 1px var(--danger); }
+.cc-help { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: var(--fs-xs); color: var(--ink-muted); }
+.cc-keylink { display: inline-flex; align-items: center; gap: 3px; color: var(--info); }
+.cc-keylink svg { width: 12px; height: 12px; }
+.cc-copyrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cc-error { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
