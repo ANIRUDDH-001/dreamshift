@@ -564,12 +564,13 @@ struct CatalogEntrySheet: View {
                 .buttonStyle(PressableStyle())
                 .disabled(busy)
             }
+            // Only the buttons go edge to edge; the header keeps the Form's inset.
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
         } header: {
             // The note as the section's header: the Form's own inset, like the level's footnote above it.
             sourceFootnote
         }
-        .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
     }
 
     // MARK: Connect
