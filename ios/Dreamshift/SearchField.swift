@@ -9,12 +9,16 @@ struct SearchField: View {
     /// "Search <things>": "Search to-dos", "Search 214 services".
     let prompt: String
     let onSearch: (() -> Void)?
+    /// A field inside a scrolling list (the connector catalog) leaves the screen while the person scrolls its results:
+    /// there it keeps its text when it disappears (a tab switch still clears it).
+    let keepsText: Bool
     @FocusState private var focused: Bool
     @ObservedObject private var reset = SearchReset.shared
 
-    init(text: Binding<String>, prompt: String, onSearch: (() -> Void)? = nil) {
+    init(text: Binding<String>, prompt: String, keepsText: Bool = false, onSearch: (() -> Void)? = nil) {
         _text = text
         self.prompt = prompt
+        self.keepsText = keepsText
         self.onSearch = onSearch
     }
 
@@ -64,7 +68,10 @@ struct SearchField: View {
             focused = false
             if !text.isEmpty { text = "" }
         }
-        .onDisappear { focused = false; text = "" }
+        .onDisappear {
+            focused = false
+            if !keepsText { text = "" }
+        }
     }
 }
 

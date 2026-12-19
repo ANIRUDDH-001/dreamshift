@@ -825,7 +825,10 @@ if [ "${SHOTS_ONLY:-}" = connect ]; then
   shot 91d-connect-detail 14 -demoApp 1 -demoLogins 1 -demoCatalogEntry com.example.maps/maps
   shot 91e-connect-detail-registry 14 -demoApp 1 -demoLogins 1 -demoCatalogSearch notes -demoCatalogEntry io.github.someone/notes
   shot 91f-connect-team-form 14 -demoApp 1 -demoLogins 1 -demoCatalogEntry crm
-  kill %1 2>/dev/null || true
+  # Stop the server and wait until it is gone: the German shots start their own on the same port right after.
+  kill "$server_pid" 2>/dev/null || true
+  for _ in $(seq 1 30); do kill -0 "$server_pid" 2>/dev/null || break; sleep 1; done
+  kill -9 "$server_pid" 2>/dev/null || true
   exit 0
 fi
 # SHOTS_ONLY=lists: Settings lists with icon columns (in-app demo).

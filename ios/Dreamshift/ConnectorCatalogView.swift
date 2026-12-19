@@ -119,7 +119,7 @@ struct CatalogSections: View {
     var body: some View {
         Section {
             featuredRow.id("catalog")
-            SearchField(text: $model.query, prompt: model.everything > 0 ? tr("Search {n} connectors", ["n": model.everything.formatted()]) : tr("Search connectors"))
+            SearchField(text: $model.query, prompt: model.everything > 0 ? tr("Search {n} connectors", ["n": model.everything.formatted()]) : tr("Search connectors"), keepsText: true)
                 .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
             filterRow
             if model.answer?.indexing == true {
@@ -553,7 +553,6 @@ struct CatalogEntrySheet: View {
     private var buttonsSection: some View {
         Section {
             VStack(spacing: 10) {
-                sourceFootnote.padding(.bottom, 4)
                 Button { Task { await connect() } } label: {
                     Text(entry.isConnected && entry.accounts ? tr("Add account") : tr("Connect")).frame(maxWidth: .infinity)
                 }
@@ -565,6 +564,9 @@ struct CatalogEntrySheet: View {
                 .buttonStyle(PressableStyle())
                 .disabled(busy)
             }
+        } header: {
+            // The note as the section's header: the Form's own inset, like the level's footnote above it.
+            sourceFootnote
         }
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
