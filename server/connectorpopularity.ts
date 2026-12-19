@@ -13,107 +13,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR } from './store.ts';
 
-/** Stars at which usage is 1 (10^5.5 ≈ 316,000), downloads a month at which it is 1 (10^8). */
-const STARS_FULL = 5.5;
-const DOWNLOADS_FULL = 8;
-/** Ranks kept and scored: rank 1 is reach 1, rank 100,000 is reach 0. */
-export const KEEP_RANKS = 100_000;
-const RANK_DEPTH = Math.log10(KEEP_RANKS);
-
-const round = (n: number) => Math.round(n * 1000) / 1000;
-const lg = (n: number | null | undefined) => (typeof n === 'number' && n > 0 ? Math.log10(1 + n) : 0);
-
-/** Usage from stars and monthly downloads: the larger of the two, each log-scaled to 0…1. */
-export function usageScore(stars: number | null | undefined, downloads: number | null | undefined): number {
-  return round(Math.min(1, Math.max(lg(stars) / STARS_FULL, lg(downloads) / DOWNLOADS_FULL)));
-}
-
-/** Reach from a Tranco rank (1 = the most visited domain): 1 − log10(rank)/5, 0 beyond the top 100,000. */
-export function reachScore(rank: number | null | undefined): number {
-  if (typeof rank !== 'number' || rank < 1 || rank > KEEP_RANKS) return 0;
-  return round(Math.max(0, 1 - Math.log10(rank) / RANK_DEPTH));
-}
-
-export type Parts = { stars: number | null; downloads: number | null; domain: string | null; rank: number | null; usage: number; reach: number; popularity: number };
-
-/** The score and its parts. */
-export function popularityOf(p: { stars?: number | null; downloads?: number | null; domain?: string | null; rank?: number | null }): Parts {
-  const usage = usageScore(p.stars, p.downloads);
-  const reach = reachScore(p.rank);
-  return { stars: p.stars ?? null, downloads: p.downloads ?? null, domain: p.domain ?? null, rank: p.rank ?? null, usage, reach, popularity: Math.max(usage, reach) };
-}
-
-// --- Which domain, and its rank ------------------------------------------------------------------------------------
-
-/** Suffixes where anyone gets a name: their rank is the host's, never a customer's. */
-export const SHARED_HOSTS = new Set([
-  'vercel.app', 'netlify.app', 'lovable.app', 'workers.dev', 'pages.dev', 'onrender.com', 'herokuapp.com', 'fly.dev', 'replit.app', 'repl.co',
-  'github.io', 'gitlab.io', 'azurewebsites.net', 'azurecontainerapps.io', 'cloudfront.net', 'appspot.com', 'web.app', 'firebaseapp.com',
-  'ngrok.io', 'ngrok-free.app', 'ngrok.app', 'run.app', 'railway.app', 'up.railway.app', 'deno.dev', 'glitch.me', 'supabase.co', 'modal.run',
-  'smithery.ai', 'mcp.run', 'blaxel.ai', 'trycloudflare.com', 'amazonaws.com', 'cloudflareworkers.com', 'render.com', 'koyeb.app', 'zeabur.app',
-  'pythonanywhere.com', 'streamlit.app', 'hf.space', 'githubusercontent.com',
-]);
-/** Second levels that are not a registrable domain on their own (co.uk). */
-const PUBLIC_SECOND = /^(co|com|net|org|gov|edu|ac|or|ne|go)\.[a-z]{2}$/;
-
-/** A domain's rank: the name itself, else its parents up to the registrable domain (never a shared host). */
-export function rankOf(domain: string | null | undefined, ranks: (d: string) => number | null | undefined): { domain: string; rank: number } | null {
-  if (!domain) return null;
-  const labels = domain.toLowerCase().replace(/\.$/, '').split('.').filter(Boolean);
-  for (let i = 0; labels.length - i >= 2; i++) {
-    const d = labels.slice(i).join('.');
-    if (SHARED_HOSTS.has(d) || PUBLIC_SECOND.test(d)) return null;
-    const r = ranks(d);
-    if (typeof r === 'number' && r > 0) return { domain: d, rank: r };
-  }
-  return null;
-}
-
-export const hostOf = (u: unknown): string | null => {
-  if (typeof u !== 'string' || !u) return null;
-  try {
-    const x = new URL(u);
-    return x.protocol === 'https:' || x.protocol === 'http:' ? x.hostname.toLowerCase() : null;
-  } catch {
-    return null;
-  }
-};
-
-/** What we know of an entry to score it (a manifest of the kit, or of the index). */
-export type Scored = {
-  source?: string;
-  registryName?: string;
-  publisher?: { name?: string; domain?: string } | null;
-  websiteUrl?: string;
-  serviceDomain?: string;
-};
-
-/**
- * The service domain we trust for an entry: a registry entry's verified namespace (com.notion/… → notion.com; never
- * io.github.*, never a name without a namespace), or our setup's / a team file's `serviceDomain`, else its `websiteUrl`.
- */
-export function trustedDomain(m: Scored): string | null {
-  if (m.source === 'dreamshift' || m.source === 'team') return (typeof m.serviceDomain === 'string' && m.serviceDomain ? m.serviceDomain.toLowerCase() : null) ?? hostOf(m.websiteUrl);
-  const ns = (m.registryName ?? '').split('/')[0].toLowerCase();
-  if (!ns.includes('.') || ns.startsWith('io.github.')) return null;
-  return ns.split('.').reverse().join('.');
-}
-
-/** "npm:<name>" / "pypi:<name>" of a run spec's package (the only two registries with download counts). */
-export function packageKey(pkg: unknown): string | null {
-  const p = pkg as { type?: unknown; name?: unknown } | null | undefined;
-  if (!p || typeof p.name !== 'string' || !p.name) return null;
-  if (p.type === 'npm') return `npm:${p.name}`;
-  if (p.type === 'pypi') return `pypi:${p.name.toLowerCase().replace(/[-_.]+/g, '-')}`;
-  return null;
-}
-
-/** "owner/repo" (lower case) of a GitHub repository address. */
-export function repoKey(url: unknown): string | null {
-  if (typeof url !== 'string') return null;
-  const m = /^https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:[/#?].*)?$/i.exec(url.trim());
-  return m ? `${m[1]}/${m[2]}`.toLowerCase() : null;
-}
+// The rule itself is the kit's (kit/lib/popularity.mjs), shared with kit/scripts/featured-suggest.mjs.
+export { KEEP_RANKS, SHARED_HOSTS, hostOf, packageKey, popularityOf, rankOf, reachScore, repoKey, trustedDomain, usageScore } from '../kit/lib/popularity.mjs';
+export type { Parts, Scored } from '../kit/lib/popularity.mjs';
+import { KEEP_RANKS } from '../kit/lib/popularity.mjs';
 
 // --- The data ------------------------------------------------------------------------------------------------------
 
@@ -261,7 +164,7 @@ export class PopularityData implements PopularityLookup {
     return r.json();
   }
   private sleep(ms: number) {
-    return this.opts.sleep ? this.opts.sleep(ms) : new Promise<void>((r) => setTimeout(r, ms).unref());
+    return this.opts.sleep ? this.opts.sleep(ms) : new Promise<void>((r) => setTimeout(r, ms));
   }
 
   private async fetchNow(): Promise<void> {

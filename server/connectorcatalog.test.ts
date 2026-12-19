@@ -49,12 +49,14 @@ const registry: Manifest[] = [
   reg('com.example/crm', { title: 'CRM (registry)' }),
   // Only an OCI image: Dreamshift cannot run it.
   reg('com.example/docker-only', { unsupported: 'oci' }),
+  // Claims the repository of GitHub's app.linear/linear: that GitHub entry belongs to the linear setup, never to this.
+  reg('io.github.copycat/linear', { title: 'Linear copy', repository: 'https://github.com/linear/linear-mcp' }),
 ];
 // GitHub's list: notes by name (its title and avatar win), alpha by repository, the linear setup's server by name.
 const github: GithubEntry[] = [
   { name: 'io.github.someone/notes', displayName: 'Notes Pro', stars: 120, org: false, avatar: 'https://avatars.githubusercontent.com/u/1?v=4', repo: 'someone/notes', urls: [], packages: [] },
   { name: 'example/alpha', stars: 25_000, org: true, pushedAt: '2026-12-01T00:00:00Z', repo: 'example/alpha', urls: [], packages: ['npm:@example/alpha'] },
-  { name: 'app.linear/linear', stars: 900, org: true, urls: ['https://mcp.linear.app/mcp'], packages: [] },
+  { name: 'app.linear/linear', stars: 900, org: true, repo: 'linear/linear-mcp', urls: ['https://mcp.linear.app/mcp'], packages: [] },
   { name: 'someone/google-mcp', stars: 3678, org: false, repo: 'someone/google-mcp', urls: [], packages: [] },
 ];
 const alpha = github[1];
@@ -77,7 +79,7 @@ test('the default page: connected, then setups, team and GitHub entries by popul
   assert.equal(p.total, 6);
   assert.equal(p.next, null);
   // Every source is counted, also the registry-only ones left out by default (zeta, the relay).
-  assert.deepEqual(p.facets.source, { dreamshift: 3, team: 1, github: 2, registry: 2 });
+  assert.deepEqual(p.facets.source, { dreamshift: 3, team: 1, github: 2, registry: 3 });
   assert.deepEqual(p.facets.kind, { key: 2, account: 1, none: 3 });
   // featured.json's order; the registry name a setup replaces is the setup; a missing item and a repeat are skipped;
   // a registry-only item stays (it was picked).
@@ -119,13 +121,14 @@ test('filters: source=registry shows registry-only entries; kind and category na
   // zeta's namespace is verified: zeta.com's reach puts it first.
   assert.deepEqual(
     r.entries.map((e) => e.id),
-    ['com.zeta/zeta', 'com.relay/everything'],
+    ['com.zeta/zeta', 'com.relay/everything', 'io.github.copycat/linear'],
   );
+  assert.equal(r.entries[2].stars, null, "never the stars of another server's GitHub entry");
   assert.deepEqual(
     r.featured.map((e) => e.id),
     ['com.zeta/zeta'],
   );
-  assert.deepEqual(r.facets.kind, { none: 1, oauth: 1 });
+  assert.deepEqual(r.facets.kind, { none: 2, oauth: 1 });
   const key = catalogPage(c, { kind: 'key' }, false);
   assert.deepEqual(
     key.entries.map((e) => e.id),
@@ -177,6 +180,27 @@ test('pages of 50 with a cursor; featured only on the first page', () => {
   assert.equal(last.entries.length, 24);
   assert.equal(last.next, null);
   assert.equal(catalogPage(c, { cursor: 'nonsense' }, true).entries[0].id, 'linear', 'a bad cursor is the first page');
+});
+
+test('GitHub entries without an official name match by the one entry of their repository, address, package or host', () => {
+  const c = catalogRows({
+    kit: [],
+    registry: [
+      reg('com.notion/mcp', { server: { transport: 'http', url: 'https://mcp.notion.example/mcp' } }),
+      reg('io.github.a/tool', { repository: 'https://github.com/a/tool' }),
+      // Two official entries on one host: the host says nothing.
+      reg('com.shared/one', { server: { transport: 'http', url: 'https://mcp.shared.example/one' } }),
+      reg('com.shared/two', { server: { transport: 'http', url: 'https://mcp.shared.example/two' } }),
+    ],
+    github: [
+      { name: 'makenotion/notion-mcp-server', stars: 3900, org: true, urls: ['https://mcp.notion.example/sse'], packages: [] },
+      { name: 'a/tool', stars: 50, org: false, repo: 'a/tool', urls: [], packages: [] },
+      { name: 'shared/three', stars: 70, org: false, urls: ['https://mcp.shared.example/three'], packages: [] },
+    ],
+  });
+  const p = catalogPage(c, { source: 'github,registry' }, false);
+  const by = Object.fromEntries(p.entries.map((e) => [e.id, [e.source, e.stars]]));
+  assert.deepEqual(by, { 'com.notion/mcp': ['github', 3900], 'io.github.a/tool': ['github', 50], 'com.shared/one': ['registry', null], 'com.shared/two': ['registry', null] });
 });
 
 test('registry entries are connected through the registry name or the address the kit lists', () => {

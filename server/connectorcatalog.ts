@@ -146,6 +146,7 @@ function githubMaps(github: GithubEntry[]) {
     byName.set(g.name, g);
     add(g.repo && `repo:${g.repo}`, g);
     for (const u of g.urls) add(`url:${u}`, g);
+    for (const h of new Set(g.urls.map(hostOf))) add(h && `host:${h}`, g);
     for (const p of g.packages) add(`pkg:${p}`, g);
   }
   const one = (k: string | null) => (k ? (unique.get(k) ?? undefined) : undefined);
@@ -156,7 +157,8 @@ const keysOf = (m: Manifest) => {
   const url = bareUrl(m.server?.url);
   const pkg = packageKey(m.server?.package);
   const repo = repoKey(m.repository);
-  return { url: url ? `url:${url}` : null, pkg: pkg ? `pkg:${pkg}` : null, repo: repo ? `repo:${repo}` : null, rawPkg: pkg, rawRepo: repo };
+  const host = hostOf(url);
+  return { url: url ? `url:${url}` : null, host: host ? `host:${host}` : null, pkg: pkg ? `pkg:${pkg}` : null, repo: repo ? `repo:${repo}` : null, rawPkg: pkg, rawRepo: repo };
 };
 
 /** Every row of the catalog. */
@@ -208,11 +210,13 @@ export function catalogRows({ kit, registry, mine = [], github = [], pop = null 
   const officialByKey = new Map<string, Manifest | null>();
   for (const m of kept) {
     const k = keysOf(m);
-    for (const key of [k.repo, k.url, k.pkg]) if (key) officialByKey.set(key, officialByKey.has(key) ? null : m);
+    for (const key of [k.repo, k.url, k.host, k.pkg]) if (key) officialByKey.set(key, officialByKey.has(key) ? null : m);
   }
   const ghOf = new Map<Manifest, GithubEntry>();
   const taken = new Set<GithubEntry>();
-  const names = new Set(kept.map((m) => m.registryName));
+  // Every official name, also the ones a setup replaces: GitHub's entry of such a name belongs to that setup, never to
+  // another official entry that claims the same repository or package.
+  const names = new Set([...kept.map((m) => m.registryName), ...hiddenBy.keys()]);
   for (const m of kept) {
     const g = gh.byName.get(m.registryName!);
     if (g) {
@@ -222,7 +226,8 @@ export function catalogRows({ kit, registry, mine = [], github = [], pop = null 
   }
   for (const g of github) {
     if (taken.has(g) || names.has(g.name)) continue;
-    const m = [g.repo && `repo:${g.repo}`, ...g.urls.map((u) => `url:${u}`), ...g.packages.map((p) => `pkg:${p}`)]
+    // The same remote host counts when only one official entry and one GitHub entry use it (mcp.notion.com/mcp and /sse).
+    const m = [g.repo && `repo:${g.repo}`, ...g.urls.map((u) => `url:${u}`), ...g.packages.map((p) => `pkg:${p}`), ...g.urls.map((u) => `host:${hostOf(u)}`)]
       .map((key) => (key ? officialByKey.get(key) : undefined))
       .find((x): x is Manifest => !!x && !ghOf.has(x));
     if (m) {
@@ -238,7 +243,7 @@ export function catalogRows({ kit, registry, mine = [], github = [], pop = null 
   for (const [i, { m, source }] of own.entries()) {
     const k = keysOf(m);
     // The GitHub entry of the same server: one this setup replaces, else its repository, address or package.
-    const g = (hidden.get(i) ?? []).map((h) => gh.byName.get(h.registryName!)).find(Boolean) ?? gh.one(k.repo) ?? gh.one(k.url) ?? gh.one(k.pkg);
+    const g = (hidden.get(i) ?? []).map((h) => gh.byName.get(h.registryName!)).find(Boolean) ?? gh.one(k.repo) ?? gh.one(k.url) ?? gh.one(k.pkg) ?? gh.one(k.host);
     const row = rowOf(m, source, Array.isArray(m.connected) ? m.connected.filter((n) => typeof n === 'string') : [], undefined, scoreOf(m, source, g));
     // A setup shows the GitHub facts of its server, never GitHub's title or icon.
     if (g?.pushedAt) row.e.pushedAt = g.pushedAt;
@@ -279,8 +284,12 @@ const count = (rows: Row[], key: (r: Row) => string, keys: readonly string[] = [
   return out;
 };
 
+// Equal popularity (often the same domain's reach): the server that is used more first.
 const byPopularity = (a: Row, b: Row) =>
-  b.e.popularity - a.e.popularity || a.e.title.localeCompare(b.e.title, 'en', { sensitivity: 'base' }) || a.e.id.localeCompare(b.e.id);
+  b.e.popularity - a.e.popularity ||
+  b.parts.usage - a.parts.usage ||
+  a.e.title.localeCompare(b.e.title, 'en', { sensitivity: 'base' }) ||
+  a.e.id.localeCompare(b.e.id);
 
 /** One page of the catalog for a query. `featured`: kit/featured.json's items. */
 export function catalogPage(c: Catalog, query: CatalogQuery, indexing: boolean, featured: string[] = []): CatalogAnswer {
