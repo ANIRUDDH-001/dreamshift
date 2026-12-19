@@ -14,6 +14,9 @@ struct LoginsView: View {
     @State private var page: LoginsPage?
     @State private var error: String?
     @State private var note: (ok: Bool, text: String)?
+    /// A connector Connect added whose sign-in did not start: "Do it for me" under the note finishes it (the catalog
+    /// id and the connector's name).
+    @State private var finish: (id: String, title: String, name: String)?
     @State private var busy: String?
     @State private var replacing: LoginSecret?
     @State private var value = ""
@@ -57,7 +60,13 @@ struct LoginsView: View {
         ScrollViewReader { proxy in
         List {
             if let note {
-                Section { ResultLabel(text: note.text, ok: note.ok) }
+                Section {
+                    ResultLabel(text: note.text, ok: note.ok)
+                    if let f = finish {
+                        Button(tr("Do it for me")) { Task { await doItForMe(id: f.id, title: f.title, name: f.name) } }
+                            .disabled(busy != nil)
+                    }
+                }
             }
             if let error {
                 Section { Text(error).foregroundStyle(.red).font(.subheadline) }
@@ -128,10 +137,10 @@ struct LoginsView: View {
         .sheet(item: $catalogOpen) { o in
             CatalogEntrySheet(open: o, asksYou: page?.available == true, connected: { e, r in
                 catalogOpen = nil
-                Task { await afterConnect(e.title, r) }
+                Task { await afterConnect(e.id, e.title, r) }
             }, doItForMe: { e in
                 catalogOpen = nil
-                Task { await doItForMe(e) }
+                Task { await doItForMe(id: e.id, title: e.title, name: nil) }
             })
             .environmentObject(store)
         }
@@ -659,7 +668,8 @@ struct LoginsView: View {
 
     /// After Connect (the catalog's form or a pasted address): the lists again, then what the new connector still
     /// needs: its sign-in in the in-app browser, a Microsoft or GitHub code, or a note.
-    private func afterConnect(_ title: String, _ r: ConnectResult) async {
+    private func afterConnect(_ id: String, _ title: String, _ r: ConnectResult) async {
+        finish = nil
         await load()
         if let api = store.api { await catalog.load(api) }
         guard r.next == "signin" else {
@@ -676,6 +686,7 @@ struct LoginsView: View {
             await githubSignIn()
         } else if let e = r.error {
             note = (false, tr("{name} was added, but its sign-in did not start: {error}", ["name": title, "error": e]))
+            finish = (id, title, r.name)
         } else if let c = r.command {
             note = (true, tr("{name} was added. Sign it in on the computer: {command}", ["name": title, "command": c]))
         } else {
@@ -691,7 +702,7 @@ struct LoginsView: View {
         defer { busy = nil }
         do {
             switch try await api.connectCatalog(["id": e.id, "app": true, "level": "free"]) {
-            case .added(let r): await afterConnect(e.title, r)
+            case .added(let r): await afterConnect(e.id, e.title, r)
             case .needs(let m): catalogOpen = CatalogOpen(entry: e, missing: m)
             }
         } catch {
@@ -711,7 +722,7 @@ struct LoginsView: View {
         defer { busy = nil }
         do {
             switch try await api.connectCatalog(["id": address, "app": true]) {
-            case .added(let r): await afterConnect(URL(string: address)?.host ?? address, r)
+            case .added(let r): await afterConnect(address, URL(string: address)?.host ?? address, r)
             case .needs(let m): catalogOpen = CatalogOpen(entry: CatalogRules.pasted(address, m), missing: m)
             }
         } catch {
@@ -719,38 +730,22 @@ struct LoginsView: View {
         }
     }
 
-    /// Do it for me: the same agent brief as the web's (GET /api/connectors/prompt); a new chat connects it with the
-    /// person and opens (the task list closes Settings, like a tapped notification).
-    private func doItForMe(_ e: ConnectorEntry) async {
+    /// Do it for me: the server's agent brief for the catalog entry (GET /api/connectors/prompt, every catalog id;
+    /// `name` finishes a connector that is added already); a new chat connects it with the person and opens (the task
+    /// list closes Settings, like a tapped notification). An error of the server shows as the note.
+    private func doItForMe(id: String, title: String, name: String?) async {
         guard let api = store.api else { return }
-        busy = "connect:\(e.id)"
+        busy = "connect:\(id)"
         defer { busy = nil }
         do {
-            let prompt = (try? await api.connectPrompt(e.id)) ?? Self.brief(e)
+            let prompt = try await api.connectPrompt(id, name: name)
             let t = try await api.newTask(prompt: prompt, cwd: "~")
+            finish = nil
             store.add(t)
             Push.shared.openTask = t.id
         } catch {
-            note = (false, "\(e.title): \(error.localizedDescription)")
+            note = (false, "\(title): \(error.localizedDescription)")
         }
-    }
-
-    /// The agent's brief for an entry the server has none for (a registry entry, a pasted address): built from the
-    /// entry alone, the same for every service.
-    static func brief(_ e: ConnectorEntry) -> String {
-        let keys = e.auth.keys.map(\.name).joined(separator: ", ")
-        var lines = ["Connect \(e.title) as a connector for all my agents: `taskdesk add \(e.id)`."] // i18n-ignore: agent brief
-        if !keys.isEmpty {
-            lines.append("It needs \(keys). Get each key from the service yourself in the server browser (sign in with `login_fill`) and pipe it into `taskdesk secret set <NAME> --stdin` without printing it, then `taskdesk apply`.") // i18n-ignore: agent brief
-        }
-        if ["oauth", "cimd", "oauth-app", "account"].contains(e.auth.kind) {
-            lines.append("Then sign it in: `api` POST /api/logins/login with {\"name\": \"<the connector's name>\"} gives the link; open it in the server browser and finish it with `login_fill`.") // i18n-ignore: agent brief
-        }
-        if !CatalogRules.isSetUpHere(e) {
-            lines.append("Dreamshift does not check connectors and this one is not set up by Dreamshift or my team: set its level to \"Asks you\" (`taskdesk level <name> approval`) where the server has it.") // i18n-ignore: agent brief
-        }
-        lines.append("Only a step only I can do (2FA, a consent only I may give) goes on a card, with the link.") // i18n-ignore: agent brief
-        return lines.joined(separator: " ")
     }
 
     private func loginAgain(_ name: String) async {

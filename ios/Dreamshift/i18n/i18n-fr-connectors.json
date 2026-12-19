@@ -66,5 +66,7 @@
   "Redirect address for your OAuth app": "Adresse de redirection pour votre app OAuth",
   "Sign in in the browser": "Connexion dans le navigateur",
   "Still needed: {what}": "Encore nécessaire : {what}",
-  "Your account's address, then the provider's sign-in": "L’adresse de votre compte, puis la connexion chez le fournisseur"
+  "Your account's address, then the provider's sign-in": "L’adresse de votre compte, puis la connexion chez le fournisseur",
+  "Make an OAuth app at the service with this redirect address, then paste its client id and secret.": "Créez une app OAuth chez le service avec cette adresse de redirection, puis collez son identifiant client et son secret.",
+  "Shown once the connector is added; Do it for me sets the app up for you.": "Affichée une fois le connecteur ajouté ; « Fais-le pour moi » configure l’app pour vous."
 }

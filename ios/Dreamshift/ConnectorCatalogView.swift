@@ -395,7 +395,7 @@ struct CatalogEntrySheet: View {
                 missing = open.missing
                 level = CatalogRules.defaultLevel(entry, asksYou: asksYou)
                 for v in entry.vars { if let d = v.default, !d.isEmpty { vars[v.name] = d } }
-                if kind == "oauth-app", let api = store.api { redirect = await api.loginRedirect(entry.name) }
+                if kind == "oauth-app" { redirect = await store.api?.loginRedirect(entry.name) ?? "" }
             }
         }
         .presentationDetents([.large])
@@ -469,11 +469,15 @@ struct CatalogEntrySheet: View {
                 }
             }
             if kind == "oauth-app" {
-                if let redirect, !redirect.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(tr("Redirect address for your OAuth app")).font(.caption.weight(.medium)).foregroundStyle(Palette.inkMuted)
+                // Where the sign-in comes back to (GET /api/logins/redirect, the connector's name): a code line with
+                // Copy; while it loads a shimmer; without one the hint that it shows once the connector is added.
+                field(tr("Redirect address for your OAuth app"),
+                      help: tr("Make an OAuth app at the service with this redirect address, then paste its client id and secret.")) {
+                    if redirect == nil {
+                        Skeleton(width: 200, height: 13)
+                    } else if let redirect, !redirect.isEmpty {
                         HStack(spacing: 8) {
-                            Text(redirect).font(.footnote.monospaced()).textSelection(.enabled).lineLimit(2)
+                            Text(verbatim: redirect).font(.footnote.monospaced()).textSelection(.enabled).lineLimit(2)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Button {
                                 UIPasteboard.general.string = redirect
@@ -481,6 +485,8 @@ struct CatalogEntrySheet: View {
                             } label: { Label(copied ? tr("Copied") : tr("Copy"), systemImage: copied ? "checkmark" : "doc.on.doc") }
                                 .buttonStyle(.borderless).font(.caption)
                         }
+                    } else {
+                        Text(tr("Shown once the connector is added; Do it for me sets the app up for you.")).font(.caption).foregroundStyle(Palette.inkMuted)
                     }
                 }
                 field(tr("Client id"), missing: needs.clientId == true) {

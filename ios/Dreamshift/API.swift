@@ -2041,10 +2041,11 @@ struct API {
     /// One attachment, saved where the agent can read it; the message then names `path`.
     // Logins: read, log in again (the provider's page; it ends on taskdesk://logins), check, replace a key.
     /// The brief of the task that connects one service of the catalog (server/routes/connectors.ts), the web's too.
-    func connectPrompt(_ id: String) async throws -> String {
+    func connectPrompt(_ id: String, name: String? = nil) async throws -> String {
         struct R: Decodable { var prompt: String }
-        let q = id.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? id
-        return try JSONDecoder().decode(R.self, from: await send("/api/connectors/prompt?id=\(q)")).prompt
+        func q(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s }
+        let path = "/api/connectors/prompt?id=\(q(id))" + (name.map { "&name=\(q($0))" } ?? "")
+        return try JSONDecoder().decode(R.self, from: await send(path, timeout: 30)).prompt
     }
     /// Remove a connector from the server (its level and sealed sign-in go with it).
     func kitRemove(_ name: String) async throws {
