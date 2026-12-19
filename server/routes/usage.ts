@@ -102,21 +102,29 @@ function engineSubs(ctx: Ctx, all: boolean): Partial<Record<'openai' | 'google',
 }
 
 type PlanVendor = (typeof VENDORS)[number];
-/** Each vendor finishes independently. A previous price must not stand in for a lookup still in progress. */
-type PlanSnapshot = { busy: Set<PlanVendor>; detected: Record<string, string | null>; engines: Sub[]; pending?: Promise<void>; checked: number };
+/** Each vendor finishes independently. `ready`: the vendors whose lookup finished at least once; their last plans
+ *  stand while a refresh runs (stale-while-revalidate), so only a scope's first lookup keeps the page waiting. */
+type PlanSnapshot = { busy: Set<PlanVendor>; ready: Set<PlanVendor>; detected: Record<string, string | null>; engines: Sub[]; pending?: Promise<void>; checked: number };
 const planSnapshots = new Map<string, PlanSnapshot>();
+/** How often a scope's plans are looked up again (in the background). The lookups themselves are cached for hours. */
+const PLANS_REFRESH_MS = 10 * 60_000;
+/** A scope nobody asked for that long starts over (and waits for its lookup again). */
+const PLANS_FORGET_MS = 24 * 3_600_000;
 
 /** One refresh per visibility scope. Ledger reads never need to wait for a cold provider lookup. */
 function subscriptionSnapshot(ctx: Ctx, all: boolean, accounts: ReturnType<typeof feeAccounts>): PlanSnapshot {
   const key = JSON.stringify([all, all ? null : ctx.person, accounts.map((a) => [a.id, a.owner])]);
   let snapshot = planSnapshots.get(key);
   if (!snapshot) {
-    snapshot = { busy: new Set(), detected: {}, engines: [], checked: 0 };
+    snapshot = { busy: new Set(), ready: new Set(), detected: {}, engines: [], checked: 0 };
     planSnapshots.set(key, snapshot);
   }
-  if (snapshot.pending || Date.now() - snapshot.checked < 60_000) return snapshot;
+  if (snapshot.pending || Date.now() - snapshot.checked < PLANS_REFRESH_MS) return snapshot;
   const entry = snapshot;
-  const done = (v: PlanVendor) => { entry.busy.delete(v); };
+  const done = (v: PlanVendor) => {
+    entry.busy.delete(v);
+    entry.ready.add(v);
+  };
   const engines = engineSubs(ctx, all);
   const lookups: Promise<void>[] = [
     Promise.allSettled(accounts.map(async (a) => [a.id, await detectPlan(a.id, await planTokenOf(a.id))] as const)).then((claude) => {
@@ -142,14 +150,15 @@ function subscriptionSnapshot(ctx: Ctx, all: boolean, accounts: ReturnType<typeo
   }).finally(() => {
     entry.checked = Date.now();
     entry.pending = undefined;
-    for (const [k, cached] of planSnapshots) if (!cached.pending && entry.checked - cached.checked > 600_000) planSnapshots.delete(k);
+    for (const [k, cached] of planSnapshots) if (!cached.pending && entry.checked - cached.checked > PLANS_FORGET_MS) planSnapshots.delete(k);
   });
   return entry;
 }
 
-/** Even a recent snapshot can change during a refresh. Otherwise clients skip the follow-up read entirely. */
-export function plansLoading(s: Pick<PlanSnapshot, 'busy'>): PlanVendor[] {
-  return VENDORS.filter((v) => s.busy.has(v));
+/** The vendors still being looked up with nothing to show yet. A refresh of plans already known is not loading: the
+ *  page shows the last ones and the clients skip the follow-up read (`waitPlans=1`). */
+export function plansLoading(s: Pick<PlanSnapshot, 'busy' | 'ready'>): PlanVendor[] {
+  return VENDORS.filter((v) => s.busy.has(v) && !s.ready.has(v));
 }
 
 /** The ACP agents (Kiro, Cursor, …) tasks ran on in the period: they report no usage, so their cost is not counted. */
@@ -193,7 +202,7 @@ export function register(router: Router) {
     const compact = url.searchParams.get('report') === '1';
     const accounts = feeAccounts(ctx, all);
     const snapshot = subscriptionSnapshot(ctx, all, accounts);
-    if (snapshot.pending && (!compact || url.searchParams.get('waitPlans') === '1')) {
+    if (snapshot.pending && plansLoading(snapshot).length && (!compact || url.searchParams.get('waitPlans') === '1')) {
       const deadline = new AbortController();
       try {
         await Promise.race([snapshot.pending, setTimeout(compact ? 50_000 : 15_000, undefined, { signal: deadline.signal, ref: false })]);
