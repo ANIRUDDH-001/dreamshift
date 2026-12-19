@@ -71,15 +71,14 @@ test("sources are data and neutral: words from the map, an unknown key with its 
   assert.deepEqual(facetRows("source", fx, ["url"]).map((r) => r.id), ["dreamshift", "team", "github", "registry", "url", "brandnew"]);
 });
 
-test("groups: connected, the rest by the server's order, then the official MCP Registry's", () => {
+test("groups: everything in the server's order (connected in its place), then the official MCP Registry's", () => {
   const groups = groupResults(
     [item({ id: "a", source: "github" }), item({ id: "b", connected: ["b"] }), item({ id: "c", source: "registry" }), item({ id: "d" }), item({ id: "e", source: "registry", connected: ["e"] })],
     true,
   );
   assert.deepEqual(groups.map((g) => [g.id, g.title, g.entries.map((e) => e.id)]), [
-    ["connected", "Connected", ["b", "e"]],
-    ["main", "Results", ["a", "d"]],
-    ["registry", "Official MCP Registry", ["c"]],
+    ["main", "Results", ["a", "b", "d"]],
+    ["registry", "Official MCP Registry", ["c", "e"]],
   ]);
   assert.equal(groupResults([item()], false)[0].title, "Popular");
   assert.deepEqual(appendPage([item({ id: "a" })], [item({ id: "a" }), item({ id: "z" })]).map((e) => e.id), ["a", "z"]);

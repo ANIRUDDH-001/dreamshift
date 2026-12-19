@@ -5823,7 +5823,7 @@ export function App() {
           setConnectors(true);
           let tries = 0;
           const focus = () => {
-            const f = document.querySelector<HTMLInputElement>(".cc-bar input");
+            const f = document.querySelector<HTMLInputElement>(".cc-search input");
             if (f) f.focus();
             else if (++tries < 30) setTimeout(focus, 100);
           };

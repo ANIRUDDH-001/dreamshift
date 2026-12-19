@@ -267,18 +267,31 @@ built the same way for every service).
 
 ## The Connectors page
 
-One layout on every app (design option 2, "list with filters"):
+One layout on every app, calm like the Settings lists (one idea per row, nothing said twice, quiet secondary text):
 
-- **Yours**: the connected connectors with their state (as today).
-- **Featured**: a row of tiles with icons, under the line "Picked by Dreamshift from the most used MCP servers
-  worldwide."
-- **Search** over the whole catalog (`/` focuses it), with the total.
-- **Filters**: source, sign-in kind, category, each with its count (a column on wide screens, chips on narrow ones and
-  on phones).
-- **Results** grouped: connected, then the rest in the server's order (by popularity; "Popular", or "Results" with a
-  search), then, with a search, the official MCP Registry's entries in a group of their own titled "Official MCP
-  Registry". Each row: icon, title, source label, publisher, sign-in kind, tool count, stars (when the entry has them,
-  small and neutral), Connect. Connect goes in one click only for an entry set up by Dreamshift or the team that asks
-  nothing; any other opens its sheet first, and on a shared server it starts at "Asks you".
+- **Yours**: the connected connectors with their state (as today). The catalog below never repeats them as a group.
+- **Featured**: the label "Featured", one quiet line "Picked by Dreamshift from the most used MCP servers worldwide.",
+  then tiles (icon and name only, no state line) in one row that scrolls sideways and snaps to a tile. Entries that
+  are already connected are left out; with none left, the block is not shown. Hidden while a search or filter is on.
+- **Search** over the whole catalog (`/` focuses it): the placeholder "Search N connectors" (N = the facets' source
+  counts summed); no separate total.
+- **Filters**: one row. First the category chips with counts ("All" first; one category at a time), then two chips at
+  the row's end, "Source" and "Sign-in", each opening a menu of its values with counts (several may be ticked; "Clear"
+  when any is). The row wraps when wide; when narrow the categories scroll sideways (faded at the edge) and Source and
+  Sign-in stay in sight. Never a side column, never labelled rows of chips.
+- **Results**: "Popular" ("Results" with a search), in the server's order, a connected entry in its place with an ok
+  badge "Connected" instead of the button; then, with a search, "Official MCP Registry" as its own group. A row: icon,
+  name, its `about` as the second line (wraps, never cut); on the right at most stars (when present, small and
+  neutral, "48.2K") and the outline Connect button or the "Connected" badge. No source, publisher or sign-in kind on
+  rows: they are in the filter and the sheet. One click Connect only for an entry set up by Dreamshift or the team that
+  asks nothing; any other opens its sheet first, and on a shared server it starts at "Asks you".
 - **Paste an address or a manifest**: adds by URL or manifest file.
-- **Detail sheet**: publisher, source, where it runs, sign-in kind, tools; its source's note and "No guarantee".
+- **Detail sheet**, top to bottom: icon, name, publisher (name · domain) under it; `about`; a definition list Source,
+  Runs (when known), Sign-in (the kind's sentence, "A key you make at the service"), Stars ("8.7K on GitHub", when
+  present), Category, and Publisher only when the header has none; the connect form; then one quiet note block (meta
+  size, muted): the entry's own note if any, how its source picks entries (no line when the label says it all), and
+  "No guarantee: Dreamshift does not check connectors. Connect only what you trust."; then Close, "Do it for me"
+  (quiet) and Connect (the one primary button).
+- **Connect form**: fields only from `auth` and `vars`. A key's label is its own label, else "API key" when it is the
+  only key, else its name made readable; the placeholder is "Paste the key"; the env name never shows (also not in
+  "Still needed: …"). Then "For agents" with the level.

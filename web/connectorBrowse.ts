@@ -56,15 +56,16 @@ export const filtersOn = (f: Filters) => f.source.length + f.kind.length + f.cat
 
 // The words of every app (the phones show the same; English keys, translated where they show).
 // Sources are data and neutral: the filter's chips and the badges come from the keys of the answer's `facets.source`;
-// this map only gives the known ones their words, their one-line note and an order. No source is called tested or
+// this map only gives the known ones their words, a note that says how the source picks its entries (none when the
+// label says it all) and an order. No source is called tested or
 // checked, none gets a warning colour: every entry carries the same "No guarantee" line (`NO_GUARANTEE`).
 export type SourceInfo = { id: string; label: string; note: string };
 export const SOURCE_LABELS: Record<string, { label: string; note: string }> = {
-  dreamshift: { label: "Set up by Dreamshift", note: "Set up by Dreamshift: how this server signs in and runs here." }, // i18n-ignore
-  team: { label: "Your team", note: "Added by your team." }, // i18n-ignore
-  github: { label: "GitHub's MCP Registry", note: "From GitHub's MCP Registry. GitHub picks its entries (partners and the community) and sorts them by stars; it does not check them for security." }, // i18n-ignore
-  registry: { label: "Official MCP Registry", note: "From the official MCP Registry. Anyone can publish there; it only checks who owns the name." }, // i18n-ignore
-  url: { label: "Your address", note: "An address you added." }, // i18n-ignore
+  dreamshift: { label: "Set up by Dreamshift", note: "Dreamshift wrote how it signs in and runs here." }, // i18n-ignore
+  team: { label: "Your team", note: "" },
+  github: { label: "GitHub's MCP Registry", note: "GitHub picks these entries (partners and the community) and sorts them by stars; it does not check them for security." }, // i18n-ignore
+  registry: { label: "Official MCP Registry", note: "Anyone can publish there; it only checks who owns the name." }, // i18n-ignore
+  url: { label: "Your address", note: "" },
 };
 /** The line every detail sheet and connect form shows, whatever the source. */
 export const NO_GUARANTEE = "No guarantee: Dreamshift does not check connectors. Connect only what you trust."; // i18n-ignore
@@ -130,16 +131,16 @@ export function facetRows(dim: keyof Filters, facets: Facets | null, picked: str
 /** A picked sign-in filter "oauth" also asks for cimd (one row, "Sign-in"). */
 export const kindQuery = (f: Filters): Filters => (f.kind.includes("oauth") && !f.kind.includes("cimd") ? { ...f, kind: [...f.kind, "cimd"] } : f);
 
-export type ResultGroup = { id: "connected" | "main" | "registry"; title: string; entries: CatalogItem[] };
-/** The results in their groups: connected, then the rest in the server's order (by popularity), then the official MCP
+export type ResultGroup = { id: "main" | "registry"; title: string; entries: CatalogItem[] };
+/** The results in their groups: everything in the server's order (by popularity), a connected entry in its place
+ *  (the page lists what is connected above the catalog, so the catalog does not repeat it), then the official MCP
  *  Registry's entries (they come only with a search or when picked) in a group of their own. */
 export function groupResults(entries: CatalogItem[], searching: boolean): ResultGroup[] {
   const groups: ResultGroup[] = [
-    { id: "connected", title: "Connected", entries: [] }, // i18n-ignore
     { id: "main", title: searching ? "Results" : "Popular", entries: [] }, // i18n-ignore
     { id: "registry", title: "Official MCP Registry", entries: [] }, // i18n-ignore
   ];
-  for (const e of entries) groups[e.connected.length ? 0 : SEARCH_ONLY_SOURCES.has(sourceOf(e)) ? 2 : 1].entries.push(e);
+  for (const e of entries) groups[SEARCH_ONLY_SOURCES.has(sourceOf(e)) ? 1 : 0].entries.push(e);
   return groups.filter((g) => g.entries.length);
 }
 /** Stars, short: 950, 1.2k, 34k (the person's locale). */

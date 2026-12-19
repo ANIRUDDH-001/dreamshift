@@ -42,6 +42,7 @@ import {
 } from "./connectorBrowse.ts";
 import { I } from "./icons.tsx";
 import { Badge, Button, Chip, Count, Dialog, Notice, SearchEmpty, SearchField, Segmented, Shimmer, Skeleton, SkeletonRows } from "./ui.tsx";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./components/ui/dropdown-menu.tsx";
 import { Embedded } from "./surface.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Label } from "./components/ui/label.tsx";
@@ -74,7 +75,8 @@ export function ConnectorLogo({ name, entry }: { name: string; entry?: CatalogEn
   return <Logo src={e ? logoOf(e) : null} title={e?.title ?? name} />;
 }
 
-const KIND_ICON: Record<string, ReactNode> = { oauth: <I.globe />, cimd: <I.globe />, key: <I.key />, "oauth-app": <I.apps />, account: <I.account />, none: <I.ban /> };
+/** The icon of each category's chip (the same as the list had before; a category without one shows its name only). */
+const CATEGORY_ICON: Record<string, string> = { work: "message", tasks: "check", code: "code", cloud: "server", sales: "people", money: "tag", data: "gauge", design: "pencil", web: "globe", auto: "repeat" };
 const LEVELS: { value: FormValues["level"]; label: string; tip: string }[] = [
   { value: "free", label: "Fills at once", tip: "Your agents use it without asking you" }, // i18n-ignore
   { value: "approval", label: "Asks you", tip: "Each chat asks you first, on your phone (face or fingerprint)" }, // i18n-ignore
@@ -251,65 +253,64 @@ export function ConnectorCatalog({
   };
 
   const setF = (dim: keyof Filters, value: string) => setFilters((f) => toggleFilter(f, dim, value));
-  const filterBlock = (dim: keyof Filters, title: string) => {
+  // Categories: one at a time, like the groups of a list ("All" shows every one).
+  const setCategory = (id: string | null) => setFilters((f) => ({ ...f, category: id && !f.category.includes(id) ? [id] : [] }));
+  const categories = facetRows("category", facets, filters.category);
+  const allCount = categories.reduce((n, r) => n + r.n, 0);
+
+  /** Source and Sign-in: a chip that opens a menu of its values with their counts (several may be picked). */
+  const filterMenu = (dim: "source" | "kind", title: string) => {
     const rows = facetRows(dim, facets, filters[dim]);
     if (!rows.length) return null;
-    const label = (id: string, l: string) => (dim === "category" ? tr(categoryLabel(id)) : dim === "kind" ? tr(kindInfo(id).label) : tr(l));
+    const label = (id: string, l: string) => (dim === "kind" ? tr(kindInfo(id).label) : tr(l));
+    const picked = filters[dim];
+    const one = picked.length === 1 ? rows.find((r) => r.id === picked[0]) : null;
     return (
-      <div className="cc-fgroup" role="group" aria-label={title}>
-        <span className="cc-fh">{title}</span>
-        {rows.map((r) => (
-          <Chip key={r.id} on={filters[dim].includes(r.id)} size="sm" className="cc-fchip" onClick={() => setF(dim, r.id)}>
-            <span className="cc-fname">{label(r.id, r.label)}</span>
-            <Count>{fmt(r.n)}</Count>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Chip className={`cc-fmenu ${picked.length ? "on" : ""}`} aria-label={title}>
+            <span>{one ? label(one.id, one.label) : title}</span>
+            {picked.length > 1 && <Count>{picked.length}</Count>}
+            <I.chevronDown />
           </Chip>
-        ))}
-      </div>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="cc-fmenu-list" aria-label={title}>
+          {rows.map((r) => (
+            <DropdownMenuCheckboxItem key={r.id} checked={picked.includes(r.id)} onSelect={(ev) => ev.preventDefault()} onCheckedChange={() => setF(dim, r.id)}>
+              <span className="cc-fname">{label(r.id, r.label)}</span>
+              <Count>{fmt(r.n)}</Count>
+            </DropdownMenuCheckboxItem>
+          ))}
+          {picked.length > 0 && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => setFilters((f) => ({ ...f, [dim]: [] }))}>{tr("Clear")}</DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     );
   };
-
-  const sourceBadge = (e: CatalogItem) => {
-    const s = sourceInfo(e);
-    return (
-      <Badge tone="neutral" size="sm">
-        {tr(s.label)}
-      </Badge>
-    );
-  };
-  const who = (e: CatalogItem) => e.publisher?.domain ?? e.publisher?.name ?? "";
-  const tools = (e: CatalogItem) => (e.tools !== null ? (e.tools === 1 ? tr("1 tool") : tr("{n} tools", { n: e.tools })) : "");
 
   const row = (e: CatalogItem) => {
-    const kind = kindInfo(e.auth.kind);
+    const on = e.connected.length > 0 && !e.accounts;
     return (
       <div className="mrow cc-row" key={e.id}>
         <div className="mrow-main">
           <Button variant="ghost" className="cc-open" onClick={() => setSheet({ e, form: false })} tip={tr("Details")}>
             <Logo src={e.icon} title={e.title} />
             <span className="cc-text">
-              <span className="cc-line1">
-                <b>{e.title}</b>
-              </span>
-              <span className="cc-sub">
-                <span className="cc-src">{tr(sourceInfo(e).label)}</span>
-                {[who(e), e.about].filter(Boolean).map((t) => ` · ${t}`).join("")}
-              </span>
+              <b>{e.title}</b>
+              {e.about && <span className="cc-sub">{e.about}</span>}
             </span>
           </Button>
-          <span className="cc-meta">
-            <span className="cc-how" data-tip={tr(kind.about)}>
-              {KIND_ICON[e.auth.kind] ?? <I.info />}
-              <span>{tr(kind.label)}</span>
-            </span>
-            {e.tools !== null && <span className="cc-tools">{tools(e)}</span>}
-            {typeof e.stars === "number" && <Stars n={e.stars} />}
-          </span>
-          {e.connected.length && !e.accounts ? (
+          {typeof e.stars === "number" && <Stars n={e.stars} />}
+          {on ? (
             <span className="cc-on" data-tip={e.connected.join(", ")}>
-              <I.check /> {tr("Connected")}
+              <Badge tone="ok" size="sm">{tr("Connected")}</Badge>
             </span>
           ) : (
-            <Button busy={busy === e.id} variant={e.connected.length ? "outline" : "primary"} size="sm" className="cc-connect" disabled={!!busy} onClick={() => quick(e)} tip={e.connected.length ? tr("Connect another account") : tr(kind.about)}>
+            <Button busy={busy === e.id} variant="outline" size="sm" className="cc-connect" disabled={!!busy} onClick={() => quick(e)} tip={e.connected.length ? tr("Connect another account") : undefined}>
               {busy === e.id ? tr("Connecting…") : e.connected.length ? tr("Add account") : tr("Connect")}
             </Button>
           )}
@@ -321,9 +322,9 @@ export function ConnectorCatalog({
 
   const groups = groupResults(list.entries, !!query);
   const first = loading && !page;
-  const featured = list.page?.featured ?? [];
-  const total = list.page?.total ?? 0;
-  const resultCount = page ? (total === 1 ? tr("1 connector") : tr("{n} connectors", { n: fmt(total) })) : "";
+  // What is connected is listed above the catalog already: Featured offers only what is left.
+  const featured = (list.page?.featured ?? []).filter((e) => !e.connected.length);
+  const searchable = facets ? Object.values(facets.source).reduce((a, b) => a + b, 0) : 0;
 
   return (
     <div className="cc cc-list" ref={box}>
@@ -347,16 +348,18 @@ export function ConnectorCatalog({
             spellCheck={false}
             aria-label={tr("Paste an address or a manifest")}
           />
-          <Button variant="primary" size="sm" busy={!!busy && busy === (paste ?? "").trim()} disabled={!isAddress(paste) || !!busy} onClick={addAddress} kbd="↵">
+          <Button variant="primary" busy={!!busy && busy === (paste ?? "").trim()} disabled={!isAddress(paste) || !!busy} onClick={addAddress} kbd="↵">
             {tr("Add")}
           </Button>
           {note && note.entry === (paste ?? "").trim() && <RowNoteLine note={note} />}
         </div>
       )}
       {(first || featured.length > 0) && !query && !filtersOn(filters) && (
-        <div className="cc-featured" aria-label={tr("Featured")}>
-          <span className="cc-fh">{tr("Featured")}</span>
-          <span className="cc-fwhy">{tr("Picked by Dreamshift from the most used MCP servers worldwide.")}</span>
+        <section className="cc-featured" aria-label={tr("Featured")}>
+          <div className="cc-fhead">
+            <span className="cc-fh">{tr("Featured")}</span>
+            <span className="cc-fwhy">{tr("Picked by Dreamshift from the most used MCP servers worldwide.")}</span>
+          </div>
           <div className="cc-strip">
             {first
               ? Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="cc-tile sk" />)
@@ -364,74 +367,79 @@ export function ConnectorCatalog({
                   <Button key={e.id} variant="ghost" className="cc-tile" onClick={() => setSheet({ e, form: !e.connected.length })} tip={e.about}>
                     <Logo src={e.icon} title={e.title} big />
                     <span className="cc-tile-name">{e.title}</span>
-                    <span className="cc-tile-sub">{e.connected.length ? <><I.check /> {tr("Connected")}</> : tr(kindInfo(e.auth.kind).label)}</span>
                   </Button>
                 ))}
           </div>
-        </div>
+        </section>
       )}
-      <div className="cc-bar">
-        <SearchField
-          size="sm"
-          className="cc-search"
-          ref={searchRef}
-          value={q}
-          onChange={setQ}
-          placeholder={facets ? tr("Search {n} connectors", { n: fmt(Object.values(facets.source).reduce((a, b) => a + b, 0)) }) : tr("Search connectors")}
-          label={tr("Search connectors")}
-          shortcut="/"
-        />
-        <span className="cc-total" role="status">
-          {loading ? <Shimmer>{page ? resultCount : tr("Loading…")}</Shimmer> : resultCount}
-        </span>
-      </div>
+      <SearchField
+        size="sm"
+        className="cc-search"
+        ref={searchRef}
+        value={q}
+        onChange={setQ}
+        placeholder={searchable ? tr("Search {n} connectors", { n: fmt(searchable) }) : tr("Search connectors")}
+        label={tr("Search connectors")}
+        shortcut="/"
+      />
       {page?.indexing && (
-        <Notice inline tone="info">
+        <Notice inline tone="neutral">
           {tr("The MCP Registry is still loading on this server: the list grows by itself.")}
         </Notice>
       )}
       {page?.warning && <Notice inline tone="warn">{page.warning}</Notice>}
       {error && <Notice inline tone="danger">{error}</Notice>}
-      <div className={`cc-body ${wide ? "wide" : "narrow"}`}>
-        <div className="cc-filters" aria-label={tr("Filters")}>
-          {first ? (
-            <SkeletonRows variant="settings" rows={wide ? 6 : 2} label={tr("Loading…")} />
-          ) : (
-            <>
-              {filterBlock("source", tr("Source"))}
-              {filterBlock("kind", tr("Sign-in"))}
-              {filterBlock("category", tr("Category"))}
-              {filtersOn(filters) > 0 && (
-                <Button variant="ghost" size="sm" className="cc-fclear" onClick={() => setFilters(NO_FILTERS)}>
-                  {tr("Clear filters")}
-                </Button>
-              )}
-            </>
-          )}
-        </div>
-        <div className="cc-results">
-          {first && (
-            <div className="mgroup">
-              <SkeletonRows variant="settings" rows={5} label={tr("Loading…")} leading="icon" trailing="button" />
-            </div>
-          )}
-          {groups.map((g) => (
-            <div className={`mgroup cc-group-${g.id}`} key={g.id} aria-label={tr(g.title)}>
-              <div className="cc-group">
-                <span>{tr(g.title)}</span>
-              </div>
-              {g.entries.map(row)}
-            </div>
-          ))}
-          {!loading && list.page && !list.entries.length && (query ? <SearchEmpty query={query} things={tr("connectors")} onClear={() => setQ("")} /> : <div className="mrow muted">{tr("No connector matches these filters.")}</div>)}
-          {list.page?.next && (
-            <div className="cc-more">
-              <Button size="sm" busy={list.more} onClick={list.loadMore}>
-                {tr("Show {n} more", { n: fmt(list.page.total - list.entries.length) })}
-              </Button>
-            </div>
-          )}
-        </div>
+      {/* One row: the categories as chips with counts, then Source and Sign-in as menus. Wraps when wide, scrolls
+          sideways when narrow. */}
+      <div className={`cc-filters ${wide ? "wide" : "narrow"}`} role="toolbar" aria-label={tr("Filters")}>
+        {first ? (
+          <Skeleton className="cc-filters-sk" />
+        ) : (
+          <>
+            <span className="cc-fcats">
+            <Chip className="cc-fchip" on={!filters.category.length} onClick={() => setCategory(null)}>
+              <span>{tr("All")}</span>
+              <Count>{fmt(allCount)}</Count>
+            </Chip>
+            {categories.map((r) => {
+              const Ico = CATEGORY_ICON[r.id] ? (I[CATEGORY_ICON[r.id] as keyof typeof I] as () => ReactNode) : null;
+              return (
+                <Chip key={r.id} className="cc-fchip" on={filters.category.includes(r.id)} onClick={() => setCategory(r.id)}>
+                  {Ico && <Ico />}
+                  <span>{tr(categoryLabel(r.id))}</span>
+                  <Count>{fmt(r.n)}</Count>
+                </Chip>
+              );
+            })}
+            </span>
+            <span className="cc-fmenus">
+              {filterMenu("source", tr("Source"))}
+              {filterMenu("kind", tr("Sign-in"))}
+            </span>
+          </>
+        )}
+      </div>
+      <div className="cc-results">
+        {first && (
+          <div className="mgroup">
+            <SkeletonRows variant="settings" rows={5} label={tr("Loading…")} leading="icon" trailing="button" />
+          </div>
+        )}
+        {!first && loading && <Shimmer className="cc-loading">{tr("Loading…")}</Shimmer>}
+        {groups.map((g) => (
+          <div className={`mgroup cc-group-${g.id}`} key={g.id} aria-label={tr(g.title)}>
+            <div className="cc-group">{tr(g.title)}</div>
+            {g.entries.map(row)}
+          </div>
+        ))}
+        {!loading && list.page && !list.entries.length && (query ? <SearchEmpty query={query} things={tr("connectors")} onClear={() => setQ("")} /> : <div className="mrow muted">{tr("No connector matches these filters.")}</div>)}
+        {list.page?.next && (
+          <div className="cc-more">
+            <Button size="sm" busy={list.more} onClick={list.loadMore}>
+              {tr("Show {n} more", { n: fmt(list.page.total - list.entries.length) })}
+            </Button>
+          </div>
+        )}
       </div>
       {sheet && (
         <CatalogSheet
@@ -447,8 +455,6 @@ export function ConnectorCatalog({
           onClose={() => setSheet(null)}
           onConnect={(v) => connect(sheet.e, v)}
           onAgent={agent(sheet.e)}
-          badge={sourceBadge(sheet.e)}
-          tools={tools(sheet.e)}
         />
       )}
     </div>
@@ -466,10 +472,11 @@ function Stars({ n }: { n: number }) {
 }
 
 /** Where the entry comes from, and the same "No guarantee" line for every source (sheet and connect form). */
-function SourceNote({ note }: { note: string }) {
+function SourceNote({ note, extra }: { note: string; extra?: string }) {
   const tr = useT();
   return (
     <Notice inline tone="neutral" className="cc-source-note">
+      {extra && <span>{extra}</span>}
       {note && <span>{tr(note)}</span>}
       <span>{tr(NO_GUARANTEE)}</span>
     </Notice>
@@ -496,6 +503,14 @@ function RowNoteLine({ note }: { note: RowNote }) {
   );
 }
 
+/** A name from a manifest made readable ("REGION_ID" → "Region id"); the raw name stays out of sight. */
+const readable = (name: string) => {
+  const s = name.replace(/[_-]+/g, " ").trim().toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+/** A key field's label: its own, else "API key" when it is the only one, else its name made readable. */
+const keyLabel = (k: { name: string; label?: string }, count: number, tr: (s: string) => string) => k.label || (count === 1 ? tr("API key") : readable(k.name));
+
 /** One entry: what it is and where it comes from, and its connect form (built from its manifest only). */
 function CatalogSheet({
   e,
@@ -509,8 +524,6 @@ function CatalogSheet({
   onClose,
   onConnect,
   onAgent,
-  badge,
-  tools,
 }: {
   e: CatalogItem;
   form: boolean;
@@ -523,14 +536,13 @@ function CatalogSheet({
   onClose: () => void;
   onConnect: (v: FormValues) => void;
   onAgent?: () => void;
-  badge: ReactNode;
-  tools: string;
 }) {
   const tr = useT();
   const spec = formOf(e);
   const [v, setV] = useState<FormValues>(() => emptyForm(e, startLevel(e, approval)));
   const [redirect, setRedirect] = useState<string | null>(null);
   const where = whereItRuns(e);
+  const publisher = [e.publisher?.name, e.publisher?.domain].filter(Boolean).join(" · ");
   const src = sourceInfo(e);
   const kind = kindInfo(e.auth.kind);
   // An OAuth app of the person's own names where the sign-in comes back to: the same address the sign-in uses.
@@ -569,47 +581,37 @@ function CatalogSheet({
           <Logo src={e.icon} title={e.title} big />
           <div className="cc-sheet-title">
             <h2>{e.title}</h2>
-            <span className="cc-sub">{[e.publisher?.name, e.publisher?.domain].filter(Boolean).join(" · ") || e.id}</span>
+            {publisher && <span className="cc-sub">{publisher}</span>}
           </div>
-          {badge}
         </div>
         {e.about && <p className="cc-about">{e.about}</p>}
-        <SourceNote note={src.note} />
+        {/* One idea per row; the publisher is already under the title. */}
         <dl className="cc-kv">
-          <dt>{tr("Publisher")}</dt>
-          <dd>{[e.publisher?.name, e.publisher?.domain].filter(Boolean).join(", ") || tr("Not stated")}</dd>
+          {!publisher && (
+            <>
+              <dt>{tr("Publisher")}</dt>
+              <dd>{tr("Not stated")}</dd>
+            </>
+          )}
           <dt>{tr("Source")}</dt>
-          <dd>{tr(src.label)}{e.registryName ? ` · ${e.registryName}` : ""}</dd>
+          <dd>{tr(src.label)}</dd>
           {where && (
             <>
               <dt>{tr("Runs")}</dt>
-              <dd>{where.remote ? tr("On {host}", { host: where.text }) : tr("On your connectors' side: {what}", { what: where.text })}</dd>
+              <dd>{where.remote ? tr("On {host}", { host: where.text }) : tr("On this side: {what}", { what: where.text })}</dd>
             </>
           )}
           <dt>{tr("Sign-in")}</dt>
-          <dd>{tr(kind.label)} · {tr(kind.about)}</dd>
-          {tools && (
-            <>
-              <dt>{tr("Tools")}</dt>
-              <dd>{tools}</dd>
-            </>
-          )}
+          <dd>{tr(kind.about)}</dd>
           {typeof e.stars === "number" && (
             <>
               <dt>{tr("Stars")}</dt>
-              <dd>{tr("{n} stars on GitHub", { n: e.stars.toLocaleString(uiLocale()) })}</dd>
+              <dd>{tr("{n} on GitHub", { n: starsText(e.stars, uiLocale()) })}</dd>
             </>
           )}
           <dt>{tr("Category")}</dt>
           <dd>{tr(categoryLabel(e.category))}</dd>
-          {e.connected.length > 0 && (
-            <>
-              <dt>{tr("Connected")}</dt>
-              <dd>{e.connected.join(", ")}</dd>
-            </>
-          )}
         </dl>
-        {e.note && <Notice inline tone="neutral">{e.note}</Notice>}
         {form && (
           <div className="cc-form td-enter" aria-label={tr("Connect {name}", { name: e.title })}>
             {spec.account &&
@@ -662,7 +664,7 @@ function CatalogSheet({
             {spec.keys.map((k, i) =>
               field(
                 fid(`key-${k.name}`),
-                k.label || k.name,
+                keyLabel(k, spec.keys.length, tr),
                 <Input
                   id={fid(`key-${k.name}`)}
                   type="password"
@@ -670,7 +672,7 @@ function CatalogSheet({
                   autoFocus={i === 0 && !spec.account && !spec.email && !spec.clientApp}
                   onChange={(ev) => setV({ ...v, keys: { ...v.keys, [k.name]: ev.target.value } })}
                   onKeyDown={enter}
-                  placeholder={k.name}
+                  placeholder={tr("Paste the key")}
                   autoComplete="off"
                 />,
                 <>
@@ -688,14 +690,14 @@ function CatalogSheet({
             {spec.vars.map((x, i) =>
               field(
                 fid(`var-${x.name}`),
-                `${x.label || x.name}${x.required ? "" : ` (${tr("optional")})`}`,
+                `${x.label || readable(x.name)}${x.required ? "" : ` (${tr("optional")})`}`,
                 <Input
                   id={fid(`var-${x.name}`)}
                   value={v.vars[x.name] ?? ""}
                   autoFocus={i === 0 && !spec.keys.length && !spec.account && !spec.email && !spec.clientApp}
                   onChange={(ev) => setV({ ...v, vars: { ...v.vars, [x.name]: ev.target.value } })}
                   onKeyDown={enter}
-                  placeholder={x.default ?? x.name}
+                  placeholder={x.default ?? undefined}
                   spellCheck={false}
                   autoComplete="off"
                 />,
@@ -719,11 +721,18 @@ function CatalogSheet({
             </div>
             {missing && (
               <Notice inline tone="warn">
-                {tr("Still needed: {what}", { what: [...missing.keys, ...missing.vars, ...(missing.clientId ? [tr("Client id")] : [])].join(", ") })}
+                {tr("Still needed: {what}", {
+                  what: [
+                    ...missing.keys.map((n) => keyLabel(spec.keys.find((k) => k.name === n) ?? { name: n }, spec.keys.length, tr)),
+                    ...missing.vars.map((n) => spec.vars.find((x) => x.name === n)?.label || readable(n)),
+                    ...(missing.clientId ? [tr("Client id")] : []),
+                  ].join(", "),
+                })}
               </Notice>
             )}
           </div>
         )}
+        <SourceNote note={src.note} extra={e.note} />
         {error && (
           <div className="cc-error">
             <Notice inline tone="danger">{error}</Notice>
@@ -740,7 +749,7 @@ function CatalogSheet({
             {tr("Close")}
           </Button>
           {onAgent && (
-            <Button onClick={onAgent} tip={tr("A Dreamshift chat connects it for you, step by step")}>
+            <Button variant="ghost" onClick={onAgent} tip={tr("A Dreamshift chat connects it for you, step by step")}>
               {tr("Do it for me")}
             </Button>
           )}
