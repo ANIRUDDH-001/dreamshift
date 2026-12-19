@@ -75,8 +75,9 @@ final class ConnectorCatalogTests: XCTestCase {
     func testGroupsPutTheOfficialRegistryLast() throws {
         let a = try JSONDecoder().decode(CatalogAnswer.self, from: Data(answer.utf8))
         let groups = CatalogRules.grouped(a.entries)
-        XCTAssertEqual(groups.map(\.group), [.connected, .main, .registry])
-        XCTAssertEqual(groups.map { $0.entries.map(\.name) }, [["linear"], ["maps", "weather"], ["notes"]])
+        // No group of its own for connected entries: they stay in place (the page lists them above).
+        XCTAssertEqual(groups.map(\.group), [.main, .registry])
+        XCTAssertEqual(groups.map { $0.entries.map(\.name) }, [["linear", "maps", "weather"], ["notes"]])
         XCTAssertEqual(CatalogRules.groupTitle(.main, searching: false), "Popular")
         XCTAssertEqual(CatalogRules.groupTitle(.main, searching: true), "Results")
         XCTAssertEqual(CatalogRules.groupTitle(.registry, searching: true), "Official MCP Registry")

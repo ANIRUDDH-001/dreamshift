@@ -685,7 +685,7 @@ struct LoginsView: View {
 
     /// Connect from a catalog row (an entry set up by Dreamshift or the team that asks for nothing): at once, at
     /// "Fills at once"; what it still needs opens its sheet.
-    private func connectAtOnce(_ e: CatalogEntry) async {
+    private func connectAtOnce(_ e: ConnectorEntry) async {
         guard let api = store.api, busy == nil else { return }
         busy = "add:\(e.id)"
         defer { busy = nil }
@@ -721,7 +721,7 @@ struct LoginsView: View {
 
     /// Do it for me: the same agent brief as the web's (GET /api/connectors/prompt); a new chat connects it with the
     /// person and opens (the task list closes Settings, like a tapped notification).
-    private func doItForMe(_ e: CatalogEntry) async {
+    private func doItForMe(_ e: ConnectorEntry) async {
         guard let api = store.api else { return }
         busy = "connect:\(e.id)"
         defer { busy = nil }
@@ -737,7 +737,7 @@ struct LoginsView: View {
 
     /// The agent's brief for an entry the server has none for (a registry entry, a pasted address): built from the
     /// entry alone, the same for every service.
-    static func brief(_ e: CatalogEntry) -> String {
+    static func brief(_ e: ConnectorEntry) -> String {
         let keys = e.auth.keys.map(\.name).joined(separator: ", ")
         var lines = ["Connect \(e.title) as a connector for all my agents: `taskdesk add \(e.id)`."] // i18n-ignore: agent brief
         if !keys.isEmpty {

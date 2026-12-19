@@ -3,8 +3,9 @@ import SwiftUI
 // Settings › Connectors › Connect a service on the phone (docs/connectors-catalog.md, "The Connectors page"; design
 // option 2, "list with filters", its filters as chips; the web's web/ConnectorCatalog.tsx): Featured tiles, a search
 // over the whole catalog with its total and paging, filter chips for source, sign-in kind and category with their
-// counts, the results grouped (Connected, Popular or Results, then the official MCP Registry with a search), and an
-// entry's detail sheet with where it comes from, "No guarantee" and the connect form built from its `auth` and `vars`.
+// counts (categories as chips, Source and Sign-in as menus), the results grouped (Popular or Results, then the official
+// MCP Registry with a search), and an entry's detail sheet with the connect form built from its `auth` and `vars`, where
+// the entry comes from and "No guarantee".
 // The page around it (Needs you, Connected) is LoginsView.
 
 /// The catalog's state on the Connectors page: the search, the picked filters, the pages loaded so far.
@@ -18,9 +19,9 @@ final class CatalogModel: ObservableObject {
     @Published var category: Set<String> = []
     /// The first page of the current search (its total, counts and state).
     @Published private(set) var answer: CatalogAnswer?
-    @Published private(set) var entries: [CatalogEntry] = []
+    @Published private(set) var entries: [ConnectorEntry] = []
     /// The featured entries of the first page without a search (kept while the person searches).
-    @Published private(set) var featured: [CatalogEntry] = []
+    @Published private(set) var featured: [ConnectorEntry] = []
     @Published private(set) var next: String?
     @Published private(set) var loading = false
     @Published private(set) var loadingMore = false
@@ -85,12 +86,12 @@ final class CatalogModel: ObservableObject {
     }
 
     /// An entry of what is loaded (the demo's shots open one by its id).
-    func entry(_ id: String) -> CatalogEntry? { (entries + featured).first { $0.id == id } }
+    func entry(_ id: String) -> ConnectorEntry? { (entries + featured).first { $0.id == id } }
 }
 
 /// What the detail sheet opens with: the entry, and what Connect said was missing (a pasted address).
 struct CatalogOpen: Identifiable {
-    var entry: CatalogEntry
+    var entry: ConnectorEntry
     var missing: ConnectMissing? = nil
     var id: String { entry.id }
 }
@@ -101,9 +102,9 @@ struct CatalogSections: View {
     @ObservedObject var model: CatalogModel
     /// The entry Connect runs for from its row (one tap), if any.
     var busy: String?
-    let open: (CatalogEntry) -> Void
+    let open: (ConnectorEntry) -> Void
     /// Connect from the row: only for an entry set up here that asks for nothing (`CatalogRules.oneTap`).
-    let connect: (CatalogEntry) -> Void
+    let connect: (ConnectorEntry) -> Void
     let paste: () -> Void
 
     var body: some View {
@@ -111,21 +112,17 @@ struct CatalogSections: View {
             featuredRow.id("catalog")
             SearchField(text: $model.query, prompt: model.everything > 0 ? tr("Search {n} connectors", ["n": model.everything.formatted()]) : tr("Search connectors"))
                 .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
-            filterRows
+            filterRow
             if model.answer?.indexing == true {
                 ShimmerText(tr("The MCP Registry is still loading on this server: the list grows by itself."), font: .footnote)
             }
             if let w = model.answer?.warning { Text(w).font(.footnote).foregroundStyle(Palette.inkMuted) }
             if let e = model.error { Text(e).font(.footnote).foregroundStyle(Palette.danger) }
             Button(action: paste) {
-                Label(tr("Paste an address or a manifest"), systemImage: "link.badge.plus").foregroundStyle(Palette.ink)
+                Label(tr("Paste an address or a manifest"), systemImage: "link").foregroundStyle(Palette.ink)
             }
         } header: {
             Text(tr(SettingsTree.Connectors.connectService))
-        } footer: {
-            if let a = model.answer {
-                Text(a.total == 1 ? tr("1 connector") : tr("{n} connectors", ["n": a.total.formatted()]))
-            }
         }
         results
     }
@@ -134,9 +131,9 @@ struct CatalogSections: View {
 
     @ViewBuilder private var featuredRow: some View {
         if !model.featured.isEmpty || model.answer == nil {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(tr("Featured")).font(.caption.weight(.semibold)).foregroundStyle(Palette.inkFaint)
-                Text(tr("Picked by Dreamshift from the most used MCP servers worldwide.")).font(.caption2).foregroundStyle(Palette.inkFaint)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tr("Featured")).font(.footnote.weight(.semibold)).foregroundStyle(Palette.ink)
+                Text(tr("Picked by Dreamshift from the most used MCP servers worldwide.")).font(.caption).foregroundStyle(Palette.inkFaint)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 12) {
                         if model.featured.isEmpty {
@@ -152,24 +149,18 @@ struct CatalogSections: View {
                                 Button { open(e) } label: {
                                     VStack(spacing: 6) {
                                         ConnectorIcon(path: e.icon, title: e.title, side: 46)
-                                            .overlay(alignment: .bottomTrailing) {
-                                                if e.isConnected {
-                                                    Image(systemName: "checkmark.circle.fill").font(.footnote).foregroundStyle(Palette.live)
-                                                        .background(Circle().fill(Palette.surface)).offset(x: 4, y: 4)
-                                                }
-                                            }
                                         Text(e.title).font(.caption2).foregroundStyle(Palette.ink).lineLimit(1)
                                     }
                                     .frame(width: 64)
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(PressableStyle())
-                                .accessibilityLabel(e.isConnected ? "\(e.title), \(tr("Connected"))" : e.title)
+                                .accessibilityLabel(e.title)
                             }
                         }
                     }
-                    .padding(.top, 4)
-                    .padding(.vertical, 2)
+                    .padding(.top, 8)
+                    .padding(.bottom, 2)
                 }
             }
             .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 8, trailing: 0))
@@ -178,14 +169,28 @@ struct CatalogSections: View {
 
     // MARK: Filters
 
-    @ViewBuilder private var filterRows: some View {
+    /// One row: the categories as chips with their counts, then two menus, Source and Sign-in (native menus with
+    /// their counts), so the filters never take three rows.
+    @ViewBuilder private var filterRow: some View {
         if let f = model.answer?.facets {
-            chipRow(tr("Source##catalog"), CatalogRules.chips(f.source, order: CatalogRules.sources, picked: model.source), picked: model.source,
-                    label: { tr(CatalogRules.sourceLabel($0)) }) { model.toggle(.source, $0) }
-            chipRow(tr("Sign-in"), CatalogRules.kindChips(f.kind, picked: model.kind), picked: model.kind,
-                    label: { tr(CatalogRules.kindLabel($0)) }) { model.toggle(.kind, $0) }
-            chipRow(tr("Category"), CatalogRules.chips(f.category, order: CatalogRules.categories, picked: model.category), picked: model.category,
-                    label: { tr(CatalogRules.categoryLabel($0)) }) { model.toggle(.category, $0) }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(CatalogRules.chips(f.category, order: CatalogRules.categories, picked: model.category)) { c in
+                        Chip(on: model.category.contains(c.value), size: .sm, action: {
+                            Haptics.selection()
+                            model.toggle(.category, c.value)
+                        }) {
+                            ChipText(text: tr(CatalogRules.categoryLabel(c.value)), count: c.count, on: model.category.contains(c.value))
+                        }
+                    }
+                    menu(tr("Source##catalog"), CatalogRules.chips(f.source, order: CatalogRules.sources, picked: model.source), picked: model.source,
+                         label: { tr(CatalogRules.sourceLabel($0)) }) { model.toggle(.source, $0) }
+                    menu(tr("Sign-in"), CatalogRules.kindChips(f.kind, picked: model.kind), picked: model.kind,
+                         label: { tr(CatalogRules.kindLabel($0)) }) { model.toggle(.kind, $0) }
+                }
+                .padding(.vertical, 1)
+            }
+            .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 0))
         } else {
             HStack(spacing: 6) {
                 ForEach(0..<4, id: \.self) { i in Skeleton(width: i == 0 ? 44 : 76, height: 28, radius: 14) }
@@ -193,23 +198,27 @@ struct CatalogSections: View {
         }
     }
 
-    private func chipRow(_ title: String, _ chips: [CatalogRules.Chip], picked: Set<String>, label: @escaping (String) -> String,
-                         toggle: @escaping (String) -> Void) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                Text(title).font(.caption.weight(.semibold)).foregroundStyle(Palette.inkFaint)
-                ForEach(chips) { c in
-                    Chip(on: picked.contains(c.value), size: .sm, action: {
-                        Haptics.selection()
-                        toggle(c.value)
-                    }) {
-                        ChipText(text: label(c.value), count: c.count, on: picked.contains(c.value))
-                    }
+    private func menu(_ title: String, _ chips: [CatalogRules.Chip], picked: Set<String>, label: @escaping (String) -> String,
+                      toggle: @escaping (String) -> Void) -> some View {
+        Menu {
+            ForEach(chips) { c in
+                Toggle(isOn: Binding(get: { picked.contains(c.value) }, set: { _ in
+                    Haptics.selection()
+                    toggle(c.value)
+                })) {
+                    Text(label(c.value))
+                    Text(c.count.formatted())
                 }
             }
-            .padding(.vertical, 1)
+        } label: {
+            HStack(spacing: 4) {
+                ChipText(text: title, count: picked.isEmpty ? nil : picked.count, on: !picked.isEmpty)
+                Image(systemName: "chevron.down").iconSize(.small, weight: .semibold)
+            }
+            .chipLook(on: !picked.isEmpty, size: .sm)
         }
-        .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 0))
+        .menuOrder(.fixed)
+        .accessibilityLabel(title)
     }
 
     // MARK: Results
@@ -252,11 +261,11 @@ struct CatalogSections: View {
     }
 }
 
-/// One result: icon, title (with its stars when the source says), then its source as plain words, publisher, sign-in
-/// kind and tool count; on the right Connect (Add account for a connected one with accounts, else Connected). The
-/// row opens the detail sheet; Connect goes at once only for an entry set up here that asks for nothing.
+/// One result: icon, title and the entry's own line (`about`); on the right its stars, quiet, and Connect, or a
+/// quiet Connected mark. The row opens the detail sheet; Connect goes at once only for an entry set up here that asks
+/// for nothing (`CatalogRules.oneTap`), every other one opens the sheet.
 struct CatalogRow: View {
-    let entry: CatalogEntry
+    let entry: ConnectorEntry
     var busy = false
     let open: () -> Void
     let connect: () -> Void
@@ -266,54 +275,44 @@ struct CatalogRow: View {
             Button(action: open) {
                 HStack(spacing: 10) {
                     ConnectorIcon(path: entry.icon, title: entry.title, side: 30)
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text(entry.title).font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1)
-                            if let n = entry.stars {
-                                Label(CatalogRules.starsText(n), systemImage: "star").font(.caption2).foregroundStyle(Palette.inkFaint)
-                                    .labelStyle(.titleAndIcon).lineLimit(1)
-                                    .accessibilityLabel(tr("{n} stars on GitHub", ["n": n.formatted()]))
-                            }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.title).font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1)
+                        if !entry.about.isEmpty {
+                            Text(entry.about).font(.caption).foregroundStyle(Palette.inkMuted).lineLimit(1)
                         }
-                        Text(meta).font(.caption).foregroundStyle(Palette.inkMuted).lineLimit(1)
                     }
                     Spacer(minLength: 4)
+                    if let n = entry.stars {
+                        Label(CatalogRules.starsText(n), systemImage: "star").font(.caption2).foregroundStyle(Palette.inkFaint)
+                            .labelStyle(.titleAndIcon).lineLimit(1).fixedSize()
+                            .accessibilityLabel(tr("{n} stars on GitHub", ["n": n.formatted()]))
+                    }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())
-            if entry.isConnected && !entry.accounts {
-                Badge(tr("Connected"), tone: .ok, size: .sm)
+            if entry.isConnected {
+                Text(tr("Connected")).font(.caption).foregroundStyle(Palette.inkMuted)
             } else {
-                Button(action: connect) {
-                    Text(entry.isConnected ? tr("Add account") : tr("Connect"))
-                }
-                .buttonStyle(InkButtonStyle(small: true))
-                .busy(busy)
+                Button(action: connect) { Text(tr("Connect")) }
+                    .buttonStyle(InkButtonStyle(small: true))
+                    .busy(busy)
             }
         }
     }
-
-    private var meta: String {
-        var parts = [tr(CatalogRules.sourceLabel(entry.facet))]
-        if let p = entry.publisher?.name ?? entry.publisher?.domain, !p.isEmpty { parts.append(p) }
-        parts.append(tr(CatalogRules.kindLabel(entry.auth.kind)))
-        if let n = entry.tools { parts.append(n == 1 ? tr("1 tool") : tr("{count} tools", ["count": "\(n)"])) }
-        return parts.joined(separator: " · ")
-    }
 }
 
-/// An entry's detail sheet: who publishes it, where it comes from and runs, how it signs in, its tools and stars, and
-/// where its source comes from with the same "No guarantee" line for every source; below, the connect form built only from its `auth` and `vars`, its level, and the two
-/// buttons: Connect (POST /api/connectors/connect; what is missing comes back into the form) and Do it for me.
+/// An entry's detail sheet: who publishes it, where it comes from and runs, how it signs in, its tools and stars, its
+/// source's note with the same "No guarantee" line for every source; below, the connect form built only from its
+/// `auth` and `vars`, its level, and the two buttons: Connect (POST /api/connectors/connect; what is missing comes back into the form) and Do it for me.
 struct CatalogEntrySheet: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
     let open: CatalogOpen
     /// "Asks you" exists here (a shared server).
     var asksYou: Bool
-    let connected: (CatalogEntry, ConnectResult) -> Void
-    let doItForMe: (CatalogEntry) -> Void
+    let connected: (ConnectorEntry, ConnectResult) -> Void
+    let doItForMe: (ConnectorEntry) -> Void
 
     @State private var keys: [String: String] = [:]
     @State private var vars: [String: String] = [:]
@@ -329,14 +328,14 @@ struct CatalogEntrySheet: View {
     @State private var copied = false
     @State private var ready = false
 
-    private var entry: CatalogEntry { open.entry }
+    private var entry: ConnectorEntry { open.entry }
     private var kind: String { entry.auth.kind }
     private var needs: ConnectMissing.Names { missing?.missing ?? .init() }
     /// The key fields: the entry's keys, then any key Connect said is missing that the entry did not name.
-    private var keyFields: [CatalogEntry.Key] {
+    private var keyFields: [ConnectorEntry.Key] {
         entry.auth.keys + needs.keys.filter { k in !entry.auth.keys.contains { $0.name == k } }.map { .init(name: $0, label: nil, help: nil, url: nil) }
     }
-    private var varFields: [CatalogEntry.Var] {
+    private var varFields: [ConnectorEntry.Var] {
         entry.vars + needs.vars.filter { v in !entry.vars.contains { $0.name == v } }.map { .init(name: $0, label: nil, help: nil, required: true, default: nil) }
     }
     private var hasFields: Bool { !keyFields.isEmpty || !varFields.isEmpty || entry.accounts || kind == "account" || kind == "oauth-app" }
@@ -345,8 +344,10 @@ struct CatalogEntrySheet: View {
         NavigationStack {
             Form {
                 headSection
+                if !entry.about.isEmpty {
+                    Section { Text(entry.about).font(.subheadline).foregroundStyle(Palette.ink) }
+                }
                 aboutSection
-                sourceSection
                 if let missing {
                     Section { Text(missing.error).font(.subheadline).foregroundStyle(Palette.danger) }
                 }
@@ -376,16 +377,15 @@ struct CatalogEntrySheet: View {
 
     // MARK: Detail
 
+    /// Icon, title and publisher.
     private var headSection: some View {
         Section {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(spacing: 12) {
                 ConnectorIcon(path: entry.icon, title: entry.title, side: 48)
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(entry.title).font(.headline).foregroundStyle(Palette.ink)
-                    if !entry.about.isEmpty { Text(entry.about).font(.subheadline).foregroundStyle(Palette.inkMuted) }
-                    HStack(spacing: 6) {
-                        Badge(tr(CatalogRules.sourceLabel(entry.facet)), tone: .outline, size: .sm)
-                        if entry.isConnected { Badge(tr("Connected"), tone: .ok, size: .sm) }
+                    if let p = entry.publisher?.name ?? entry.publisher?.domain, !p.isEmpty {
+                        Text(p).font(.subheadline).foregroundStyle(Palette.inkMuted)
                     }
                 }
             }
@@ -393,17 +393,17 @@ struct CatalogEntrySheet: View {
         }
     }
 
+    /// The definition rows: publisher, source, where it runs, sign-in, stars, category.
     private var aboutSection: some View {
         Section {
             LabeledContent(tr("Publisher"), value: publisherText)
-            LabeledContent(tr("Source##catalog"), value: tr(CatalogRules.sourceLabel(entry.facet)) + (entry.registryName.map { " · \($0)" } ?? ""))
+            LabeledContent(tr("Source##catalog"), value: tr(CatalogRules.sourceLabel(entry.facet)))
             if let w = CatalogRules.whereItRuns(entry) {
                 LabeledContent(tr("Runs"), value: w.remote ? tr("On {host}", ["host": w.text]) : tr("On your connectors' side: {what}", ["what": w.text]))
             }
             LabeledContent(tr("Sign-in"), value: tr(CatalogRules.kindLabel(kind)))
-            LabeledContent(tr("Tools"), value: entry.tools.map { "\($0)" } ?? tr("Not stated"))
             if let n = entry.stars {
-                LabeledContent(tr("Stars"), value: tr("{n} stars on GitHub", ["n": n.formatted()]))
+                LabeledContent(tr("Stars"), value: tr("{n} on GitHub", ["n": n.formatted()]))
             }
             LabeledContent(tr("Category"), value: tr(CatalogRules.categoryLabel(entry.category)))
             if !entry.connected.isEmpty {
@@ -420,18 +420,12 @@ struct CatalogEntrySheet: View {
         return !name.isEmpty ? name : !domain.isEmpty ? domain : tr("Not stated")
     }
 
-    /// Where the entry comes from, and the same "No guarantee" line for every source (right above the connect form).
-    private var sourceSection: some View {
-        Section {
-            Notice(tone: .info) {
-                VStack(alignment: .leading, spacing: 4) {
-                    let note = CatalogRules.sourceNote(entry.facet)
-                    if !note.isEmpty { Text(tr(note)) }
-                    Text(tr(CatalogRules.noGuarantee)).font(.footnote.weight(.semibold))
-                }
-            }
-        }
-        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+    /// Where the entry comes from and the same "No guarantee" line for every source: one quiet footnote above the
+    /// buttons.
+    private var sourceFootnote: some View {
+        let note = CatalogRules.sourceNote(entry.facet)
+        return Text((note.isEmpty ? "" : tr(note) + " ") + tr(CatalogRules.noGuarantee))
+            .font(.footnote).foregroundStyle(Palette.inkMuted).textCase(nil)
     }
 
     // MARK: Form
@@ -477,20 +471,18 @@ struct CatalogEntrySheet: View {
                 }
             }
             ForEach(keyFields, id: \.name) { k in
-                field(missing: needs.keys.contains(k.name), help: k.help, link: CatalogRules.helpLink(k.url)) {
-                    SecureField(k.label ?? k.name, text: Binding(get: { keys[k.name] ?? "" }, set: { keys[k.name] = $0 }))
+                field(missing: needs.keys.contains(k.name), help: k.label == nil ? nil : k.help, link: CatalogRules.helpLink(k.url)) {
+                    SecureField(k.label ?? k.help ?? tr("API key"), text: Binding(get: { keys[k.name] ?? "" }, set: { keys[k.name] = $0 }))
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                 }
             }
             ForEach(varFields, id: \.name) { v in
-                field(missing: needs.vars.contains(v.name), help: v.help) {
-                    TextField(v.required == false ? tr("{name} (optional)", ["name": v.label ?? v.name]) : (v.label ?? v.name),
+                field(missing: needs.vars.contains(v.name), help: v.label == nil ? nil : v.help) {
+                    TextField(v.required == false ? tr("{name} (optional)", ["name": v.label ?? v.help ?? v.name]) : (v.label ?? v.help ?? v.name),
                               text: Binding(get: { vars[v.name] ?? "" }, set: { vars[v.name] = $0 }))
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                 }
             }
-        } header: {
-            Text(tr("Connect"))
         } footer: {
             if hasFields { Text(tr(CatalogRules.kindExplain(kind))) }
         }
@@ -537,8 +529,8 @@ struct CatalogEntrySheet: View {
                 .buttonStyle(PressableStyle())
                 .disabled(busy)
             }
-        } footer: {
-            Text(tr("Do it for me: a chat connects it with you, step by step."))
+        } header: {
+            sourceFootnote.padding(.bottom, 6)
         }
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))

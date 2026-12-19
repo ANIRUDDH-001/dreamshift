@@ -6,11 +6,8 @@
   "Category": "Catégorie",
   "Clear filters": "Effacer les filtres",
   "connectors": "connecteurs",
-  "1 tool": "1 outil",
-  "{count} tools": "{count} outils",
   "Publisher": "Éditeur",
   "Not stated": "Non indiqué",
-  "Tools": "Outils",
   "Connected as": "Connecté en tant que",
   "Your team": "Votre équipe",
   "Account address": "Adresse du compte",
@@ -23,8 +20,6 @@
   "Needed": "Manquant",
   "Open the key page": "Ouvrir la page de la clé",
   "Do it for me": "Fais-le pour moi",
-  "Do it for me: a chat connects it with you, step by step.": "Faites-le pour moi : un chat le connecte avec vous, étape par étape.",
-  "Starting a chat…": "Démarrage d’un chat…",
   "The https address of an MCP server, or of a connector manifest.": "L’adresse https d’un serveur MCP ou d’un manifeste de connecteur.",
   "{name} was added, but its sign-in did not start: {error}": "{name} a été ajouté, mais sa connexion n’a pas démarré : {error}",
   "{name} was added. Sign it in on the computer: {command}": "{name} a été ajouté. Connectez-le sur l’ordinateur : {command}",
@@ -70,5 +65,7 @@
   "Payments": "Paiements",
   "Analytics and monitoring": "Analytique et surveillance",
   "Design, sites and media": "Design, sites et médias",
-  "Search and web": "Recherche et web"
+  "Search and web": "Recherche et web",
+  "{n} on GitHub": "{n} sur GitHub",
+  "Starting a chat…": "Démarrage d’un chat…"
 }

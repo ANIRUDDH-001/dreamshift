@@ -13,8 +13,8 @@ import WebKit
 struct CatalogAnswer: Decodable, Equatable {
     var total: Int
     var facets: CatalogFacets
-    var featured: [CatalogEntry]
-    var entries: [CatalogEntry]
+    var featured: [ConnectorEntry]
+    var entries: [ConnectorEntry]
     /// The cursor of the next page; nil on the last one.
     var next: String?
     /// The service has no index of the registries yet (its first fetch still runs).
@@ -22,7 +22,7 @@ struct CatalogAnswer: Decodable, Equatable {
     /// The kit could not list the built-in and team manifests.
     var warning: String?
 
-    init(total: Int, facets: CatalogFacets, featured: [CatalogEntry], entries: [CatalogEntry], next: String?, indexing: Bool, warning: String?) {
+    init(total: Int, facets: CatalogFacets, featured: [ConnectorEntry], entries: [ConnectorEntry], next: String?, indexing: Bool, warning: String?) {
         self.total = total
         self.facets = facets
         self.featured = featured
@@ -36,8 +36,8 @@ struct CatalogAnswer: Decodable, Equatable {
         let c = try d.container(keyedBy: CodingKeys.self)
         total = try c.decodeIfPresent(Int.self, forKey: .total) ?? 0
         facets = try c.decodeIfPresent(CatalogFacets.self, forKey: .facets) ?? CatalogFacets()
-        featured = try c.decodeIfPresent([CatalogEntry].self, forKey: .featured) ?? []
-        entries = try c.decodeIfPresent([CatalogEntry].self, forKey: .entries) ?? []
+        featured = try c.decodeIfPresent([ConnectorEntry].self, forKey: .featured) ?? []
+        entries = try c.decodeIfPresent([ConnectorEntry].self, forKey: .entries) ?? []
         next = try c.decodeIfPresent(String.self, forKey: .next)
         indexing = try c.decodeIfPresent(Bool.self, forKey: .indexing) ?? false
         warning = try c.decodeIfPresent(String.self, forKey: .warning)
@@ -68,8 +68,8 @@ struct CatalogFacets: Decodable, Equatable {
     private enum CodingKeys: String, CodingKey { case source, kind, category }
 }
 
-/// One entry of the catalog (server/connectorcatalog.ts `CatalogEntry`).
-struct CatalogEntry: Decodable, Equatable, Identifiable {
+/// One entry of the catalog (server/connectorcatalog.ts `ConnectorEntry`).
+struct ConnectorEntry: Decodable, Equatable, Identifiable {
     struct Publisher: Decodable, Equatable { var name: String?; var domain: String? }
     struct Key: Decodable, Equatable { var name: String; var label: String?; var help: String?; var url: String? }
     struct Auth: Decodable, Equatable {
@@ -263,29 +263,26 @@ enum CatalogRules {
     static func sourceNote(_ facet: String) -> String { sourceLabels[facet]?.note ?? "" }
 
     /// Set up by Dreamshift or the team (not an entry of a registry or an address).
-    static func isSetUpHere(_ e: CatalogEntry) -> Bool { setUpHere.contains(e.facet) }
+    static func isSetUpHere(_ e: ConnectorEntry) -> Bool { setUpHere.contains(e.facet) }
 
-    /// The results in their groups, in the server's order (by popularity) inside each: connected, then the rest
-    /// ("Popular", "Results" with a search), then the official MCP Registry's entries. Empty groups are left out.
-    enum Group: String, CaseIterable { case connected, main, registry }
+    /// The results in their groups, in the server's order (by popularity) inside each: the main list ("Popular",
+    /// "Results" with a search), then the official MCP Registry's entries. A connected entry stays in its place with its
+    /// mark (the page's own Connected section lists them above). Empty groups are left out.
+    enum Group: String, CaseIterable { case main, registry }
     struct Grouped: Identifiable, Equatable {
         var group: Group
-        var entries: [CatalogEntry]
+        var entries: [ConnectorEntry]
         var id: String { group.rawValue }
     }
-    static func grouped(_ entries: [CatalogEntry]) -> [Grouped] {
-        var by: [Group: [CatalogEntry]] = [:]
-        for e in entries {
-            let g: Group = e.isConnected ? .connected : searchOnly.contains(e.facet) ? .registry : .main
-            by[g, default: []].append(e)
-        }
+    static func grouped(_ entries: [ConnectorEntry]) -> [Grouped] {
+        var by: [Group: [ConnectorEntry]] = [:]
+        for e in entries { by[searchOnly.contains(e.facet) ? .registry : .main, default: []].append(e) }
         return Group.allCases.compactMap { g in by[g].map { Grouped(group: g, entries: $0) } }
     }
 
     /// A group's title (English source text: tr() where shown).
     static func groupTitle(_ g: Group, searching: Bool) -> String {
         switch g {
-        case .connected: return "Connected" // i18n-ignore: tr() where shown
         case .main: return searching ? "Results" : "Popular" // i18n-ignore: tr() where shown
         case .registry: return "Official MCP Registry" // i18n-ignore: tr() where shown
         }
@@ -380,19 +377,19 @@ enum CatalogRules {
 
     /// The level a new connector starts at: one not set up here starts at "Asks you" where that exists (a shared
     /// server); else "Fills at once".
-    static func defaultLevel(_ e: CatalogEntry, asksYou: Bool) -> String {
+    static func defaultLevel(_ e: ConnectorEntry, asksYou: Bool) -> String {
         asksYou && !isSetUpHere(e) ? "approval" : "free"
     }
 
     /// Connect can go at once from the row (no sheet): nothing to fill in, and set up by Dreamshift or the team. An
     /// entry of a registry or an address opens its sheet first, so its source and "No guarantee" are read before.
-    static func oneTap(_ e: CatalogEntry) -> Bool {
-        e.auth.keys.isEmpty && !e.vars.contains { $0.required != false && ($0.default ?? "").isEmpty } && !e.accounts
+    static func oneTap(_ e: ConnectorEntry) -> Bool {
+        e.auth.keys.isEmpty && !e.vars.contains { $0.required == true && ($0.default ?? "").isEmpty } && !e.accounts
             && e.auth.kind != "account" && e.auth.kind != "oauth-app" && isSetUpHere(e)
     }
 
     /// Where it runs, when the entry says: a remote server's host, or a package run on this side (`remote` false).
-    static func whereItRuns(_ e: CatalogEntry) -> (remote: Bool, text: String)? {
+    static func whereItRuns(_ e: ConnectorEntry) -> (remote: Bool, text: String)? {
         if let u = e.server?.url, !u.isEmpty { return (true, URL(string: u)?.host ?? u) }
         if let p = e.server?.package?.name, !p.isEmpty { return (false, "\(e.server?.package?.type ?? "package") \(p)") }
         if e.facet == "url" { return (true, URL(string: e.id)?.host ?? e.id) }
@@ -400,10 +397,10 @@ enum CatalogRules {
     }
 
     /// An entry for an address the person pasted, so the form can ask for what Connect said is missing.
-    static func pasted(_ address: String, _ m: ConnectMissing) -> CatalogEntry {
+    static func pasted(_ address: String, _ m: ConnectMissing) -> ConnectorEntry {
         let host = URL(string: address)?.host ?? address
         let missing = m.missing ?? .init()
-        return CatalogEntry(id: address, name: m.plan?.name ?? host, title: host, about: address, category: "other",
+        return ConnectorEntry(id: address, name: m.plan?.name ?? host, title: host, about: address, category: "other",
                             source: "url", auth: .init(kind: m.plan?.kind ?? (missing.clientId == true ? "oauth-app" : missing.keys.isEmpty ? "none" : "key"),
                                                        keys: missing.keys.map { .init(name: $0, label: nil, help: nil, url: nil) }),
                             vars: missing.vars.map { .init(name: $0, label: nil, help: nil, required: true, default: nil) })

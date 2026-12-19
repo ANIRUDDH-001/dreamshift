@@ -674,7 +674,7 @@ enum Demo {
     /// The catalog's made-up entries in the server's order (by popularity): set up by Dreamshift, a team one, entries of
     /// GitHub's MCP Registry with their stars, and two of the official MCP Registry (they show only with a search).
     /// Icons for some, a letter for the rest.
-    static let catalogEntries: [Obj] = [
+    private static let catalogEntries: [Obj] = [
         catalogEntry("linear", "Linear", "Issues, projects and cycles", publisher: ["name": "Linear", "domain": "linear.app"], icon: "/connectors/linear.svg", category: "tasks", source: "dreamshift", kind: "oauth", tools: 23, connected: ["linear"], featured: 1),
         catalogEntry("notion", "Notion", "Pages and databases", publisher: ["name": "Notion", "domain": "notion.so"], icon: "/connectors/notion.svg", category: "work", source: "dreamshift", kind: "oauth", tools: 14, featured: 2),
         catalogEntry("github", "GitHub", "Repositories, issues and pull requests", publisher: ["name": "GitHub", "domain": "github.com"], icon: "/connectors/github.svg", category: "code", source: "dreamshift", kind: "account", tools: 41, connected: ["github"], featured: 3),
@@ -708,7 +708,7 @@ enum Demo {
     /// One catalog page as the server makes it (server/connectorcatalog.ts `catalogPage`): the official MCP Registry's
     /// entries only with a search or when picked, after the others; facets over the search and the two other filters;
     /// featured on the first page.
-    static func catalogPage(q: String, source: String, kind: String, category: String, cursor: String?) -> Obj {
+    private static func catalogPage(q: String, source: String, kind: String, category: String, cursor: String?) -> Obj {
         func list(_ s: String) -> Set<String> { Set(s.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }) }
         let sources = list(source), kinds = list(kind), categories = list(category)
         let text = q.trimmingCharacters(in: .whitespaces).lowercased()
