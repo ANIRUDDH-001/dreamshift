@@ -173,3 +173,13 @@ test('agentAppend: a card answered with a message is not put up again unchanged'
   // A follow-up question is not a go: the agent never runs the recommended option on its own.
   assert.doesNotMatch(t, /go on with the work on the option you recommended/);
 });
+
+test('agentAppend: inspect code before asking for device tests, grep shared controls, and check both light and dark themes', () => {
+  const t = agentAppend('Ann');
+  assert.match(t, /inspect the source code, logs and state first instead of asking Ann to test guesses on their device/);
+  assert.match(t, /grep every page and app for other occurrences before you finish/);
+  assert.match(t, /in both light and dark themes when the page or app has both/);
+  for (const e of ['codex', 'antigravity', 'acp'] as const) {
+    assert.match(agentAppend('Ann', {}, engineWords(e, 'update_plan')), /in both light and dark themes/);
+  }
+});
