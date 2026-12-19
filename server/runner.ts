@@ -50,7 +50,7 @@ import { jobLast } from './worklist.ts';
 import { downloadProfile, uploadCopyName, uploadPaths } from './uploadpaths.ts';
 import { isAgentCommand, shownCommands, type SessionCommand } from '../web/slash.ts';
 import { movesOn } from '../web/dock.ts';
-import { type AskEv, answerNote, cardBeforeAnswer, cardWithoutText, closedNote, asksQuestion, leftNote, stateBefore } from './asks.ts';
+import { type AskEv, answerNote, cardBeforeAnswer, cardWithoutText, closedNote, asksQuestion, leftNote, replyAsks, stateBefore } from './asks.ts';
 import { isPagedAnswer } from '../web/multiask.ts';
 import { asPerson, currentPerson, getSettings, languageName, saveSettings, macTasksOf, useMacOf, userName } from './settings.ts';
 import { projectInstructions } from './projectcontext.ts';
@@ -1836,6 +1836,7 @@ async function deliver(task: Task, ev: ChatEvent, text: string, agentText: strin
   const startTurn = (p: Promise<void>) => (release(), p);
   return asPerson(task.owner ?? null, async () => {
     if (prior) await prior;
+    if (by === 'person' && opts.explain === undefined && !opts.unlinked) await readReply(task, ev, text, askId);
     // A slash command of the session (web/slash.ts) goes as typed: Claude Code runs it only when the message is the
     // command alone (no note of who wrote it, no "still open" lines after it). It answers no card. While a turn runs it
     // would run in the middle of that turn (a /compact compacts the wrong turn): then it goes as a plain message with a
@@ -1858,7 +1859,7 @@ async function deliver(task: Task, ev: ChatEvent, text: string, agentText: strin
       // A turn that began with a question: one more question is answered with it; a message that moves the work on
       // (web/dock.ts movesOn) ends the way back to the state before, so the turn's end is judged like any other.
       if (run.asked && ev.kind === 'user' && movesOn(ev)) {
-        if (by === 'person' && asksQuestion(text)) run.askedIds = [...(run.askedIds ?? []), ...ids];
+        if (by === 'person' && asksAt(ids, text)) run.askedIds = [...(run.askedIds ?? []), ...ids];
         else run.before = undefined;
       }
       keepQuestionTurn(taskId, run);
@@ -1947,7 +1948,34 @@ function markAnswered(taskId: string, askId: string | undefined, who: string, te
     keepQuestionTurn(taskId, run);
   }
   // The agent learns that the card is gone (else it keeps pointing to it): what ran of its commands, and that it is closed.
-  return answerNote(getEvents(taskId), ev, who) + (text === null ? '' : closedNote(ev, text, who));
+  const asks = msgId ? replyRead.get(msgId) : undefined;
+  if (msgId) replyRead.delete(msgId);
+  return answerNote(getEvents(taskId), ev, who) + (text === null ? '' : closedNote(ev, text, who, asks));
+}
+
+/** The small model's reading of a person's typed reply to an open card, by the message's event id (`readReply`): true
+ *  when it asks the agent something back. Read by `asksAt` and `markAnswered`, which drops it. */
+const replyRead = new Map<string, boolean>();
+
+/** Does the message ask something: the model's reading of a reply to a card, else the word rule (`asksQuestion`). */
+const asksAt = (evIds: string[], text: string): boolean => {
+  const read = evIds.map((id) => replyRead.get(id)).find((r) => r !== undefined);
+  return read ?? asksQuestion(text);
+};
+
+/**
+ * A person's message while a card is open closes it (`markAnswered`); before that, a small model reads in any
+ * language whether it asks something back (`replyAsks` in asks.ts: a pick or a "?" need no model, no reading in time
+ * falls back to the word rule). Not for an incognito chat or a slash command.
+ */
+async function readReply(task: Task, ev: ChatEvent, text: string, askId: string | undefined): Promise<void> {
+  if (ev.kind !== 'user' || task.incognito || isAgentCommand(text, task.commands)) return;
+  const open = openAsks(task.id);
+  const card = askId ? open.find((a) => a.id === askId) : open.at(-1);
+  if (!card) return;
+  const asks = await replyAsks(card, text, (system, prompt) => askSmall(system, prompt, task));
+  if (replyRead.size > 200) replyRead.delete(replyRead.keys().next().value!);
+  replyRead.set(ev.id, asks);
 }
 
 /** The person's own words of a message (without what Dreamshift added for the agent), for `closedNote`. */
@@ -2104,7 +2132,7 @@ async function runTurn(task0: Task, text: string, mode: Mode, by: UserBy, askId?
     idle: false,
     compactOnly: !!compactRequest(text),
     commandOnly: !task0.incognito && by === 'person' && !explain && isAgentCommand(text, task0.commands),
-    ...(by === 'person' && !redelivered ? { before, asked: explain || asksQuestion(text), askedIds: evIds } : resumed?.before ? { before: resumed.before, asked: true, askedIds: resumed.askedIds ?? [] } : {}),
+    ...(by === 'person' && !redelivered ? { before, asked: explain || asksAt(evIds, text), askedIds: evIds } : resumed?.before ? { before: resumed.before, asked: true, askedIds: resumed.askedIds ?? [] } : {}),
     ...(by === 'system' && scheduledRuns.has(task0.id) ? { prior: { status: task0.status, pending: task0.pending } } : {}),
   };
   running.set(task.id, run);

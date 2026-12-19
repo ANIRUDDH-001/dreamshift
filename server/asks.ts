@@ -66,15 +66,18 @@ export function afterCardCommand(events: ChatEvent[], askId: string, exitCode: n
  * closes the card too, also when it only asks something back: the agent decides whether it still needs the answer and
  * then puts the card up again itself.
  */
-export function closedNote(ask: Pick<AskEv, 'question' | 'options' | 'more'>, text: string, who: string): string {
+export function closedNote(ask: Pick<AskEv, 'question' | 'options' | 'more'>, text: string, who: string, asks?: boolean): string {
   const t = text.trim();
-  const picked = isPagedAnswer(ask, t) || ask.options.some((o) => o.kind !== 'remind' && [o.reply, o.label].some((r) => r && (t === r.trim() || t.startsWith(`${r.trim()}\n`))));
-  if (picked) return `\n\n[Dreamshift: ${who} answered your card "${ask.question}" with this pick; that card is closed now.]`;
-  const q = asksQuestion(t)
+  if (isPick(ask, t)) return `\n\n[Dreamshift: ${who} answered your card "${ask.question}" with this pick; that card is closed now.]`;
+  const q = (asks ?? asksQuestion(t))
     ? ` This message asks you something: answer exactly that first, in plain chat text, in full (a "why" gets the reason, a "where is it" gets the thing itself, e.g. the command in a \`\`\`bash block). Do not only fix it silently or point to a card.`
     : '';
   return `\n\n[Dreamshift: ${who} wrote this while your card "${ask.question}" was open. The card is closed now and off the screen; nothing is open for ${who} to click.${q} Decide yourself: when this message settles the card, act on it; when it is a side question or about something else, answer it first in plain chat text, in full (not in a card's context), and only if you still need the card's answer, put the card up again with ask_user (updated by what ${who} wrote). Never write that the card is still open.]`;
 }
+
+/** The message is an option of the card (also "option + note", or the answers of a card with several questions). */
+const isPick = (ask: Pick<AskEv, 'question' | 'options' | 'more'>, t: string) =>
+  isPagedAnswer(ask, t) || ask.options.some((o) => o.kind !== 'remind' && [o.reply, o.label].some((r) => r && (t === r.trim() || t.startsWith(`${r.trim()}\n`))));
 
 /** Added to an answer to a card whose commands did not all run: the agent learns what ran and what did not. */
 export function answerNote(events: ChatEvent[], ask: AskEv, who: string): string {
@@ -204,18 +207,43 @@ export const answerFirst = (who: string) =>
 export { asksSomething } from '../web/dock.ts';
 
 // A question word at the start of a sentence or as the last word ("I don't see the command, why"): people often skip
-// the "?". English and German, the languages of the app.
+// the "?". English and German only, no more lists: replies to a card are read by the small model (`replyAsks`).
 const QUESTION_WORD = String.raw`(?:why|how|what|where|when|which|who|can you|could you|is it|are you|do you|does it|did you|warum|wieso|weshalb|wie|was|wo|wann|welche[rsmn]?|wer|kannst du|könntest du|gibt es|ist das|hast du|geht das)`;
 const STARTS = new RegExp(String.raw`(?:^|[.!\n]\s*)${QUESTION_WORD}\b`, 'i');
 const ENDS = new RegExp(String.raw`[\s,]${QUESTION_WORD}\s*[.!]*\s*$`, 'i');
 
 /** The server's reading of "this message asks something": a "?" (asksSomething, shared with the phone apps) or a
  *  question word without one. Seen 2026-12-10: "Ich sehe den Befehl nicht, warum" closed a card as an answer and the
- *  agent skipped the "why". */
+ *  agent skipped the "why". A reply to an open card is read by the small model first (`replyAsks`); this rule is the
+ *  fallback there and the reading of every other message. */
 export function asksQuestion(text: string): boolean {
   if (asksSomethingShared(text)) return true;
   const t = text.replace(/```[\s\S]*?```|`[^`]*`|https?:\/\/\S+/g, '').trim();
   return STARTS.test(t) || ENDS.test(t);
+}
+
+/** How long a typed reply to a card waits for the small model's reading before the word rule above decides. */
+export const REPLY_READ_MS = 8_000;
+
+export const REPLY_READ_SYSTEM = `You sort one reply a person typed while a question card from their AI agent was open. QUESTION: the reply asks the agent something back (a follow-up or side question, a request to explain), in any language, with or without a question mark. ANSWER: it answers or settles the card, gives an instruction, or says something else. Reply with exactly one word: QUESTION or ANSWER.`;
+
+/**
+ * A typed reply to an open card (not a pick): does it ask the agent something back? A pick never does and a "?"
+ * outside code always does, without a model. Else the small model reads it, in any language (`judge`: `askSmall` in
+ * runner.ts); no answer within `ms`, an error or an unclear word falls back to `asksQuestion`. Seen 2026-12-19 (#5605):
+ * a word list only knows the languages it lists, and a word like "comment" means something else in English.
+ */
+export async function replyAsks(ask: Pick<AskEv, 'question' | 'options' | 'more'>, text: string, judge: (system: string, prompt: string) => Promise<string>, ms = REPLY_READ_MS): Promise<boolean> {
+  const t = text.trim();
+  if (!t || isPick(ask, t)) return false;
+  if (asksSomethingShared(t)) return true;
+  const options = ask.options.filter((o) => o.kind !== 'remind').map((o) => o.label);
+  const prompt = `The card: ${ask.question}${options.length ? `\nIts options: ${options.join(' | ')}` : ''}\n\nThe reply:\n${t.slice(0, 2000)}`;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<string>((resolve) => (timer = setTimeout(() => resolve(''), ms)));
+  const out = await Promise.race([judge(REPLY_READ_SYSTEM, prompt).catch(() => ''), late]).finally(() => clearTimeout(timer));
+  const word = out.trim().toUpperCase().match(/\b(QUESTION|ANSWER)\b/)?.[1];
+  return word ? word === 'QUESTION' : asksQuestion(t);
 }
 
 /**

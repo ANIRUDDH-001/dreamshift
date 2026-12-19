@@ -74,7 +74,8 @@ open, also a side question ("What are the options again?"). The card goes off th
 it still needs it: then it answers the message first and puts the card up again with `ask_user`. The agent is told
 every time (`closedNote` in `server/asks.ts`, added by `markAnswered` in `runner.ts`): a pick in one line; a written
 message with "the card is closed now, nothing is open to click; decide yourself, put it up again only if you still need
-its answer". A card never comes back by itself. Before this, a side question kept the card open, which left the card on
+its answer". When the written message asks something back (a small model reads it in any language, `replyAsks`), the
+note also says to answer exactly that first. A card never comes back by itself. Before this, a side question kept the card open, which left the card on
 the screen while the person talked about something else. Cards that stay open are named under every message ("still
 open", `stillOpen`). Older chats may still have a side question stamped `asks` that the card stayed open for:
 `cardAnswers` skips it and reads the pick after it as the answer.

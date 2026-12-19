@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ChatEvent } from './store.ts';
-import { afterCardCommand, answerNote, asksQuestion, cardBeforeAnswer, cardWithoutText, closedNote, commandNotShown, commandsLeft, leftNote, leftOutOfCard, leftOutText, replacedUnseen, sudoCardError, usesSudo, writeTextNow } from './asks.ts';
+import { afterCardCommand, answerNote, asksQuestion, cardBeforeAnswer, cardWithoutText, closedNote, commandNotShown, commandsLeft, leftNote, leftOutOfCard, leftOutText, replacedUnseen, replyAsks, sudoCardError, usesSudo, writeTextNow } from './asks.ts';
 
 const ask = (over: Partial<Extract<ChatEvent, { kind: 'ask' }>> = {}): ChatEvent => ({
   id: 'a1',
@@ -170,10 +170,27 @@ test('asksQuestion: a "?" or a question word without one', () => {
   assert.equal(asksQuestion('Run `what` first'), false, 'code is not a question');
 });
 
+test('replyAsks: the small model reads a reply to a card in any language; a pick or a "?" need no model', async () => {
+  const card = { question: 'Which region?', options: [{ label: 'EU' }, { label: 'US' }] };
+  const calls: string[] = [];
+  const says = (word: string) => async (_s: string, prompt: string) => (calls.push(prompt), word);
+  assert.equal(await replyAsks(card, 'No veo el botón, por qué', says('QUESTION')), true, '#5605: Spanish without "?"');
+  assert.match(calls[0], /Which region\?[\s\S]*EU \| US[\s\S]*No veo el botón/);
+  assert.equal(await replyAsks(card, 'Comment on the PR and close it', says('ANSWER')), false, 'English "comment" is no French question');
+  assert.equal(await replyAsks(card, 'EU', says('QUESTION')), false, 'a pick');
+  assert.equal(await replyAsks(card, 'Pourquoi pas US ?', says('ANSWER')), true, 'a "?" asks');
+  assert.equal(calls.length, 2, 'no model for a pick or a "?"');
+  // No reading (an error, nothing in time, an unclear word): the word rule decides.
+  assert.equal(await replyAsks(card, 'Ich sehe den Befehl nicht, warum', () => Promise.reject(new Error('offline'))), true);
+  assert.equal(await replyAsks(card, 'Erledigt, bitte prüfen', () => new Promise<string>(() => {}), 5), false);
+  assert.equal(await replyAsks(card, 'why is the card empty', says('Maybe.')), true);
+});
+
 test('closedNote: a written question tells the agent to answer that question first', () => {
   const card = { question: 'Did you run the command?', options: [{ label: 'Done' }, { label: 'Did not work' }] };
   assert.match(closedNote(card, 'Ich sehe den Befehl nicht, warum', 'Alex'), /asks you something: answer exactly that first/);
   assert.doesNotMatch(closedNote(card, 'It worked after a restart.', 'Alex'), /asks you something/);
+  assert.match(closedNote(card, 'No veo el botón, por qué', 'Alex', true), /asks you something/, 'the model\'s reading wins');
 });
 
 test('commandNotShown: a card that asks to run a command it never shows', () => {
