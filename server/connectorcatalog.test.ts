@@ -308,19 +308,19 @@ test('readRanks: Majestic columns, "rank,domain" lines or one domain per line; s
   assert.deepEqual([...(await read('# ours\nfirst.com\nsecond.com\n')).ranks], [['first.com', 1], ['second.com', 2]]);
 });
 
-test('popularity data: the Majestic Million weekly (top 100k, streamed, asked with its ETag), downloads and stars daily; never without a fetch in tests', async () => {
+test('popularity data: the Majestic Million weekly (top 100k, streamed, asked with its date), downloads and stars daily; never without a fetch in tests', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-pop-'));
   let now = Date.parse('2026-12-01T00:00:00Z');
   const asked: string[] = [];
-  const conditional: (string | null)[] = [];
+  const conditional: string[] = [];
   let list = majestic();
   const f = (async (u: URL | string, init?: RequestInit) => {
     const url = String(u);
     asked.push(url);
     if (url === MAJESTIC) {
       const h = new Headers(init?.headers);
-      conditional.push(h.get('if-none-match'));
-      if (h.get('if-none-match') === '"v1"') return new Response(null, { status: 304 });
+      conditional.push(`${h.get('if-modified-since')}|${h.get('if-none-match')}`);
+      if (h.get('if-modified-since') === 'Mon, 30 Nov 2026 00:00:00 GMT') return new Response(null, { status: 304 });
       list = majestic();
       return new Response(list.body, { headers: { etag: '"v1"', 'last-modified': 'Mon, 30 Nov 2026 00:00:00 GMT' } });
     }
@@ -358,10 +358,11 @@ test('popularity data: the Majestic Million weekly (top 100k, streamed, asked wi
   await d.refresh();
   assert.ok(!asked.includes(MAJESTIC), asked.join(' '));
   assert.ok(asked.some((u) => u.includes('pypistats')));
-  // A week later: asked with the ETag, unchanged (304), nothing read, the ranks stay.
+  // A week later: asked with its date (never with the ETag too: a server then ignores the date), unchanged (304),
+  // nothing read, the ranks stay.
   now += 7 * 24 * 60 * 60_000;
   await d.refresh();
-  assert.deepEqual(conditional, [null, '"v1"']);
+  assert.deepEqual(conditional, ['null|null', 'Mon, 30 Nov 2026 00:00:00 GMT|null']);
   assert.equal(d.rank('slack.com'), 290);
   assert.equal(d.ranksInfo().bytes, 0);
   // In a test without a fetch: never the network.

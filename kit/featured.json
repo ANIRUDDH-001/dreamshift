@@ -1,15 +1,15 @@
 {
-  "$comment": "Featured on the Connectors page, in this order (docs/connectors-catalog.md \"Featured\"). The rule: the most used MCP servers worldwide, measured by GitHub stars and package installs (node kit/scripts/featured-suggest.mjs prints the current top), among servers people connect to a service or tool they use; no developer-only toys, and never a pick because we use it ourselves. A Dreamshift setup is featured only when its service is among the most used. Each item is a registry name or a setup id; an item that does not resolve is skipped.",
+  "$comment": "Featured on the Connectors page, in this order (docs/connectors-catalog.md \"Featured\"). The rule: the 10 most used MCP servers worldwide, strictly by the catalog's popularity (GitHub stars and package installs, or the service's reach, one reach per domain), developer tools included, never a pick because we use it ourselves. Left out only what Dreamshift cannot add (unsupported) and a server a setup replaces (the setup stands in its place). node kit/scripts/featured-suggest.mjs prints the current top. Each item is a registry name or a setup id; an item that does not resolve is skipped.",
   "featured": [
-    "io.github.github/github-mcp-server",
-    "chrome-devtools",
     "google",
-    "ms365",
-    "slack",
-    "hubspot",
-    "com.apify/apify-mcp-server",
-    "com.notion/mcp",
-    "com.supabase/mcp",
-    "com.figma.mcp/mcp"
+    "io.github.netdata/mcp-server",
+    "chrome-devtools",
+    "io.github.upstash/context7",
+    "io.github.microsoft/playwright-mcp",
+    "cua-driver",
+    "github",
+    "io.github.oraios/serena",
+    "io.snyk/mcp",
+    "com.everyapp/openseo"
   ]
 }

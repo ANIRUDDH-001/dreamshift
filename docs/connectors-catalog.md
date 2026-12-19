@@ -126,9 +126,9 @@ Every entry has `popularity`, a number from 0 to 1, the larger of two parts (`ki
   then a GitHub entry); the others rank by their usage alone. Their `rank` stays visible.
 
 The service keeps the top 100,000 of the Majestic Million in `<data>/connector-domain-ranks.txt` (one domain per line,
-about 1.4 MB). Once a week it asks `https://downloads.majestic.com/majestic_million.csv` with the last ETag and
-Last-Modified (an unchanged list answers 304 and costs nothing); a new list is read as it streams in and the download
-stops after rank 100,000 (about 8 MB of the 80 MB file), so the whole file is never fetched or held in memory.
+about 1.4 MB). Once a week it asks `https://downloads.majestic.com/majestic_million.csv` with the list's Last-Modified (else its
+ETag; never both, the server then ignores the date) and an unchanged list answers 304 and costs nothing; a new list is read as it streams in and the download
+stops after rank 100,000 (7.7 MB of the 80 MB file, less on the wire with compression), so the whole file is never fetched or held in memory.
 Downloads and stars are kept in `<data>/connector-popularity.json`, never in the repository. An entry without data
 scores 0 on that part. `TASKDESK_DOMAIN_RANKS_URL=off` leaves reach out; an https address there is a ranking CSV used
 instead: Majestic's columns (`GlobalRank`, `Domain`), `rank,domain` lines, or one domain per line in rank order.
@@ -152,7 +152,7 @@ fetch once, then `updated_since` every 6 hours, a full one weekly; only `isLates
 `_meta["io.modelcontextprotocol.registry/publisher-provided"].github`) once a week into `<data>/connector-github.json`
 (only the fields below). Its pages carry whole READMEs and the API offers no way to ask for less: at most 100 servers a
 page, no compression, no ETag or Last-Modified, `updated_since` and field lists ignored; one refresh is 15 pages, about
-50 MB (the older `/v0` sent twice that). An official entry matches a GitHub one by name, else by the one
+25 MB (the older `/v0` sent each README twice, nearly double). An official entry matches a GitHub one by name, else by the one
 official entry with its repository, remote address or package. Setups and team entries come from the kit
 (`taskdesk catalog --json`).
 

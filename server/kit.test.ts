@@ -411,12 +411,13 @@ test('gatewayStatus preserves sealed and clear flags for connseal', async () => 
 });
 
 test("the phones' Connect a service says how each service connects and what to add (as the web's Connect)", async () => {
-  // kit/featured.json from our setups and the registry index (here one registry entry, notion).
+  // kit/featured.json from our setups and the registry index (here two registry entries: context7, featured, and notion).
   const { ConnectorIndex, setConnectorIndex } = await import('./connectorindex.ts');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-picks-'));
   const file = path.join(dir, 'connector-index.json');
   const notionEntry = { id: 'notion', title: 'Notion', about: 'Pages', registryName: 'com.notion/mcp', server: { transport: 'http', url: 'https://mcp.notion.com/mcp' }, auth: { kind: 'oauth' }, source: 'registry' };
-  fs.writeFileSync(file, JSON.stringify({ v: 2, fullAt: null, startedAt: null, entries: [notionEntry] }));
+  const context7 = { id: 'context7', title: 'Context7', about: 'Docs', registryName: 'io.github.upstash/context7', server: { transport: 'http', url: 'https://mcp.context7.com/mcp' }, auth: { kind: 'oauth' }, source: 'registry' };
+  fs.writeFileSync(file, JSON.stringify({ v: 2, fullAt: null, startedAt: null, entries: [notionEntry, context7] }));
   const index = new ConnectorIndex({ file, network: false });
   await index.load();
   setConnectorIndex(index);
@@ -425,18 +426,20 @@ test("the phones' Connect a service says how each service connects and what to a
     fs.rmSync(dir, { recursive: true, force: true });
   });
   const { catalogFor } = await import('./routes/logins.ts');
-  const list = catalogFor(['notion', 'google-work']);
+  const list = catalogFor(['context7', 'google-work']);
   assert.equal(list.find((e) => e.id === 'google')?.how, 'account');
   assert.equal(list.find((e) => e.id === 'google')?.connected, 'google-work');
   const { findPick } = await import('./connectorpicks.ts');
   assert.equal(findPick('com.notion/mcp')?.id, 'notion');
   assert.equal(findPick('hubspot')?.how, 'key');
   assert.equal(findPick('nothing-here'), null);
-  const notion = list.find((e) => e.id === 'notion');
-  assert.deepEqual({ how: notion?.how, add: notion?.add, connected: notion?.connected }, { how: 'login', add: 'com.notion/mcp', connected: 'notion' });
-  const slack = list.find((e) => e.id === 'slack');
-  assert.equal(slack?.how, 'key');
-  assert.equal(slack?.connected, null);
+  assert.equal(findPick('slack')?.how, 'key', 'a setup that is not featured is still found');
+  const c7 = list.find((e) => e.id === 'context7');
+  assert.deepEqual({ how: c7?.how, add: c7?.add, connected: c7?.connected }, { how: 'login', add: 'io.github.upstash/context7', connected: 'context7' });
+  const gh = list.find((e) => e.id === 'github');
+  assert.ok(gh, 'the github setup is featured');
+  assert.equal(gh?.connected, null);
+  assert.ok(!list.some((e) => e.id === 'netdata'), 'a featured registry name not in the index is skipped');
 });
 
 test('gateway sign-in on the own address: the kit gets the client metadata document as --client-id', async () => {

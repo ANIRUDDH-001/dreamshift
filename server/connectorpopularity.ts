@@ -7,8 +7,8 @@
 //          verified registry namespace (never io.github.*), or for our setups and team files their `websiteUrl` /
 //          `_meta.serviceDomain`. Never a domain from a description or an unverified address. One reach per domain.
 // The data comes from the network in the background and is kept in <data>/: the top 100,000 of the Majestic Million
-// once a week (connector-domain-ranks.txt; read as it streams in and only as far as rank 100,000, asked with its ETag
-// so an unchanged list costs nothing), downloads and stars once a day (connector-popularity.json). No request waits
+// once a week (connector-domain-ranks.txt; read as it streams in and only as far as rank 100,000, asked with its date
+// or ETag so an unchanged list costs nothing), downloads and stars once a day (connector-popularity.json). No request waits
 // for it; an entry without data scores 0 on that part. Never in tests (injected fetch only), off with
 // TASKDESK_CONNECTOR_INDEX=off, and TASKDESK_DOMAIN_RANKS_URL=off leaves reach out (or names an https CSV to use
 // instead: Majestic's columns, "rank,domain" lines or one domain per line in rank order).
@@ -177,13 +177,15 @@ export class PopularityData implements PopularityLookup {
     await this.save();
   }
 
-  /** The domain ranks: asked with the last ETag / Last-Modified (304: unchanged), read only as far as rank 100,000. */
+  /** The domain ranks: asked with the last Last-Modified or ETag (304: unchanged), read only as far as rank 100,000. */
   private async fetchRanks(url: string) {
     const r0 = this.s.ranks;
     const same = r0.url === url && this.ranks.size > 0;
     const headers: Record<string, string> = { 'user-agent': 'dreamshift-connector-catalog' };
-    if (same && r0.etag) headers['if-none-match'] = r0.etag;
+    // If-Modified-Since when the list had a date, else the ETag: never both, a server must then ignore the date, and
+    // Apache's compressed answers carry an ETag ("…-br") it does not match again, so the date is what works there.
     if (same && r0.modified) headers['if-modified-since'] = r0.modified;
+    else if (same && r0.etag) headers['if-none-match'] = r0.etag;
     const r = await this.f(url, { headers, signal: AbortSignal.timeout(300_000) });
     if (r.status === 304 && same) {
       this.s.ranks = { ...r0, at: this.now(), bytes: 0 };

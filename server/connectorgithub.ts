@@ -2,7 +2,7 @@
 // (docs/connectors-catalog.md "Sources"): about 1,400 servers GitHub lists, each with its repository's stars, whether
 // an organization owns it, its last push, a display name and the owner's avatar. Fetched once a week in the background
 // and kept small in <data>/connector-github.json (only these fields). The API cannot send less: 15 pages of at most 100
-// servers, each with its whole README (about 3.5 MB a page, 50 MB a refresh, not compressed); it has no ETag or
+// servers, each with its whole README (up to 3.5 MB a page, about 25 MB a refresh, not compressed); it has no ETag or
 // Last-Modified to ask with, and ignores `updated_since` and field lists, so a week is the gap. An official entry GitHub
 // also lists is the catalog's source "github"; the catalog never runs anything from this list itself. Never in tests
 // without an injected fetch; TASKDESK_CONNECTOR_INDEX=off turns it off with the index.
