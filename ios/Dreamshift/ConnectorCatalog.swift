@@ -324,7 +324,7 @@ enum CatalogRules {
 
     /// A category chip's icon (the web's CATEGORY_ICON in SF Symbols); nil: the name only.
     static func categoryIcon(_ c: String) -> String? {
-        ["work": "bubble.left", "tasks": "checkmark", "code": "chevron.left.forwardslash.chevron.right", "cloud": "server.rack", "sales": "person.2",
+        ["work": "bubble.left", "tasks": "checklist", "code": "chevron.left.forwardslash.chevron.right", "cloud": "server.rack", "sales": "person.2",
          "money": "tag", "data": "gauge.with.dots.needle.33percent", "design": "pencil", "web": "globe", "auto": "repeat"][c]
     }
 
