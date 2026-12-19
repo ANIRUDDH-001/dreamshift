@@ -24,7 +24,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Checkbox
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -195,10 +195,10 @@ internal fun LazyListScope.catalogSection(
     val featured = CatalogRules.featured(a)
     if (!m.query.filtered && (featured.isNotEmpty() || a == null)) {
         item(key = "catalog-featured-head") {
-            Column {
-                Head(tr("Featured"))
-                Text(tr("Picked by Dreamshift from the most used MCP servers worldwide."), style = MaterialTheme.typography.bodySmall, color = LocalPalette.current.inkFaint,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp))
+            // Right under "Connect a service": its label and line, without a second group gap.
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(tr("Featured"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = LocalPalette.current.ink)
+                Text(tr("Picked by Dreamshift from the most used MCP servers worldwide."), style = MaterialTheme.typography.bodySmall, color = LocalPalette.current.inkFaint)
             }
         }
         item(key = "catalog-featured") {
@@ -371,7 +371,7 @@ private fun CatalogRow(api: Api, e: CatalogItem, offline: Boolean, connecting: B
         CatalogRules.stars(e.stars)?.let { st -> Text("☆ $st", style = MaterialTheme.typography.labelSmall, color = p.inkFaint, maxLines = 1) } // i18n-ignore: a number
         when {
             e.connected.isNotEmpty() && !e.accounts -> Badge(tr("Connected"), BadgeTone.neutral, size = BadgeSize.sm)
-            else -> OutlinedButton(onClick = onConnect, enabled = !anyBusy && !offline, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp), modifier = Modifier.heightIn(min = 32.dp)) {
+            else -> OutlinedButton(onClick = onConnect, enabled = !anyBusy && !offline, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp), modifier = Modifier.height(32.dp)) {
                 Text(
                     when { connecting -> tr("Connecting…"); e.connected.isNotEmpty() -> tr("Add account"); else -> tr("Connect") },
                     Modifier.busy(connecting), style = MaterialTheme.typography.labelMedium, color = p.ink,
@@ -490,12 +490,17 @@ internal fun ConnectSheet(
                             isError = bad,
                             visualTransformation = if (f.secure) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
                             keyboardOptions = KeyboardOptions(keyboardType = if (f.secure) KeyboardType.Password else if (f.kind == Field.Kind.EMAIL) KeyboardType.Email else KeyboardType.Text, autoCorrectEnabled = false),
+                            // Under the field: its help, the key page, and for a secret where it goes.
+                            supportingText = if (f.help == null && f.url == null && !f.secure) null else { {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    f.help?.let { Text(it) }
+                                    f.url?.let { u -> Text(tr("Open the key page"), color = p.info, modifier = Modifier.clickable(role = Role.Button) { dev.taskdesk.mobile.setup.openUrl(ctx, u) }) }
+                                    if (f.secure) Text(tr("It goes into your key store and never shows again."))
+                                }
+                            } },
                         )
-                        f.help?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = p.inkMuted) }
-                        f.url?.let { u -> TextButton(onClick = { dev.taskdesk.mobile.setup.openUrl(ctx, u) }) { Text(tr("Open the key page")) } }
                     }
                 }
-                if (fields.any { it.secure }) Text(tr("It goes into your key store and never shows again."), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
                 // The level: how agents may use it ("Asks you" only on a shared server).
                 Text(tr("For agents"), style = MaterialTheme.typography.labelLarge, color = p.inkMuted, modifier = Modifier.padding(top = 4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
