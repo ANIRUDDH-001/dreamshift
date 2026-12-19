@@ -235,11 +235,11 @@ enum CatalogRules {
     /// (after these) and shows with its own name and the plain "No guarantee" line.
     static let sources = ["dreamshift", "team", "github", "registry", "url"]
     static let sourceLabels: [String: (label: String, note: String)] = [
-        "dreamshift": ("Set up by Dreamshift", "Set up by Dreamshift: how this server signs in and runs here."), // i18n-ignore: tr() where shown
-        "team": ("Your team", "Added by your team."), // i18n-ignore: tr() where shown
-        "github": ("GitHub's MCP Registry", "From GitHub's MCP Registry. GitHub picks its entries (partners and the community) and sorts them by stars; it does not check them for security."), // i18n-ignore: tr() where shown
-        "registry": ("Official MCP Registry", "From the official MCP Registry. Anyone can publish there; it only checks who owns the name."), // i18n-ignore: tr() where shown
-        "url": ("Your address", "An address you added."), // i18n-ignore: tr() where shown
+        "dreamshift": ("Set up by Dreamshift", "Dreamshift wrote how it signs in and runs here."), // i18n-ignore: tr() where shown
+        "team": ("Your team", ""), // i18n-ignore: tr() where shown
+        "github": ("GitHub's MCP Registry", "GitHub picks these entries (partners and the community) and sorts them by stars; it does not check them for security."), // i18n-ignore: tr() where shown
+        "registry": ("Official MCP Registry", "Anyone can publish there; it only checks who owns the name."), // i18n-ignore: tr() where shown
+        "url": ("Your address", ""), // i18n-ignore: tr() where shown
     ]
     /// The line every detail sheet and connect form shows, whatever the source.
     static let noGuarantee = "No guarantee: Dreamshift does not check connectors. Connect only what you trust." // i18n-ignore: tr() where shown
@@ -299,25 +299,33 @@ enum CatalogRules {
         }
     }
 
-    static func kindIcon(_ kind: String) -> String {
+    /// A sign-in kind in one sentence, for the sheet (English source text).
+    static func kindAbout(_ kind: String) -> String {
         switch kind {
-        case "oauth", "cimd": return "globe"
-        case "oauth-app": return "square.grid.2x2"
-        case "key": return "key"
-        case "account": return "person.crop.circle"
-        default: return "nosign"
+        case "oauth", "cimd": return "Sign in in the browser" // i18n-ignore: tr() where shown
+        case "oauth-app": return "An OAuth app of your own: its client id and secret, then the sign-in" // i18n-ignore: tr() where shown
+        case "key": return "A key you make at the service" // i18n-ignore: tr() where shown
+        case "account": return "Your account's address, then the provider's sign-in" // i18n-ignore: tr() where shown
+        default: return "Nothing to sign in to" // i18n-ignore: tr() where shown
         }
     }
 
-    /// What Connect does for a sign-in kind (English source text).
-    static func kindExplain(_ kind: String) -> String {
-        switch kind {
-        case "oauth", "cimd": return "Connect adds it, then you sign in to the service in a small window." // i18n-ignore: tr() where shown
-        case "oauth-app": return "The service needs an app of your own: give its client ID and secret, then sign in." // i18n-ignore: tr() where shown
-        case "key": return "Paste the key from the service. It goes straight into your key store on the server." // i18n-ignore: tr() where shown
-        case "account": return "Give the account's address, then sign in to it." // i18n-ignore: tr() where shown
-        default: return "Nothing to sign in to: Connect adds it at once." // i18n-ignore: tr() where shown
-        }
+    /// A name from a manifest made readable ("REGION_ID" → "Region id"); the raw name stays out of sight.
+    static func readable(_ name: String) -> String {
+        let s = name.replacingOccurrences(of: #"[_-]+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces).lowercased()
+        return s.prefix(1).uppercased() + s.dropFirst()
+    }
+    /// A key field's label (English source text when it is the app's own): its own label, else "API key" when it is the
+    /// only one, else its name made readable.
+    static func keyLabel(_ k: ConnectorEntry.Key, count: Int) -> String {
+        if let l = k.label, !l.isEmpty { return l }
+        return count == 1 ? "API key" : readable(k.name) // i18n-ignore: tr() where shown
+    }
+
+    /// A category chip's icon (the web's CATEGORY_ICON in SF Symbols); nil: the name only.
+    static func categoryIcon(_ c: String) -> String? {
+        ["work": "bubble.left", "tasks": "checkmark", "code": "chevron.left.forwardslash.chevron.right", "cloud": "server.rack", "sales": "person.2",
+         "money": "tag", "data": "gauge.with.dots.needle.33percent", "design": "pencil", "web": "globe", "auto": "repeat"][c]
     }
 
     /// A category's words (the web's CATEGORIES); a new one shows its own key.
@@ -391,7 +399,7 @@ enum CatalogRules {
     /// Where it runs, when the entry says: a remote server's host, or a package run on this side (`remote` false).
     static func whereItRuns(_ e: ConnectorEntry) -> (remote: Bool, text: String)? {
         if let u = e.server?.url, !u.isEmpty { return (true, URL(string: u)?.host ?? u) }
-        if let p = e.server?.package?.name, !p.isEmpty { return (false, "\(e.server?.package?.type ?? "package") \(p)") }
+        if let p = e.server?.package?.name, !p.isEmpty { return (false, "\(e.server?.package?.type ?? "package") \(p)") } // i18n-ignore: a package kind
         if e.facet == "url" { return (true, URL(string: e.id)?.host ?? e.id) }
         return nil
     }

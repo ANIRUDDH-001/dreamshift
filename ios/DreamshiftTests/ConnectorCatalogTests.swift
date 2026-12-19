@@ -92,6 +92,7 @@ final class ConnectorCatalogTests: XCTestCase {
         XCTAssertEqual(CatalogRules.sourceLabel("github"), "GitHub's MCP Registry")
         XCTAssertEqual(CatalogRules.sourceLabel("url"), "Your address")
         XCTAssertTrue(CatalogRules.sourceNote("registry").contains("Anyone can publish there"))
+        XCTAssertEqual(CatalogRules.sourceNote("team"), "")
         XCTAssertTrue(CatalogRules.noGuarantee.hasPrefix("No guarantee"))
         // Nothing is called tested, verified or checked as a source.
         for (_, v) in CatalogRules.sourceLabels {
@@ -100,6 +101,15 @@ final class ConnectorCatalogTests: XCTestCase {
         XCTAssertEqual(CatalogRules.facet(source: ""), "dreamshift")
         // cimd counts as a sign-in: one chip.
         XCTAssertEqual(CatalogRules.kindChips(["oauth": 2, "cimd": 3, "key": 1], picked: []).map { "\($0.value)=\($0.count)" }, ["oauth=5", "key=1"])
+    }
+
+    func testFormWordsNeverShowTheEnvName() {
+        let one = ConnectorEntry.Key(name: "MAPS_API_KEY", label: nil, help: nil, url: nil)
+        XCTAssertEqual(CatalogRules.keyLabel(one, count: 1), "API key")
+        XCTAssertEqual(CatalogRules.keyLabel(one, count: 2), "Maps api key")
+        XCTAssertEqual(CatalogRules.keyLabel(.init(name: "X", label: "Auth token", help: nil, url: nil), count: 1), "Auth token")
+        XCTAssertEqual(CatalogRules.readable("REGION_ID"), "Region id")
+        XCTAssertEqual(CatalogRules.kindAbout("cimd"), "Sign in in the browser")
     }
 
     func testQuery() {
