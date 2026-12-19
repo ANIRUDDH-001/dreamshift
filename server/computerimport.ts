@@ -36,6 +36,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cleanEnv } from './env.ts';
 import { connectorsFromClaude, sameAsScan } from '../kit/lib/wincomputer.mjs';
+import { builtinRuns } from '../kit/lib/manifest.mjs';
 import type { ComputerPlatform } from '../web/device.ts';
 
 export type PartId = 'claude' | 'connectors' | 'memory' | 'claudeMd' | 'git' | 'github' | 'passwords';
@@ -244,13 +245,12 @@ function scanUrls(u: unknown): Record<string, string> {
   return out;
 }
 
-/** Commands the kit's tested recipes start (kit/recipes.json): exactly these need no extra look. */
+/** Commands the kit's built-in manifests start (kit/connectors/*.json): exactly these need no extra look. */
 let recipeRuns: string[] | null = null;
 function knownRuns(): string[] {
   if (recipeRuns) return recipeRuns;
   try {
-    const j = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '..', 'kit', 'recipes.json'), 'utf8')) as { recipes?: Record<string, { server?: { command?: string; args?: string[] } }> };
-    recipeRuns = Object.values(j.recipes ?? {}).filter((r) => r.server?.command).map((r) => [r.server!.command!, ...(r.server!.args ?? [])].join('\u0000'));
+    recipeRuns = builtinRuns().map((run) => run.join('\u0000'));
   } catch {
     recipeRuns = [];
   }

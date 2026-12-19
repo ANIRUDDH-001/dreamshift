@@ -1,0 +1,21 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "zoom",
+  "title": "Zoom",
+  "about": "Meetings and recordings",
+  "publisher": {
+    "name": "Zoom",
+    "domain": "zoom.us"
+  },
+  "icon": "zoom.svg",
+  "color": "#0b5cff",
+  "category": "work",
+  "registryName": "io.github.zoom/zoom-meetings",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.zoom.us/mcp/meeting/streamable"
+  },
+  "auth": {
+    "kind": "oauth-app"
+  }
+}

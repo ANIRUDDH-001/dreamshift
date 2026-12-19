@@ -1,0 +1,36 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "calcom",
+  "title": "Cal.com",
+  "about": "Bookings and event types",
+  "publisher": {
+    "name": "Cal.com",
+    "domain": "cal.com"
+  },
+  "icon": "calcom.svg",
+  "color": "#292929",
+  "category": "work",
+  "server": {
+    "transport": "stdio",
+    "package": {
+      "type": "npm",
+      "name": "@calcom/cal-mcp",
+      "version": "0.0.6"
+    },
+    "env": {
+      "CAL_API_KEY": "${CAL_API_KEY}"
+    }
+  },
+  "auth": {
+    "kind": "key",
+    "keys": [
+      {
+        "name": "CAL_API_KEY",
+        "label": "API key",
+        "help": "cal.com → Settings → Developer → API Keys.",
+        "url": "https://app.cal.com/settings/developer/api-keys"
+      }
+    ]
+  },
+  "accounts": true
+}

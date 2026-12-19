@@ -1,0 +1,20 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "clickup",
+  "title": "ClickUp",
+  "about": "Tasks, docs and goals",
+  "publisher": {
+    "name": "ClickUp",
+    "domain": "clickup.com"
+  },
+  "icon": "clickup.svg",
+  "color": "#7b68ee",
+  "category": "tasks",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.clickup.com/mcp"
+  },
+  "auth": {
+    "kind": "oauth"
+  }
+}

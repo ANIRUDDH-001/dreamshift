@@ -1,0 +1,36 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "hubspot",
+  "title": "HubSpot",
+  "about": "Contacts, deals and companies",
+  "publisher": {
+    "name": "HubSpot",
+    "domain": "hubspot.com"
+  },
+  "icon": "hubspot.svg",
+  "color": "#ff7a59",
+  "category": "sales",
+  "featured": 7,
+  "server": {
+    "transport": "stdio",
+    "package": {
+      "type": "npm",
+      "name": "@hubspot/mcp-server",
+      "version": "0.4.0"
+    },
+    "env": {
+      "PRIVATE_APP_ACCESS_TOKEN": "${HUBSPOT_PRIVATE_APP_TOKEN}"
+    }
+  },
+  "auth": {
+    "kind": "key",
+    "keys": [
+      {
+        "name": "HUBSPOT_PRIVATE_APP_TOKEN",
+        "label": "Service key",
+        "help": "HubSpot → Settings → Integrations → Service keys (Service-Schlüssel; replaces private apps) → create. Scopes, each read and write where offered: crm.objects.* (contacts, companies, deals, line_items, quotes, products, leads, custom, owners, users, goals), tickets, e-commerce, crm.schemas.* (contacts, companies, deals, line_items, quotes, custom), crm.lists, automation, forms, files, sales-email-read, timeline. Sensitive variants only if you keep sensitive properties in HubSpot. Full list: docs/connectors.md › HubSpot."
+      }
+    ]
+  },
+  "accounts": true
+}

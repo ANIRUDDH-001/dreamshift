@@ -1,0 +1,21 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "vercel",
+  "title": "Vercel",
+  "about": "Deployments, logs and domains",
+  "publisher": {
+    "name": "Vercel",
+    "domain": "vercel.com"
+  },
+  "icon": "vercel.svg",
+  "color": "#000000",
+  "category": "cloud",
+  "registryName": "com.vercel/vercel-mcp",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.vercel.com"
+  },
+  "auth": {
+    "kind": "oauth"
+  }
+}

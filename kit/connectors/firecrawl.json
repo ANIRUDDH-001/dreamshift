@@ -1,0 +1,32 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "firecrawl",
+  "title": "Firecrawl",
+  "about": "Crawl and scrape pages",
+  "publisher": {
+    "name": "Firecrawl",
+    "domain": "firecrawl.dev"
+  },
+  "icon": "firecrawl.svg",
+  "color": "#fa5d19",
+  "category": "web",
+  "registryName": "io.github.firecrawl/firecrawl-mcp-server",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.firecrawl.dev/v2/mcp",
+    "headers": {
+      "Authorization": "Bearer ${FIRECRAWL_TOKEN}"
+    }
+  },
+  "auth": {
+    "kind": "key",
+    "keys": [
+      {
+        "name": "FIRECRAWL_TOKEN",
+        "label": "API key (fc-…)",
+        "help": "Firecrawl → Dashboard → API keys.",
+        "url": "https://www.firecrawl.dev/app/api-keys"
+      }
+    ]
+  }
+}

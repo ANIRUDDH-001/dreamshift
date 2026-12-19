@@ -1,0 +1,20 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "cloudflare",
+  "title": "Cloudflare",
+  "about": "Workers, DNS and zones",
+  "publisher": {
+    "name": "Cloudflare",
+    "domain": "cloudflare.com"
+  },
+  "icon": "cloudflare.svg",
+  "color": "#f38020",
+  "category": "cloud",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.cloudflare.com/mcp"
+  },
+  "auth": {
+    "kind": "oauth"
+  }
+}

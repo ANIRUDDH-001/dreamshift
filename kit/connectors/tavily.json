@@ -1,0 +1,20 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "tavily",
+  "title": "Tavily",
+  "about": "Search and extract pages",
+  "publisher": {
+    "name": "Tavily",
+    "domain": "tavily.com"
+  },
+  "icon": "tavily.svg",
+  "color": "#2b2d42",
+  "category": "web",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.tavily.com/mcp"
+  },
+  "auth": {
+    "kind": "oauth"
+  }
+}

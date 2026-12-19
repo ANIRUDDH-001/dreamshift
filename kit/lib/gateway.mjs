@@ -23,6 +23,7 @@ import { GATEWAY_TOKEN, asksFirst, offForAgents, secretsOf } from './connectors.
 import { BIN, CONFIG_DIR, NODE, fill, readJson, writeJson } from './util.mjs'
 import { dropGrantFiles, grantDir, grantEnv, grantOf, isLoopback, readCache, readOnlyTool, writeCache } from './protected.mjs'
 import { signinState } from './signin.mjs'
+import { issuersOf, metadataUrls } from './probe.mjs'
 import { defOf, exportCred } from './credseal.mjs'
 import { getSecret } from './secrets.mjs'
 import { APP_TOKEN_KEY, appTokenAt } from './github.mjs'
@@ -191,7 +192,7 @@ export async function authServer(serverUrl, f = fetch) {
       return null
     }
   }
-  let issuer = u.origin
+  let issuers = [u.origin]
   let scopes
   // The resource the tokens are for: the one the server names (RFC 9728) when it is the server's own (`ownResource`),
   // else its URL. DigitalOcean names https://mcp.digitalocean.com for https://mcp.digitalocean.com/mcp and refuses
@@ -200,20 +201,20 @@ export async function authServer(serverUrl, f = fetch) {
   for (const p of [`/.well-known/oauth-protected-resource${u.pathname.replace(/\/$/, '')}`, '/.well-known/oauth-protected-resource']) {
     const j = await lookup(new URL(p, u.origin))
     if (!j) continue
-    if (j.authorization_servers?.[0]) issuer = j.authorization_servers[0]
+    issuers = issuersOf(j, u.origin)
     scopes = j.scopes_supported
     if (typeof j.resource === 'string' && ownResource(j.resource, serverUrl)) resource = j.resource
     break
   }
   if (unsure) throw noAnswer()
-  const iu = new URL(issuer)
-  const tail = iu.pathname.replace(/\/$/, '')
-  for (const p of [`/.well-known/oauth-authorization-server${tail}`, `${tail}/.well-known/oauth-authorization-server`, `/.well-known/openid-configuration${tail}`, `${tail}/.well-known/openid-configuration`]) {
-    const j = await lookup(new URL(p, iu.origin))
-    if (!j?.token_endpoint) continue
-    const m = { ...j, scopes: scopes ?? j.scopes_supported, resource: resource ?? serverUrl }
-    if (!unsure) meta.set(serverUrl, m)
-    return m
+  for (const issuer of issuers) {
+    for (const at of metadataUrls(issuer)) {
+      const j = await lookup(at)
+      if (!j?.token_endpoint) continue
+      const m = { ...j, scopes: scopes ?? j.scopes_supported, resource: resource ?? serverUrl }
+      if (!unsure) meta.set(serverUrl, m)
+      return m
+    }
   }
   if (unsure) throw noAnswer()
   // Last resort (older servers): the default paths on the server's origin.

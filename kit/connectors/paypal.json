@@ -1,0 +1,20 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "paypal",
+  "title": "PayPal",
+  "about": "Orders, invoices and disputes",
+  "publisher": {
+    "name": "PayPal",
+    "domain": "paypal.com"
+  },
+  "icon": "paypal.svg",
+  "color": "#003087",
+  "category": "money",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.paypal.com/mcp"
+  },
+  "auth": {
+    "kind": "oauth"
+  }
+}

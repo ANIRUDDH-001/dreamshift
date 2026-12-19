@@ -1,0 +1,20 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "netlify",
+  "title": "Netlify",
+  "about": "Sites, deploys and forms",
+  "publisher": {
+    "name": "Netlify",
+    "domain": "netlify.com"
+  },
+  "icon": "netlify.svg",
+  "color": "#00ad9f",
+  "category": "cloud",
+  "server": {
+    "transport": "http",
+    "url": "https://netlify-mcp.netlify.app/mcp"
+  },
+  "auth": {
+    "kind": "oauth"
+  }
+}

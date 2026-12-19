@@ -1,0 +1,28 @@
+export type Manifest = {
+  id: string;
+  title: string;
+  about?: string;
+  publisher?: { name: string; domain?: string };
+  icon?: string;
+  category: string;
+  featured?: number;
+  registryName?: string;
+  server: { transport: 'http' | 'sse' | 'stdio'; url?: string; headers?: Record<string, string>; package?: { type: string; name: string; version: string }; command?: string; args?: string[]; env?: Record<string, string> };
+  auth: { kind: 'none' | 'oauth' | 'oauth-app' | 'cimd' | 'key' | 'account'; keys?: { name: string; label?: string; help?: string; url?: string; shared?: boolean }[]; provider?: string };
+  vars?: { name: string; label?: string; help?: string; required?: boolean; default?: string | null }[];
+  accounts?: boolean;
+  thisMachine?: boolean;
+  requires?: string[];
+  note?: string;
+  source?: string;
+  trust?: string;
+  unsupported?: string;
+};
+export const CATEGORIES: string[];
+export const AUTH_KINDS: string[];
+export function validateManifest(m: unknown, opts?: { origin?: 'builtin' | 'team'; builtinIds?: string[] }): string[];
+export function builtinManifests(): Manifest[];
+export function allManifests(opts?: Record<string, unknown>): Manifest[];
+export function builtinRuns(): string[][];
+export function fromRegistry(serverJson: unknown, meta?: unknown): Manifest | null;
+export function currentEntry(item: unknown): boolean;

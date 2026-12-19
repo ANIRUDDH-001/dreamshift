@@ -1,0 +1,20 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "mailchimp",
+  "title": "Mailchimp",
+  "about": "Audiences and campaigns",
+  "publisher": {
+    "name": "Mailchimp",
+    "domain": "mailchimp.com"
+  },
+  "icon": "mailchimp.svg",
+  "color": "#ffe01b",
+  "category": "sales",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.mailchimp.com/mcp"
+  },
+  "auth": {
+    "kind": "oauth"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "github",
+  "title": "GitHub",
+  "about": "Repos, issues, pull requests and Actions",
+  "publisher": {
+    "name": "GitHub",
+    "domain": "github.com"
+  },
+  "icon": "github.svg",
+  "color": "#24292f",
+  "category": "code",
+  "featured": 5,
+  "registryName": "io.github.github/github-mcp-server",
+  "server": {
+    "transport": "http",
+    "url": "https://api.githubcopilot.com/mcp/",
+    "headers": {
+      "Authorization": "Bearer ${GITHUB_APP_TOKEN}"
+    }
+  },
+  "auth": {
+    "kind": "account",
+    "provider": "github",
+    "keys": [
+      {
+        "name": "GITHUB_APP_TOKEN",
+        "label": "GitHub App sign-in",
+        "help": "Not a stored key: the token of your Dreamshift GitHub App sign-in (taskdesk github login), renewed by Dreamshift."
+      }
+    ]
+  }
+}

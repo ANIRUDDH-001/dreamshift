@@ -1,0 +1,31 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "chrome-devtools",
+  "title": "Chrome DevTools",
+  "about": "Controls the person's running Chrome (their tabs and sign-ins) through Chrome DevTools MCP with --autoConnect",
+  "publisher": {
+    "name": "Chrome DevTools",
+    "domain": "developer.chrome.com"
+  },
+  "color": "#1a73e8",
+  "category": "web",
+  "server": {
+    "transport": "stdio",
+    "package": {
+      "type": "npm",
+      "name": "chrome-devtools-mcp",
+      "version": "1.14.0"
+    },
+    "args": [
+      "--autoConnect",
+      "--backgroundNewPages",
+      "--no-usage-statistics",
+      "--no-performance-crux"
+    ]
+  },
+  "auth": {
+    "kind": "none"
+  },
+  "thisMachine": true,
+  "note": "Needs Chrome 144+ with chrome://inspect/#remote-debugging turned on once. Chrome asks \"Allow\" when a session connects."
+}

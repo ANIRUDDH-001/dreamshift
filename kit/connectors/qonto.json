@@ -1,0 +1,20 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "qonto",
+  "title": "Qonto",
+  "about": "Accounts, transactions and invoices (one connector per Qonto organisation)",
+  "publisher": {
+    "name": "Qonto",
+    "domain": "qonto.com"
+  },
+  "color": "#1d1d1b",
+  "category": "money",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.qonto.com/mcp"
+  },
+  "auth": {
+    "kind": "oauth"
+  },
+  "accounts": true
+}

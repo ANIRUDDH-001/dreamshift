@@ -1,0 +1,20 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "mongodb",
+  "title": "MongoDB",
+  "about": "Atlas clusters and data",
+  "publisher": {
+    "name": "MongoDB",
+    "domain": "mongodb.com"
+  },
+  "icon": "mongodb.svg",
+  "color": "#47a248",
+  "category": "cloud",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.mongodb.com/mcp"
+  },
+  "auth": {
+    "kind": "oauth-app"
+  }
+}

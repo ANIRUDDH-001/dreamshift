@@ -1,0 +1,21 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "railway",
+  "title": "Railway",
+  "about": "Services, deploys and logs",
+  "publisher": {
+    "name": "Railway",
+    "domain": "railway.com"
+  },
+  "icon": "railway.svg",
+  "color": "#0b0d0e",
+  "category": "cloud",
+  "registryName": "com.railway/mcp",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.railway.com"
+  },
+  "auth": {
+    "kind": "oauth"
+  }
+}

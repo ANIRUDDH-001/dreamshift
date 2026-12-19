@@ -1,0 +1,20 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "wix",
+  "title": "Wix",
+  "about": "Sites, stores and bookings",
+  "publisher": {
+    "name": "Wix",
+    "domain": "wix.com"
+  },
+  "icon": "wix.svg",
+  "color": "#0c6efc",
+  "category": "design",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.wix.com/mcp"
+  },
+  "auth": {
+    "kind": "oauth"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "linear",
+  "title": "Linear",
+  "about": "Issues, projects and cycles",
+  "publisher": {
+    "name": "Linear",
+    "domain": "linear.app"
+  },
+  "icon": "linear.svg",
+  "color": "#5e6ad2",
+  "category": "code",
+  "featured": 6,
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.linear.app/mcp",
+    "headers": {
+      "Authorization": "Bearer ${LINEAR_API_KEY}"
+    }
+  },
+  "auth": {
+    "kind": "key",
+    "keys": [
+      {
+        "name": "LINEAR_API_KEY",
+        "label": "Personal API key (lin_api_…)",
+        "help": "Linear → Settings → Security & access → Personal API keys (lin_api_…).",
+        "url": "https://linear.app/settings/account/security"
+      }
+    ]
+  },
+  "accounts": true
+}

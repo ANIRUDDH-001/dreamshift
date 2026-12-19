@@ -1,0 +1,35 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "ms365",
+  "title": "Microsoft 365",
+  "about": "Outlook mail and calendar, OneDrive, To Do",
+  "publisher": {
+    "name": "Softeria"
+  },
+  "icon": "ms365.svg",
+  "color": "#0078d4",
+  "category": "work",
+  "featured": 2,
+  "server": {
+    "transport": "stdio",
+    "package": {
+      "type": "npm",
+      "name": "@softeria/ms-365-mcp-server",
+      "version": "0.193.0"
+    },
+    "env": {
+      "MS365_MCP_TENANT_ID": "consumers",
+      "MS365_MCP_TOKEN_CACHE_PATH": "${TASKDESK_KIT_HOME}/ms365/token-cache.json",
+      "MS365_MCP_SELECTED_ACCOUNT_PATH": "${TASKDESK_KIT_HOME}/ms365/selected-account.json"
+    }
+  },
+  "auth": {
+    "kind": "account",
+    "provider": "microsoft"
+  },
+  "accounts": true,
+  "account": {
+    "env": "MS365_MCP_EXPECTED_USERNAME"
+  },
+  "note": "Log in once with a device code: taskdesk login <name>. Several accounts: taskdesk add ms365 --account <name> --email <address>, one instance per address."
+}

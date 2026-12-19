@@ -1,0 +1,32 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "prisma",
+  "title": "Prisma",
+  "about": "Postgres databases and schema",
+  "publisher": {
+    "name": "Prisma",
+    "domain": "prisma.io"
+  },
+  "icon": "prisma.svg",
+  "color": "#2d3748",
+  "category": "cloud",
+  "registryName": "io.prisma/mcp",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.prisma.io/mcp",
+    "headers": {
+      "Authorization": "Bearer ${PRISMA_TOKEN}"
+    }
+  },
+  "auth": {
+    "kind": "key",
+    "keys": [
+      {
+        "name": "PRISMA_TOKEN",
+        "label": "Service token",
+        "help": "Prisma Console → your workspace → Settings → Service tokens.",
+        "url": "https://console.prisma.io"
+      }
+    ]
+  }
+}

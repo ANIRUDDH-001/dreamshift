@@ -1,0 +1,20 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "sentry",
+  "title": "Sentry",
+  "about": "Errors, traces and releases",
+  "publisher": {
+    "name": "Sentry",
+    "domain": "sentry.io"
+  },
+  "icon": "sentry.svg",
+  "color": "#362d59",
+  "category": "code",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.sentry.dev/mcp"
+  },
+  "auth": {
+    "kind": "oauth"
+  }
+}

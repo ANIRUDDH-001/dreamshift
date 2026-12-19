@@ -1,0 +1,20 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "datadog",
+  "title": "Datadog",
+  "about": "Metrics, logs and monitors",
+  "publisher": {
+    "name": "Datadog",
+    "domain": "datadoghq.com"
+  },
+  "icon": "datadog.svg",
+  "color": "#632ca6",
+  "category": "data",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.datadoghq.com/api/unstable/mcp-server/mcp"
+  },
+  "auth": {
+    "kind": "oauth"
+  }
+}

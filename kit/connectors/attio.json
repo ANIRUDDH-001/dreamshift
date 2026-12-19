@@ -1,0 +1,20 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "attio",
+  "title": "Attio",
+  "about": "Records, lists and notes",
+  "publisher": {
+    "name": "Attio",
+    "domain": "attio.com"
+  },
+  "icon": "attio.svg",
+  "color": "#0e0e10",
+  "category": "sales",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.attio.com/mcp"
+  },
+  "auth": {
+    "kind": "oauth"
+  }
+}

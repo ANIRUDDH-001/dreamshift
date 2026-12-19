@@ -1,0 +1,21 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "atlassian",
+  "title": "Jira and Confluence",
+  "about": "Issues, pages and Loom (Atlassian)",
+  "publisher": {
+    "name": "Atlassian",
+    "domain": "atlassian.com"
+  },
+  "icon": "atlassian.svg",
+  "color": "#0052cc",
+  "category": "tasks",
+  "registryName": "com.atlassian/atlassian-mcp-server",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.atlassian.com/v2/mcp"
+  },
+  "auth": {
+    "kind": "oauth"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "framer",
+  "title": "Framer",
+  "about": "Sites and CMS",
+  "publisher": {
+    "name": "Framer",
+    "domain": "framer.com"
+  },
+  "icon": "framer.svg",
+  "color": "#0055ff",
+  "category": "design",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.framer.com/mcp"
+  },
+  "auth": {
+    "kind": "oauth"
+  }
+}

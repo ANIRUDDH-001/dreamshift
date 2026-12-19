@@ -1,0 +1,21 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "airtable",
+  "title": "Airtable",
+  "about": "Bases, tables and records",
+  "publisher": {
+    "name": "Airtable",
+    "domain": "airtable.com"
+  },
+  "icon": "airtable.svg",
+  "color": "#18bfff",
+  "category": "tasks",
+  "registryName": "com.airtable/mcp",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.airtable.com/mcp"
+  },
+  "auth": {
+    "kind": "oauth"
+  }
+}

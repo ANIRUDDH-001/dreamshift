@@ -6,7 +6,8 @@ import '../lib/envstart.mjs'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
 import path from 'node:path'
-import { directory, search } from '../lib/catalog.mjs'
+import { search } from '../lib/catalog.mjs'
+import { catalogEntries, teamManifests } from '../lib/manifest.mjs'
 import { addConnector, annotate, renameConnector, applyAll, blockers, describe, loadConnectors, saveConnectors, printHeaders, removeConnector, runServer, secretsOf } from '../lib/connectors.mjs'
 import { exportCred, sealable } from '../lib/credseal.mjs'
 import { DEFAULT_SERVICE, checkItem, getItem, listItems, listSecrets, localValues, ownSecret, promptSecret, readValueOrThrow, removeKey, secretBackend, setItem, setLink, setSecret, setSecrets, tidyNow, vaultLink } from '../lib/secrets.mjs'
@@ -59,9 +60,12 @@ setDefaultAutoSelectFamilyAttemptTimeout(2000)
 const HELP = `taskdesk: Claude Code without anything tied to one Claude account
 
 Connectors
-  search <words> [--all]     find a connector: tested recipes, Anthropic's directory, then servers the
-                             vendor itself publishes in the official MCP Registry (--all: everyone's)
-  add <name|url> [--name n]  connect it: recipes ask for their key, everything else logs in via /mcp
+  search <words> [--all]     find a connector: tested and team manifests, then servers the vendor itself
+                             publishes in the official MCP Registry (--all: everyone's)
+  catalog --json             every tested, team and own manifest (docs/connectors-catalog.md)
+  add <name|url|manifest> [--name n] [--var NAME=value]…
+                             connect it: keys are asked for, vars filled in, everything else signs in
+  add <…> --plan --json      what it would need (name, keys, vars, missing), nothing saved
   add <name> --account a [--email e]
                              one more login to the same service (another workspace or Google account),
                              as its own connector <name>-<a> with its own key or login
@@ -236,7 +240,7 @@ const opt = f => {
   if (i >= 0) return rest[i + 1]
   return rest.find(a => a.startsWith(`${f}=`))?.slice(f.length + 1)
 }
-const positional = () => rest.filter((a, i) => !a.startsWith('--') && !rest[i - 1]?.match(/^--(name|profile|profile-dir|user|memory|person|port|redirect|finish|account|email|note|where|url|pr|repo|by|session|minutes|coordinator-dir|coordinator-port|usage-threshold|context-window|context-threshold|partner-name|partner-slack|partner-dm|partner-interval|at|signed-in-at|hash|service|remote|local|host|slug|client-id|client-secret-key|parts|dir)$/))
+const positional = () => rest.filter((a, i) => !a.startsWith('--') && !rest[i - 1]?.match(/^--(name|profile|profile-dir|user|memory|person|port|redirect|finish|account|email|note|where|url|pr|repo|by|session|minutes|coordinator-dir|coordinator-port|usage-threshold|context-window|context-threshold|partner-name|partner-slack|partner-dm|partner-interval|at|signed-in-at|hash|service|remote|local|host|slug|client-id|client-secret-key|parts|dir|var)$/))
 
 async function listAccounts() {
   const all = await accounts.list()
@@ -277,9 +281,10 @@ async function main() {
       if (!q) throw new Error('taskdesk search <words>')
       const hits = await search(q, { all: flag('--all') })
       if (!hits.length) return console.log(`Nothing for "${q}". Any MCP URL works too: taskdesk add https://…`)
-      const label = { tested: 'tested', anthropic: 'anthropic', vendor: 'vendor', community: 'community', proxy: 'proxy' }
+      // server/kit.ts parseSearch reads these columns: keep them. A team manifest counts as tested there.
+      const label = { tested: 'tested', team: 'tested', vendor: 'vendor', community: 'community', proxy: 'proxy' }
       for (const h of hits.slice(0, 25)) {
-        const how = h.kind === 'recipe' ? 'recipe' : h.package ? 'local' : h.headers?.some(x => x.secret) ? 'key' : 'login'
+        const how = h.kind === 'recipe' ? 'recipe' : h.server?.package ? 'local' : h.auth?.kind === 'key' ? 'key' : 'login'
         console.log(`${h.id.padEnd(34)} ${label[h.trust].padEnd(9)} ${how.padEnd(6)} ${h.title}${h.description ? ` · ${h.description.slice(0, 60)}` : ''}`)
       }
       if (hits.length > 25) console.log(`… ${hits.length - 25} more`)
@@ -287,15 +292,24 @@ async function main() {
     }
     case 'add': {
       const [input] = positional()
-      if (!input) throw new Error('taskdesk add <name|url> [--name n] [--client-id id [--client-secret-key KEY_NAME]]')
-      // GitHub: one connector per person, on the GitHub App login (lib/github.mjs), never a key of its own.
-      if (input === 'github' || /^https:\/\/api\.githubcopilot\.com\//.test(input)) {
-        if (!loadToken()) throw new Error('Sign in first: taskdesk github login (it adds the github connector).')
-        const { adoptGithubConnector } = await import('../lib/connectors.mjs')
-        adoptGithubConnector()
-        return console.log('GitHub connector "github" uses your Dreamshift GitHub App sign-in (only the repositories you picked).')
-      }
-      await addConnector(input, { name: opt('--name'), account: opt('--account'), email: opt('--email'), clientId: opt('--client-id'), clientSecretKey: opt('--client-secret-key') })
+      if (!input) throw new Error('taskdesk add <name|url|manifest> [--name n] [--var NAME=value]… [--client-id id [--client-secret-key KEY_NAME]] [--plan] [--json]')
+      // --var NAME=value, as often as the connector has vars.
+      const vars = {}
+      rest.forEach((a, i) => {
+        const v = a === '--var' ? rest[i + 1] : a.startsWith('--var=') ? a.slice(6) : null
+        if (v == null) return
+        const eq = v.indexOf('=')
+        if (eq < 1) throw new Error(`--var ${v}: use --var NAME=value`)
+        vars[v.slice(0, eq)] = v.slice(eq + 1)
+      })
+      const json = flag('--json')
+      const r = await addConnector(input, { name: opt('--name'), account: opt('--account'), email: opt('--email'), clientId: opt('--client-id'), clientSecretKey: opt('--client-secret-key'), vars, plan: flag('--plan'), details: json, noPrompt: json, quiet: json })
+      if (json) console.log(JSON.stringify(r))
+      return
+    }
+    case 'catalog': {
+      if (!flag('--json')) throw new Error('taskdesk catalog --json')
+      console.log(JSON.stringify({ entries: catalogEntries(Object.keys(loadConnectors()), loadConnectors()) }))
       return
     }
     case 'cred': {
@@ -372,7 +386,7 @@ async function main() {
         // For tools (Dreamshift): offline, names and states only, never a key.
         const list = Object.entries(loadConnectors()).sort(([a], [b]) => a.localeCompare(b)).map(([name, c]) => {
           const missing = blockers(c)
-          return { name, type: c.type, kind: c.type === 'stdio' ? 'local' : secretsOf(c).length ? 'key' : 'login', state: c.level === 'never' ? 'off' : missing.length ? 'waiting' : c.level === 'approval' && !c.protected ? 'asks' : registered[name] ? 'registered' : 'not registered', waitsFor: missing, describe: describe(c), ...(c.email ? { email: c.email } : {}), ...(c.protected ? { protected: c.protected } : {}), ...(c.level === 'never' || (c.level === 'approval' && !c.protected) ? { level: c.level } : {}) }
+          return { name, type: c.type, kind: c.type === 'stdio' ? 'local' : secretsOf(c).length ? 'key' : 'login', state: c.level === 'never' ? 'off' : missing.length ? 'waiting' : c.level === 'approval' && !c.protected ? 'asks' : registered[name] ? 'registered' : 'not registered', waitsFor: missing, describe: describe(c), ...(c.email ? { email: c.email } : {}), ...(c.recipe ? { recipe: c.recipe } : {}), ...(c.registryName ? { registryName: c.registryName } : {}), ...(c.protected ? { protected: c.protected } : {}), ...(c.level === 'never' || (c.level === 'approval' && !c.protected) ? { level: c.level } : {}) }
         })
         return console.log(JSON.stringify({ connectors: list }, null, 2))
       }
@@ -1014,11 +1028,9 @@ async function doctor() {
   console.log(`Watcher:   ${watchStatus()} (log ${WATCH_LOG.replace(HOME, '~')})`)
   const saved = await accounts.list()
   console.log(`Terminal:  ${saved.find(a => a.active)?.email ?? (await accounts.current())?.email ?? 'not logged in'}; ${saved.length} saved login(s)`)
-  try {
-    console.log(`Directory: ${(await directory()).length} connectors`)
-  } catch (err) {
-    console.log(`Directory: unreachable (${err.message})`)
-  }
+  const team = teamManifests()
+  console.log(`Team:      ${team.manifests.length} connector manifest(s)${team.problems.length ? `, ${team.problems.length} refused` : ''}`)
+  for (const p of team.problems) console.log(`           ! ${tilde(p.file)}: ${p.errors.join('; ')}`)
   console.log('\nToken budget')
   for (const l of budgetLines()) console.log(`  ${l}`)
   console.log('\nLeftovers')

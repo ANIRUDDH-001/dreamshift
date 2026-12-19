@@ -20,17 +20,33 @@ taskdesk add https://mcp.example.com/mcp --name example
 
 | Label | Source | What it means |
 |---|---|---|
-| `tested` | **Recipes** in [`recipes.json`](../recipes.json) | Tested by us. For services whose vendor publishes no usable server (Slack, HubSpot, Cal.com, Qonto, Google Workspace), or where the vendor's server works better with a key (Linear) |
-| `vendor` | Anthropic's directory or the **official MCP Registry** | Published by the service itself. The registry only accepts `com.notion/…` from whoever controls notion.com, and `io.github.github/…` from the GitHub org "github" |
-| `anthropic` | **Anthropic's connector directory** | The list claude.ai shows, vetted by Anthropic, published by someone other than the service |
+| `tested` | **Built-in manifests** in [`connectors/`](../connectors) | Tested by us. For services whose vendor publishes no usable server (Slack, HubSpot, Cal.com, Qonto, Google Workspace), or where the vendor's server works better with a key (Linear) |
+| `tested` (team) | **Team manifests** (below) | Your own, your server's or your team profile's |
+| `vendor` | The **official MCP Registry** | Published by the service itself. The registry only accepts `com.notion/…` from whoever controls notion.com, and `io.github.github/…` from the GitHub org "github" |
 | `community`, `proxy` | Official MCP Registry, only with `--all` | Anyone's server, or a third party relaying the service through its own servers and key |
 
-The second column says how it connects: `login` (a remote server), `local` (a package that runs on your Mac) or `recipe`. A service never shows up twice: when the vendor publishes a server, there is no recipe for it.
+The second column says how it connects: `login` (a remote server), `local` (a package that runs on this computer) or `key`. A service never shows up twice: a built-in manifest that replaces a registry entry names it (`registryName`), and search then shows only the manifest. Anthropic's connector directory is no source any more: its API answers an empty list.
+
+Every connector, wherever it comes from, is described by one **manifest** (schema [`connector.schema.json`](../connector.schema.json), the full contract in [docs/connectors-catalog.md](../../docs/connectors-catalog.md)): who publishes it, its icon and category, how it runs (`server`), how it signs in (`auth.kind`: `none`, `oauth`, `oauth-app`, `cimd`, `key` or `account`) and the values it needs (`vars`). Registry entries are converted to the same format. `taskdesk catalog --json` lists the built-in and team manifests with the names each is connected as.
+
+### Team manifests
+
+A manifest of your own goes into `~/.config/taskdesk/connectors.d/<id>.json`; a server's for everyone into the folder `TASKDESK_TEAM_CONNECTORS_DIR` names; a team profile's into its `connectors/` folder. `taskdesk add <file-or-https-url>` adds one manifest directly. A team manifest may not take the id of a built-in one, set `featured` or set `thisMachine`; `taskdesk doctor` names the files it refused.
+
+### Values and plans
+
+A server that needs a value that is not a key (a tenant, a region) takes it with `--var`, once per value:
+
+```bash
+taskdesk add example --var TENANT=acme
+```
+
+`taskdesk add <id> --plan --json` changes nothing and says what the connector will need: `{ name, kind, keys, vars, missing: { keys, vars } }`. Dreamshift's Connect form is built from it. `--json` on a real `add` never prompts and answers `{ name, kind, waitsFor }`.
 
 When you add a remote server, taskdesk reads its public OAuth metadata and tells you which login it needs:
 
 - **browser login:** run `/mcp` in Claude Code, pick the server, Authenticate. The login is stored on this Mac, not in the claude.ai account.
-- **needs an OAuth app of your own:** the service doesn't let apps register themselves (Slack, HubSpot, GitHub, DocuSign). Use the recipe if there is one, or see [Own OAuth app](#own-oauth-app).
+- **needs an OAuth app of your own:** the service doesn't let apps register themselves (Slack, HubSpot, GitHub, DocuSign). Use the built-in connector if there is one, or see [Own OAuth app](#own-oauth-app).
   GitHub is one login for everything: `taskdesk github login` signs in through Dreamshift's GitHub App, limited to the repositories you pick, for git, `gh` and the connector alike. The login adds the connector `github` (GitHub's own MCP server, `Authorization: Bearer ${GITHUB_APP_TOKEN}`): `GITHUB_APP_TOKEN` is not a stored key but the app's current token, read from `github-app.json` at every call and renewed by Dreamshift every 30 minutes. One per person, across all your organizations: it removes any other connector to GitHub's MCP server and the keys only those used (a personal access token reaches every repository). Your own GitHub App instead of Dreamshift's: `taskdesk github app set --slug <slug> --client-id <Iv23…>` (or Settings › Connectors › GitHub; changing it signs you out, then sign in again), [docs/github-app.md](../../docs/github-app.md).
 - **needs a client metadata document:** the service registers no apps and has no console to create one (ElevenLabs). Publish a small JSON file at a public https address and pass it as the client id: see [Client metadata document](#client-metadata-document).
 - **key:** `add` asks for it with hidden input and stores it in your vaults (Settings › Passwords and keys › Keys, [docs/secrets.md](../../docs/secrets.md)); without Dreamshift running, in the kit's own store (the Keychain on a Mac).
@@ -49,7 +65,7 @@ A personal Microsoft mailbox (outlook.com, live.de, hotmail) works the same way:
 taskdesk add linear --account acme
 ```
 
-This adds `linear-acme` next to `linear`. To give the first one a matching name, so they sort together: `taskdesk rename linear linear-work` (the login and a `max-age` limit stay; a sign-in sealed at "Asks you" stays sealed). Recipes ask for their own key, stored as `LINEAR_API_KEY_ACME`; OAuth connectors get their own login under `/mcp`.
+This adds `linear-acme` next to `linear`. To give the first one a matching name, so they sort together: `taskdesk rename linear linear-work` (the login and a `max-age` limit stay; a sign-in sealed at "Asks you" stays sealed). Connectors with a key ask for their own one, stored as `LINEAR_API_KEY_ACME`; OAuth connectors get their own login under `/mcp`.
 
 ## Manage
 
@@ -103,9 +119,9 @@ Limits: "Asks you" needs a shared server (the approval path runs there; on a com
 **Phone-held accounts (until 2027-06-30).** Earlier, a Google or Microsoft account could be added in the phone app with its sign-in on the phone (code name `protected`). Nothing adds new ones now. Existing ones keep working until 2027-06-30 (`PHONE_ACCOUNTS_UNTIL` in `server/vault.ts` and `kit/lib/protected.mjs`) and show in Connectors with "Sign in again on the server". That button runs `taskdesk protect move <name>`, which makes the kit's own `google` or `ms365` connector under the same name and address at "Asks you". The phone-held account is then gone, and the person signs in on the server: Google in the server browser, Microsoft with a device code the server gets and every app shows (web, desktop and phone apps; `GET /api/logins/device/<id>`, `server/msdevice.ts`). `TASKDESK_VAULT_GOOGLE_CLIENT_ID` and `TASKDESK_VAULT_MICROSOFT_CLIENT_ID` only serve these accounts and go with them.
 
 
-## Recipes
+## Built-in connectors with a key
 
-| Recipe | Key | Where to get it |
+| Connector | Key | Where to get it |
 |---|---|---|
 | `linear` | `LINEAR_API_KEY` | Linear → Settings → Security & access → Personal API keys. Runs on Linear's own server, with the key instead of the browser login |
 | `slack` | `SLACK_USER_TOKEN` | api.slack.com/apps → Create New App → **From a manifest** → paste [`assets/slack-app-manifest.json`](../assets/slack-app-manifest.json) → Install to Workspace → copy the User OAuth Token (`xoxp-…`). One app per workspace; more workspaces with `--account`. Details: [Slack](#slack) |
@@ -116,7 +132,7 @@ Limits: "Asks you" needs a shared server (the approval path runs there; on a com
 
 Each key is created by you, in your own account at that service. Don't share keys between people.
 
-The recipes' packages are pinned to a tested version (`slack-mcp-server@1.3.0`, `@hubspot/mcp-server@0.4.0`, `@calcom/cal-mcp@0.0.6`), so a broken or tampered release never reaches anyone by itself. To update one: raise the version in `recipes.json`, test it, merge it to master; every Mac gets it within about 10 minutes ([Same setup on every Mac](same-setup.md)).
+The built-in manifests' packages are pinned to a tested version (`slack-mcp-server@1.3.0`, `@hubspot/mcp-server@0.4.0`, `@calcom/cal-mcp@0.0.6`), so a broken or tampered release never reaches anyone by itself. To update one: raise `server.package.version` in its file in `connectors/`, test it, merge it to master; every Mac gets it within about 10 minutes ([Same setup on every Mac](same-setup.md)).
 
 ### Slack
 

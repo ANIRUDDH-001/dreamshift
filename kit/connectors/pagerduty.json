@@ -1,0 +1,21 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "pagerduty",
+  "title": "PagerDuty",
+  "about": "Incidents and on-call",
+  "publisher": {
+    "name": "PagerDuty",
+    "domain": "pagerduty.com"
+  },
+  "icon": "pagerduty.svg",
+  "color": "#06ac38",
+  "category": "data",
+  "registryName": "io.github.PagerDuty/pagerduty-mcp",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.pagerduty.com/mcp"
+  },
+  "auth": {
+    "kind": "oauth-app"
+  }
+}

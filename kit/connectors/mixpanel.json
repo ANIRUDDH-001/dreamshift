@@ -1,0 +1,20 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "mixpanel",
+  "title": "Mixpanel",
+  "about": "Events, funnels and reports",
+  "publisher": {
+    "name": "Mixpanel",
+    "domain": "mixpanel.com"
+  },
+  "icon": "mixpanel.svg",
+  "color": "#7856ff",
+  "category": "data",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.mixpanel.com/mcp"
+  },
+  "auth": {
+    "kind": "oauth"
+  }
+}

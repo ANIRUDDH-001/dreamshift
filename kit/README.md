@@ -39,13 +39,12 @@ Profiles:  myteam
 Sync job:  loaded
 Watcher:   loaded
 Terminal:  you@example.com; 2 saved login(s)
-Directory: 331 connectors
 
 Connectors
-  google-work      ok   tested recipe · Google login  (you@example.com)
+  google-work      ok   tested · Google login  (you@example.com)
   linear           ok   vendor app.linear · browser login
   notion           ok   vendor com.notion · browser login
-  slack            ok   tested recipe · key
+  slack            ok   tested · key
 ```
 
 ## Quick start
@@ -297,4 +296,4 @@ The Mac setup (`setup`, account switching, the desktop app merge) is macOS-only:
 
 ## Contributing
 
-Recipes are the easiest way to help. A recipe is one entry in [`recipes.json`](recipes.json) that says how to run a service's MCP server with a key. Add one, try it with `taskdesk add <id>`, and open a pull request. The code is plain Node.js without dependencies: [`bin/taskdesk`](bin/taskdesk) and [`lib/`](lib).
+Connector manifests are the easiest way to help. A manifest is one file in [`connectors/`](connectors) that says how to run a service's MCP server and how it signs in (schema: [`connector.schema.json`](connector.schema.json)). Add one, try it with `taskdesk add <id>`, and open a pull request. The code is plain Node.js without dependencies: [`bin/taskdesk`](bin/taskdesk) and [`lib/`](lib).

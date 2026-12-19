@@ -424,6 +424,18 @@ test('authServer: the resource the server names wins over its URL; else the URL'
   assert.equal((await gw.authServer('https://paths.example.com/mcp', meta('https://paths.example.com/admin'))).resource, 'https://paths.example.com/mcp')
 })
 
+test('authServer: a malformed sign-in server entry is skipped, the next one is used (#2763)', async () => {
+  const meta = servers => async u => {
+    const x = new URL(u)
+    if (x.pathname.startsWith('/.well-known/oauth-protected-resource')) return Response.json({ authorization_servers: servers })
+    if (x.host === 'auth.example.com' && x.pathname === '/.well-known/oauth-authorization-server') return Response.json({ token_endpoint: 'https://auth.example.com/token' })
+    return new Response('', { status: 404 })
+  }
+  assert.equal((await gw.authServer('https://s2.example.com/mcp', meta(['/auth', 'not an address', 42, 'https://auth.example.com']))).token_endpoint, 'https://auth.example.com/token')
+  // Nothing usable listed: the server's own origin, then the default paths (no throw).
+  assert.equal((await gw.authServer('https://s.example.com/mcp', meta(['not an address']))).token_endpoint, 'https://s.example.com/token')
+})
+
 test('ownResource: the connector\'s address or a parent of it on the same origin', () => {
   const own = r => gw.ownResource(r, 'https://mcp.example.com/v1/mcp')
   for (const r of ['https://mcp.example.com/v1/mcp', 'https://mcp.example.com/v1/mcp/', 'https://mcp.example.com/v1', 'https://mcp.example.com', 'https://mcp.example.com/']) assert.equal(own(r), true, r)

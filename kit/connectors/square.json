@@ -1,0 +1,20 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "square",
+  "title": "Square",
+  "about": "Payments, orders and catalog",
+  "publisher": {
+    "name": "Square",
+    "domain": "squareup.com"
+  },
+  "icon": "square.svg",
+  "color": "#3e4348",
+  "category": "money",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.squareup.com/mcp"
+  },
+  "auth": {
+    "kind": "oauth"
+  }
+}

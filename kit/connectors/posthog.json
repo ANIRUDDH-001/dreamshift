@@ -1,0 +1,21 @@
+{
+  "$schema": "../connector.schema.json",
+  "id": "posthog",
+  "title": "PostHog",
+  "about": "Analytics, feature flags and experiments",
+  "publisher": {
+    "name": "PostHog",
+    "domain": "posthog.com"
+  },
+  "icon": "posthog.svg",
+  "color": "#f54e00",
+  "category": "data",
+  "registryName": "com.posthog/mcp",
+  "server": {
+    "transport": "http",
+    "url": "https://mcp.posthog.com/mcp"
+  },
+  "auth": {
+    "kind": "oauth"
+  }
+}
