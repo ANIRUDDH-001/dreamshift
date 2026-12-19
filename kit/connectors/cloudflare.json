@@ -5,6 +5,10 @@
   "description": "Workers, DNS and zones",
   "version": "1.0.0",
   "websiteUrl": "https://www.cloudflare.com",
+  "repository": {
+    "url": "https://github.com/cloudflare/mcp",
+    "source": "github"
+  },
   "icons": [
     {
       "src": "https://raw.githubusercontent.com/taskdeskdev/taskdesk/master/web/public/connectors/cloudflare.svg",

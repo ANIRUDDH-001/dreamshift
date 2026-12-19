@@ -5,6 +5,7 @@
     "ms365",
     "github",
     "com.stripe/mcp",
+    "cloudflare",
     "hubspot",
     "co.huggingface/hf-mcp-server",
     "slack",
@@ -14,7 +15,6 @@
     "com.zapier/mcp",
     "chrome-devtools",
     "com.notion/mcp",
-    "com.monday/monday.com",
-    "com.webflow/mcp"
+    "com.monday/monday.com"
   ]
 }
