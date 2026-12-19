@@ -71,6 +71,13 @@ class Api(private val pairing: Pairing) {
         return Request.Builder().url(base() + path).authorized().build()
     }
 
+    /** A connector's icon in the catalog (`/connectors/<file>` built in, `/connector-icons/<hash>.<ext>` fetched by the
+     *  server, server/connectoricons.ts), from the same server as the catalog. */
+    suspend fun iconRequest(path: String): Request {
+        require((path.startsWith("/connectors/") || path.startsWith("/connector-icons/")) && ".." !in path && "?" !in path)
+        return Request.Builder().url(base() + path).authorized().build()
+    }
+
     /**
      * One file of a task's preview (`/preview/<token>/…`, server/preview.ts), for the WebView's own requests
      * (ui/PreviewScreen.kt): with the bearer token (the server checks that the person may read the task) and on the

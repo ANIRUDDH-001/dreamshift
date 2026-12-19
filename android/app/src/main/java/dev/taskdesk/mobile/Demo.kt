@@ -113,6 +113,8 @@ object Demo {
         /** The account the switcher put first; the Connectors page's one broken key, until it is replaced. */
         var active = "a1"
         var stripeKeyOk = false
+        /** Catalog entries connected in the demo (Settings › Connectors › Connect a service). */
+        val connected = mutableSetOf<String>()
         val reports = mutableListOf<Obj>()
         // Approvals (Settings › Connectors and the popup): the card payment of "Renew the domain" asks once its chat is opened.
         val grants = mutableListOf<Obj>()
@@ -306,7 +308,8 @@ object Demo {
                 ))
                 url == "/api/people" -> encode(s.people)
                 url == "/api/logins" -> logins(s, now)
-                url == "/api/connectors/prompt" -> encode(mapOf("prompt" to "Connect " + (CATALOG_TITLES[path.substringAfter("id=", "").substringBefore('&')] ?: "it") + " as a connector for all my agents."))
+                url == "/api/connectors/prompt" -> encode(mapOf("prompt" to "Connect " + (DEMO_CATALOG.firstOrNull { it["id"] == java.net.URLDecoder.decode(path.substringAfter("id=", "").substringBefore('&'), "UTF-8") }?.get("title") ?: "it") + " as a connector for all my agents."))
+                url == "/api/connectors/catalog" -> catalogDemo(s, path)
                 url == "/api/logins/summary" -> encode(mapOf("broken" to if (s.stripeKeyOk) 0 else 1))
                 url == "/api/providers" -> encode(mapOf("providers" to listOf(mapOf("id" to "claude", "kind" to "claude", "name" to "Claude", "ready" to true, "status" to "ok"))))
                 url == "/api/settings/personal" -> encode(personal(s))
@@ -354,6 +357,24 @@ object Demo {
             url == "/api/accounts/switch" -> { s.active = if (b["account"] == "a2") "a2" else "a1"; return OK }
             url.startsWith("/api/accounts/") && url.endsWith("/relogin") -> return OK
             url == "/api/logins/login" -> throw dev.taskdesk.mobile.api.ApiException(400, tr("Signing in again needs a real Dreamshift, not the demo."))
+            // Connect from the catalog: a key or a value it needs comes back as missing (the form marks it), else it is
+            // connected at once (no sign-in page in the demo).
+            url == "/api/connectors/connect" -> {
+                val id = b["id"] as? String ?: throw dev.taskdesk.mobile.api.ApiException(400, "Which connector? `id` is missing.") // i18n-ignore: the server's English
+                val e = DEMO_CATALOG.firstOrNull { it["id"] == id }
+                @Suppress("UNCHECKED_CAST") val keys = ((e?.get("auth") as? Map<String, Any?>)?.get("keys") as? List<Map<String, Any?>>).orEmpty().map { it["name"] as String }
+                @Suppress("UNCHECKED_CAST") val vars = (e?.get("vars") as? List<Map<String, Any?>>).orEmpty().filter { it["required"] == true }.map { it["name"] as String }
+                @Suppress("UNCHECKED_CAST") val gotKeys = (b["keys"] as? Map<String, Any?>).orEmpty().filterValues { (it as? String).orEmpty().isNotBlank() }.keys
+                @Suppress("UNCHECKED_CAST") val gotVars = (b["vars"] as? Map<String, Any?>).orEmpty().filterValues { (it as? String).orEmpty().isNotBlank() }.keys
+                val missing = mapOf("keys" to keys.filter { it !in gotKeys }, "vars" to vars.filter { it !in gotVars })
+                val name = (e?.get("name") as? String) ?: id.substringAfterLast('/').substringAfter("://").substringBefore('/').substringBefore('.')
+                if (missing.values.any { it.isNotEmpty() }) {
+                    val err = "$name needs ${missing.values.flatten().joinToString(", ")}." // i18n-ignore: the server's English
+                    throw dev.taskdesk.mobile.api.ApiException(400, err, body = encode(mapOf("error" to err, "missing" to missing)))
+                }
+                s.connected += id
+                return encode(mapOf("name" to name, "next" to "done"))
+            }
             url == "/api/logins/secret" -> {
                 if (b["name"] == "STRIPE_API_KEY") s.stripeKeyOk = true
                 return logins(s, now).dropLast(1) + ",\"result\":{\"ok\":true}}"
@@ -647,8 +668,64 @@ object Demo {
 
     private const val OK = "{\"ok\":true}"
 
-    /** Settings › Connectors in the demo: one connector of each kind, the Stripe key broken until replaced. */
-    private val CATALOG_TITLES = mapOf("google" to "Google Workspace", "ms365" to "Microsoft 365", "slack" to "Slack", "notion" to "Notion", "github" to "GitHub", "linear" to "Linear", "hubspot" to "HubSpot")
+    /** Settings › Connectors › Connect a service in the demo (server/routes/connectorcatalog.ts's demo entries): built-in,
+     *  team, GitHub's MCP Registry and official MCP Registry entries, so every group, label and form shows. Example names only. */
+    private fun demoEntry(id: String, title: String, about: String, publisher: String, domain: String?, category: String, kind: String, source: String, stars: Int?,
+                          featured: Int? = null, tools: Int? = null, keys: List<Map<String, Any?>> = emptyList(), vars: List<Map<String, Any?>> = emptyList(), icon: String? = null, accounts: Boolean = false, note: String? = null, server: Map<String, Any?>? = null): Map<String, Any?> = buildMap {
+        put("id", id); put("name", id.substringAfterLast('/')); put("title", title); put("about", about)
+        put("publisher", buildMap { put("name", publisher); domain?.let { put("domain", it) } }); put("icon", icon); put("category", category)
+        put("source", source); stars?.let { put("stars", it) }; put("auth", mapOf("kind" to kind, "keys" to keys)); put("vars", vars); put("accounts", accounts); put("tools", tools)
+        featured?.let { put("featured", it) }; note?.let { put("note", it) }
+        // Where it runs: a remote address, else (an entry of a registry) the package run on this side.
+        put("server", server ?: domain?.let { mapOf("transport" to "http", "url" to "https://mcp.$it/mcp") } ?: mapOf("transport" to "stdio", "package" to mapOf("type" to "npm", "name" to "@${publisher.lowercase()}/${id.substringAfterLast('/')}-mcp"))) // i18n-ignore: demo data
+    }
+    private fun demoKey(name: String, label: String, help: String) = mapOf("name" to name, "label" to label, "help" to help, "url" to "https://example.com/settings/keys")
+    private val DEMO_CATALOG = listOf( // i18n-ignore: demo data
+        demoEntry("linear", "Linear", "Issues, projects and cycles", "Linear", "linear.app", "tasks", "oauth", "dreamshift", null, featured = 1, tools = 23, icon = "/connectors/linear.svg"), // i18n-ignore: demo data
+        demoEntry("notion", "Notion", "Pages and databases", "Notion", "notion.so", "work", "oauth", "dreamshift", null, featured = 2, tools = 14, icon = "/connectors/notion.svg"), // i18n-ignore: demo data
+        demoEntry("github", "GitHub", "Repositories, issues and pull requests", "GitHub", "github.com", "code", "account", "dreamshift", null, featured = 3, tools = 40, icon = "/connectors/github.svg"), // i18n-ignore: demo data
+        demoEntry("slack", "Slack", "Channels and messages", "Slack", "slack.com", "work", "oauth", "dreamshift", null, featured = 4, tools = 12, icon = "/connectors/slack.svg", accounts = true), // i18n-ignore: demo data
+        demoEntry("stripe", "Stripe", "Payments, customers and invoices", "Stripe", "stripe.com", "money", "key", "dreamshift", null, featured = 5, tools = 25, icon = "/connectors/stripe.svg", // i18n-ignore: demo data
+            keys = listOf(demoKey("STRIPE_API_KEY", "Secret key", "Stripe › Developers › API keys; a restricted key is enough"))), // i18n-ignore: demo data
+        demoEntry("sentry", "Sentry", "Errors and performance", "Sentry", "sentry.io", "code", "oauth", "dreamshift", null, tools = 18, icon = "/connectors/sentry.svg"), // i18n-ignore: demo data
+        demoEntry("crm", "Example CRM", "The team’s customer records", "Example Inc.", "example.com", "sales", "key", "team", null, tools = 6, // i18n-ignore: demo data
+            keys = listOf(demoKey("CRM_API_KEY", "API key", "Example CRM › Settings › API"))), // i18n-ignore: demo data
+        demoEntry("com.example.weather/weather", "Weather", "Forecasts for any place", "Example Weather", "weather.example.com", "data", "none", "github", 2400, featured = 6, tools = 3), // i18n-ignore: demo data
+        demoEntry("com.example.maps/maps", "Maps", "Places and routes", "Example Maps", "maps.example.com", "data", "key", "github", 870, tools = 7, // i18n-ignore: demo data
+            keys = listOf(demoKey("MAPS_KEY", "API key", "Example Maps › Account › Keys")), vars = listOf(mapOf("name" to "REGION", "label" to "Region", "help" to "eu or us", "required" to true, "default" to "eu"))), // i18n-ignore: demo data
+        demoEntry("io.github.someone/notes", "Notes relay", "Notes from many apps", "someone", null, "work", "oauth", "registry", null, tools = 9), // i18n-ignore: demo data
+        demoEntry("io.example.relay/mail", "Mail relay", "Mail from several providers through one server", "Example Relay", "relay.example.net", "work", "oauth", "registry", null, tools = 11), // i18n-ignore: demo data
+    )
+
+    /** GET /api/connectors/catalog in the demo: the server's filters, facets and order on DEMO_CATALOG. */
+    private fun catalogDemo(s: State, path: String): String {
+        fun param(k: String) = path.substringAfter("?", "").split('&').firstOrNull { it.startsWith("$k=") }?.substringAfter('=')?.let { java.net.URLDecoder.decode(it, "UTF-8") }.orEmpty()
+        fun set(k: String) = param(k).split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val q = param("q").trim().lowercase()
+        val sources = set("source"); val kinds = set("kind"); val cats = set("category")
+        fun facetOf(e: Map<String, Any?>) = e["source"] as String
+        @Suppress("UNCHECKED_CAST") fun kindOf(e: Map<String, Any?>) = (e["auth"] as Map<String, Any?>)["kind"] as String
+        @Suppress("UNCHECKED_CAST") fun connected(e: Map<String, Any?>): List<String> = when {
+            e["id"] in s.connected -> listOf(e["name"] as String)
+            e["id"] in listOf("linear", "github", "stripe") -> listOf(e["id"] as String)
+            else -> emptyList()
+        }
+        @Suppress("UNCHECKED_CAST") fun hit(e: Map<String, Any?>) = q.isEmpty() || listOf(e["title"], e["about"], (e["publisher"] as Map<String, Any?>)["name"], e["id"]).any { (it as? String)?.lowercase()?.contains(q) == true }
+        fun inSource(e: Map<String, Any?>) = if (sources.isEmpty()) q.isNotEmpty() || facetOf(e) != "registry" else facetOf(e) in sources
+        fun inKind(e: Map<String, Any?>) = kinds.isEmpty() || kindOf(e) in kinds
+        fun inCat(e: Map<String, Any?>) = cats.isEmpty() || e["category"] in cats
+        fun tier(e: Map<String, Any?>) = when { connected(e).isNotEmpty() -> 0; e["featured"] != null -> 1; facetOf(e) == "dreamshift" -> 2; facetOf(e) == "registry" -> 6; else -> 3 }
+        val all = DEMO_CATALOG.map { it + ("connected" to connected(it)) }
+        val rows = all.filter { hit(it) && inSource(it) && inKind(it) && inCat(it) }.sortedWith(compareBy({ tier(it) }, { (it["featured"] as? Int) ?: 99 }))
+        val facets = mapOf(
+            "source" to all.filter { hit(it) && inKind(it) && inCat(it) }.groupingBy { facetOf(it) }.eachCount(),
+            "kind" to all.filter { hit(it) && inSource(it) && inCat(it) }.groupingBy { kindOf(it) }.eachCount(),
+            "category" to all.filter { hit(it) && inSource(it) && inKind(it) }.groupingBy { it["category"] as String }.eachCount(),
+        )
+        val first = q.isEmpty() && sources.isEmpty() && kinds.isEmpty() && cats.isEmpty()
+        return encode(mapOf("total" to rows.size, "facets" to facets, "featured" to if (first) all.filter { it["featured"] != null }.sortedBy { it["featured"] as Int } else emptyList(),
+            "entries" to rows, "next" to null, "indexing" to false))
+    }
     private fun logins(s: State, now: Long): String {
         fun iso(ago: Long) = java.time.Instant.ofEpochMilli(now - ago).toString()
         val stripe = mapOf("service" to "taskdesk", "name" to "STRIPE_API_KEY", "updatedAt" to iso(40 * 86_400_000L),
@@ -679,16 +756,6 @@ object Demo {
             "connectors" to connectors,
             "secrets" to secrets,
             "broken" to broken,
-            // Connect a service (server/routes/logins.ts `catalogFor`): the catalog's popular services.
-            "catalog" to listOf(
-                mapOf("id" to "google", "title" to "Google Workspace", "about" to "Gmail, Calendar, Drive, Docs, Sheets", "how" to "oauth", "connected" to "google-work"),
-                mapOf("id" to "ms365", "title" to "Microsoft 365", "about" to "Outlook mail and calendar, OneDrive, To Do", "how" to "oauth", "connected" to null),
-                mapOf("id" to "slack", "title" to "Slack", "about" to "Read, search and post messages as you", "how" to "oauth", "connected" to null),
-                mapOf("id" to "notion", "title" to "Notion", "about" to "Search, read and edit pages and databases", "how" to "oauth", "connected" to null),
-                mapOf("id" to "github", "title" to "GitHub", "about" to "Repos, issues, pull requests and Actions", "how" to "app", "connected" to "github"),
-                mapOf("id" to "linear", "title" to "Linear", "about" to "Issues, projects and cycles", "how" to "oauth", "connected" to "linear"),
-                mapOf("id" to "hubspot", "title" to "HubSpot", "about" to "Contacts, deals and companies", "how" to "key", "connected" to null),
-            ),
         ))
     }
 
