@@ -34,8 +34,8 @@ const PLANS = {
   'com.example/alpha': { name: 'alpha', kind: 'none', keys: [], vars: [] },
 };
 if (cmd === 'catalog') out({ entries: [
-  { id: 'linear', title: 'Linear', icon: 'linear.svg', category: 'tasks', featured: 1, auth: { kind: 'key', keys: [{ name: 'LINEAR_API_KEY' }] }, source: 'dreamshift', trust: 'tested', connected: Object.keys(st.connectors).filter((n) => n === 'linear') },
-  { id: 'notion', title: 'Notion', category: 'work', auth: { kind: 'oauth' }, source: 'dreamshift', trust: 'tested', connected: [] },
+  { id: 'linear', title: 'Linear', icon: 'linear.svg', category: 'tasks', auth: { kind: 'key', keys: [{ name: 'LINEAR_API_KEY' }] }, source: 'dreamshift', connected: Object.keys(st.connectors).filter((n) => n === 'linear') },
+  { id: 'notion', title: 'Notion', category: 'work', auth: { kind: 'oauth' }, source: 'dreamshift', connected: [] },
   { id: 'team-crm', title: 'Team CRM', icon: 'https://cdn.example.com/crm.png', category: 'sales', auth: { kind: 'none' }, source: 'team', connected: [] },
 ] });
 else if (cmd === 'list') out({ connectors: Object.entries(st.connectors).map(([n, c]) => ({ name: n, type: 'http', kind: c.kind === 'local' ? 'local' : c.kind === 'key' ? 'key' : 'login', state: c.state, waitsFor: [], ...(c.registryName ? { registryName: c.registryName } : {}) })) });
@@ -96,15 +96,17 @@ KIT_DIR='${dir}' exec '${process.execPath}' '${dir}/kit.cjs' "$user" "$@"
   fs.writeFileSync(
     indexFile,
     JSON.stringify({
-      v: 1,
+      v: 2,
       fullAt: '2026-12-01T00:00:00.000Z',
       startedAt: '2026-12-01T00:00:00.000Z',
       entries: [
-        { id: 'alpha', title: 'Alpha', registryName: 'com.example/alpha', trust: 'vendor', source: 'registry', category: 'data', auth: { kind: 'none' } },
-        { id: 'gossip', title: 'Gossip', registryName: 'io.github.someone/gossip', trust: 'community', source: 'registry', category: 'work', auth: { kind: 'oauth' } },
+        { id: 'alpha', title: 'Alpha', registryName: 'com.example/alpha', source: 'registry', category: 'data', auth: { kind: 'none' } },
+        { id: 'gossip', title: 'Gossip', registryName: 'io.github.someone/gossip', source: 'registry', category: 'work', auth: { kind: 'oauth' } },
       ],
     }),
   );
+  // GitHub's list has alpha (source github, on the default page); gossip is only in the official registry.
+  fs.writeFileSync(path.join(data, 'connector-github.json'), JSON.stringify({ v: 1, at: Date.now(), entries: [{ name: 'com.example/alpha', stars: 100, org: true, urls: [], packages: [] }] }));
   const { ConnectorIndex, setConnectorIndex } = await import('./connectorindex.ts');
   setConnectorIndex(new ConnectorIndex({ file: indexFile, network: false }));
   const { Router } = await import('./routes/router.ts');
@@ -157,12 +159,13 @@ test('catalog: the person’s kit entries and the registry index, read by the pe
   const entries = r.json.entries as { id: string; connected: string[]; icon: string | null; source: string }[];
   assert.deepEqual(
     entries.map((e) => e.id),
-    ['linear', 'notion', 'team-crm', 'com.example/alpha'],
+    ['linear', 'com.example/alpha', 'notion', 'team-crm'],
   );
   assert.deepEqual(entries[0].connected, ['linear']);
-  assert.match(String(entries[2].icon), /^\/connector-icons\/[0-9a-f]{64}\.png$/);
+  assert.equal(entries[1].source, 'github');
+  assert.match(String(entries[3].icon), /^\/connector-icons\/[0-9a-f]{64}\.png$/);
   assert.equal(r.json.indexing, false);
-  assert.deepEqual((r.json.facets as { source: Record<string, number> }).source, { dreamshift: 2, team: 1, vendor: 1, community: 1 });
+  assert.deepEqual((r.json.facets as { source: Record<string, number> }).source, { dreamshift: 2, team: 1, github: 1, registry: 1 });
   // The kit reads the server's team manifests through this env name.
   assert.match(argvLog(), new RegExp(`^td-alice .*--env TASKDESK_TEAM_CONNECTORS_DIR=${data.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/connectors\\.d -- catalog --json`, 'm'));
   const q = await call('alice', 'GET', '/api/connectors/catalog?q=gossip');
@@ -253,4 +256,15 @@ test('connect: a registry entry is added by its registry name and shows as conne
   const cat = await call('alice', 'GET', '/api/connectors/catalog');
   const alpha = (cat.json.entries as { id: string; connected: string[] }[]).find((e) => e.id === 'com.example/alpha');
   assert.deepEqual(alpha?.connected, ['alpha-work']);
+});
+
+test('the connect brief: from our setups and the registry index, never a fixed list', async () => {
+  const slack = await call('alice', 'GET', '/api/connectors/prompt?id=slack');
+  assert.equal(slack.status, 200);
+  assert.match(String(slack.json.prompt), /`taskdesk add slack --name slack`/);
+  const alpha = await call('alice', 'GET', '/api/connectors/prompt?id=com.example/alpha&failed=no%20window');
+  assert.equal(alpha.status, 200);
+  assert.match(String(alpha.json.prompt), /`taskdesk add com\.example\/alpha --name alpha`/);
+  assert.match(String(alpha.json.prompt), /failed: no window/);
+  assert.equal((await call('alice', 'GET', '/api/connectors/prompt?id=nothing-here')).status, 404);
 });

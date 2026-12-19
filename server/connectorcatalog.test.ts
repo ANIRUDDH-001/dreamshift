@@ -1,5 +1,6 @@
-// The connector catalog (connectorcatalog.ts): filters, facets, order and pages; the MCP Registry index
-// (connectorindex.ts) with an injected fetch (no network in tests); the icon route's refusals (connectoricons.ts).
+// The connector catalog (connectorcatalog.ts): sources, popularity, filters, facets, order, featured and pages; the
+// MCP Registry index (connectorindex.ts), GitHub's list (connectorgithub.ts) and the popularity data
+// (connectorpopularity.ts) with an injected fetch (no network in tests); the icon route's refusals (connectoricons.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -7,6 +8,8 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import type { KitEntry } from './connectorcatalog.ts';
+import type { GithubEntry } from './connectorgithub.ts';
+import type { PopularityLookup } from './connectorpopularity.ts';
 import type { Manifest } from './connectorindex.ts';
 import type { IconDeps, IconResponse } from './connectoricons.ts';
 
@@ -14,119 +17,301 @@ import type { IconDeps, IconResponse } from './connectoricons.ts';
 process.env.TASKDESK_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'td-catalog-data-'));
 const { catalogPage, catalogRows } = await import('./connectorcatalog.ts');
 const { ConnectorIndex } = await import('./connectorindex.ts');
+const { GithubList } = await import('./connectorgithub.ts');
+const { PopularityData, popularityOf, rankOf, reachScore, trustedDomain, usageScore } = await import('./connectorpopularity.ts');
 const { fetchIcon, iconHash, iconPath, privateAddress, resetIcons, serveIcon } = await import('./connectoricons.ts');
 
 const kit: KitEntry[] = [
-  { id: 'linear', title: 'Linear', about: 'Issues', icon: 'linear.svg', category: 'tasks', featured: 2, registryName: 'app.linear/linear', auth: { kind: 'oauth' }, source: 'dreamshift', trust: 'tested', connected: ['linear', 'linear-work'] },
-  { id: 'notion', title: 'Notion', about: 'Pages', icon: 'notion.svg', category: 'work', featured: 1, auth: { kind: 'oauth' }, source: 'dreamshift', trust: 'tested', connected: [] },
-  { id: 'cua', title: 'Computer', about: 'This computer', category: 'auto', auth: { kind: 'none' }, source: 'dreamshift', trust: 'tested' },
-  { id: 'crm', title: 'Team CRM', about: 'Customers', category: 'sales', auth: { kind: 'key', keys: [{ name: 'CRM_KEY' }] }, source: 'team' },
+  // A setup that replaces the registry's same server (same address): the registry entry is left out.
+  { id: 'linear', title: 'Linear', about: 'Issues', icon: 'linear.svg', category: 'tasks', registryName: 'dev.dreamshift/linear', serviceDomain: 'linear.app', server: { transport: 'http', url: 'https://mcp.linear.app/mcp' }, auth: { kind: 'key' }, setup: { why: 'key-guide', reason: 'r' }, source: 'dreamshift', connected: ['linear', 'linear-work'] },
+  { id: 'google', title: 'Google Workspace', about: 'Mail', icon: 'google.svg', category: 'work', registryName: 'dev.dreamshift/google', serviceDomain: 'google.com', repository: 'https://github.com/someone/google-mcp', server: { transport: 'stdio', package: { type: 'pypi', name: 'workspace-mcp', version: '2.7.0' } }, auth: { kind: 'account', provider: 'google' }, accounts: true, setup: { why: 'account' }, source: 'dreamshift', connected: [] },
+  { id: 'cua', title: 'Computer', about: 'This computer', category: 'auto', registryName: 'dev.dreamshift/cua', server: { transport: 'stdio', command: 'cua-driver' }, auth: { kind: 'none' }, setup: { why: 'this-computer' }, source: 'dreamshift' },
+  // A team file naming a registry entry it replaces.
+  { id: 'crm', title: 'Team CRM', about: 'Customers', category: 'sales', registryName: 'com.example/crm', websiteUrl: 'https://crm.example.com', server: { transport: 'http', url: 'https://crm.example.com/mcp' }, auth: { kind: 'key', keys: [{ name: 'CRM_KEY' }] }, source: 'team' },
 ];
-const reg = (name: string, o: Partial<Manifest> = {}): Manifest => ({ id: name.split('/').pop()!, title: name.split('/').pop()!, registryName: name, category: 'data', auth: { kind: 'none' }, trust: 'vendor', ...o });
+const reg = (name: string, o: Partial<Manifest> = {}): Manifest => ({
+  id: name.split('/').pop()!,
+  title: name.split('/').pop()!,
+  registryName: name,
+  category: 'data',
+  auth: { kind: 'none' },
+  server: { transport: 'http', url: `https://${name.replace(/[/.]/g, '-')}.example.net/mcp` },
+  source: 'registry',
+  ...o,
+});
 const registry: Manifest[] = [
-  reg('com.example/zeta', { icon: 'https://cdn.example.com/zeta.svg', title: 'Zeta' }),
-  reg('com.example/alpha', { title: 'Alpha' }),
-  reg('io.github.someone/notes', { trust: 'community', title: 'Notes', about: 'notes relay' }),
-  reg('com.relay/everything', { trust: 'proxy', title: 'Everything relay', auth: { kind: 'oauth' } }),
-  // Replaced by the built-in linear (its registryName): never listed twice.
-  reg('app.linear/linear', { title: 'Linear (registry)' }),
+  reg('com.zeta/zeta', { icon: 'https://cdn.example.com/zeta.svg', title: 'Zeta' }),
+  reg('com.example/alpha', { title: 'Alpha', server: { transport: 'stdio', package: { type: 'npm', name: '@example/alpha', version: '1.2.3' } } }),
+  reg('io.github.someone/notes', { title: 'Notes', about: 'notes relay', repository: 'https://github.com/someone/notes' }),
+  reg('com.relay/everything', { title: 'Everything relay', auth: { kind: 'oauth' } }),
+  // The same server as the linear setup, and the one the team file names: never listed twice.
+  reg('app.linear/linear', { title: 'Linear (registry)', server: { transport: 'http', url: 'https://mcp.linear.app/mcp/' } }),
+  reg('com.example/crm', { title: 'CRM (registry)' }),
   // Only an OCI image: Dreamshift cannot run it.
   reg('com.example/docker-only', { unsupported: 'oci' }),
 ];
+// GitHub's list: notes by name (its title and avatar win), alpha by repository, the linear setup's server by name.
+const github: GithubEntry[] = [
+  { name: 'io.github.someone/notes', displayName: 'Notes Pro', stars: 120, org: false, avatar: 'https://avatars.githubusercontent.com/u/1?v=4', repo: 'someone/notes', urls: [], packages: [] },
+  { name: 'example/alpha', stars: 25_000, org: true, pushedAt: '2026-12-01T00:00:00Z', repo: 'example/alpha', urls: [], packages: ['npm:@example/alpha'] },
+  { name: 'app.linear/linear', stars: 900, org: true, urls: ['https://mcp.linear.app/mcp'], packages: [] },
+  { name: 'someone/google-mcp', stars: 3678, org: false, repo: 'someone/google-mcp', urls: [], packages: [] },
+];
+const alpha = github[1];
+// Only setups and alpha have repository and package numbers; the ranks are Tranco's.
+const pop: PopularityLookup = {
+  rank: (d) => ({ 'google.com': 1, 'linear.app': 7415, 'zeta.com': 50 })[d] ?? null,
+  downloads: (k) => ({ 'pypi:workspace-mcp': 297_000 })[k] ?? null,
+  stars: () => null,
+};
+const FEATURED = ['google', 'app.linear/linear', 'com.zeta/zeta', 'nothing/here', 'google', 'com.example/crm'];
 
-test('the default page: connected, featured, tested, team, publisher with icon, the rest; no community or relays', () => {
-  const rows = catalogRows(kit, registry, []);
-  const p = catalogPage(rows, {}, false);
+test('the default page: connected, then setups, team and GitHub entries by popularity; no registry-only', () => {
+  const c = catalogRows({ kit, registry, github, pop });
+  const p = catalogPage(c, {}, false, FEATURED);
   assert.deepEqual(
     p.entries.map((e) => e.id),
-    ['linear', 'notion', 'cua', 'crm', 'com.example/zeta', 'com.example/alpha'],
+    // linear is connected; google (google.com, rank 1) and alpha (25k stars) lead the rest; team crm and cua have 0.
+    ['linear', 'google', 'com.example/alpha', 'io.github.someone/notes', 'cua', 'crm'],
   );
   assert.equal(p.total, 6);
   assert.equal(p.next, null);
-  assert.equal(p.indexing, false);
-  // The source facet still counts what is left out by default, so the person sees it is there.
-  assert.deepEqual(p.facets.source, { dreamshift: 3, team: 1, vendor: 2, community: 1, proxy: 1 });
-  assert.deepEqual(p.facets.kind, { oauth: 2, none: 3, key: 1 });
+  // Every source is counted, also the registry-only ones left out by default (zeta, the relay).
+  assert.deepEqual(p.facets.source, { dreamshift: 3, team: 1, github: 2, registry: 2 });
+  assert.deepEqual(p.facets.kind, { key: 2, account: 1, none: 3 });
+  // featured.json's order; the registry name a setup replaces is the setup; a missing item and a repeat are skipped;
+  // a registry-only item stays (it was picked).
   assert.deepEqual(
     p.featured.map((e) => e.id),
-    ['notion', 'linear'],
+    ['google', 'linear', 'com.zeta/zeta', 'crm'],
   );
   const linear = p.entries[0];
   assert.deepEqual(linear.connected, ['linear', 'linear-work']);
   assert.equal(linear.icon, '/connectors/linear.svg');
   assert.equal(linear.source, 'dreamshift');
-  const zeta = p.entries.find((e) => e.id === 'com.example/zeta')!;
-  assert.equal(zeta.source, 'registry');
-  assert.equal(zeta.trust, 'vendor');
-  assert.equal(zeta.name, 'zeta');
-  assert.match(String(zeta.icon), /^\/connector-icons\/[0-9a-f]{64}\.svg$/);
-  assert.ok(!p.entries.some((e) => e.title === 'Linear (registry)' || e.id === 'com.example/docker-only'));
+  assert.deepEqual(linear.setup, { why: 'key-guide' }, 'why, never the reason text');
+  assert.deepEqual(linear.runs, { where: 'remote', host: 'mcp.linear.app' });
+  assert.equal(linear.stars, 900, 'the stars of the GitHub entry of the server it replaces');
+  const google = p.entries[1];
+  assert.equal(google.stars, 3678, 'by its repository');
+  assert.equal(google.downloads, 297_000);
+  assert.equal(google.popularity, 1, 'google.com is rank 1');
+  assert.deepEqual(google.runs, { where: 'local', package: 'pypi workspace-mcp@2.7.0' });
+  assert.equal(google.title, 'Google Workspace', 'a setup keeps its title');
+  const a = p.entries[2];
+  assert.equal(a.source, 'github', 'in both registries');
+  assert.equal(a.stars, 25_000);
+  assert.equal(a.org, true);
+  assert.equal(a.pushedAt, alpha.pushedAt);
+  assert.deepEqual(a.runs, { where: 'local', package: 'npm @example/alpha@1.2.3' });
+  const notes = p.entries[3];
+  assert.equal(notes.title, 'Notes Pro', "GitHub's display name");
+  assert.match(String(notes.icon), /^\/connector-icons\/[0-9a-f]{64}\.png$/, 'the owner avatar when it has no icon');
+  assert.equal(notes.popularity, 0.379, 'io.github.* never counts as a domain: only its stars');
+  assert.deepEqual(p.entries[4].runs, { where: 'local', package: 'command cua-driver' });
+  for (const e of p.entries) for (const k of ['trust', 'note', 'featured', 'vendor']) assert.ok(!(k in e), `${e.id} has no ${k}`);
+  assert.ok(!c.rows.some((r) => r.e.title === 'Linear (registry)' || r.e.title === 'CRM (registry)' || r.e.id === 'com.example/docker-only'));
 });
 
-test('filters: source asks for community, kind and category narrow, facets count the other filters', () => {
-  const rows = catalogRows(kit, registry, []);
-  const community = catalogPage(rows, { source: 'community,proxy' }, false);
+test('filters: source=registry shows registry-only entries; kind and category narrow; facets count the other filters', () => {
+  const c = catalogRows({ kit, registry, github, pop });
+  const r = catalogPage(c, { source: 'registry' }, false, FEATURED);
+  // zeta's namespace is verified: zeta.com's reach puts it first.
   assert.deepEqual(
-    community.entries.map((e) => e.id),
-    ['com.relay/everything', 'io.github.someone/notes'],
+    r.entries.map((e) => e.id),
+    ['com.zeta/zeta', 'com.relay/everything'],
   );
-  assert.deepEqual(community.facets.kind, { oauth: 1, none: 1 });
-  const oauth = catalogPage(rows, { kind: 'oauth' }, false);
   assert.deepEqual(
-    oauth.entries.map((e) => e.id),
-    ['linear', 'notion'],
+    r.featured.map((e) => e.id),
+    ['com.zeta/zeta'],
+  );
+  assert.deepEqual(r.facets.kind, { none: 1, oauth: 1 });
+  const key = catalogPage(c, { kind: 'key' }, false);
+  assert.deepEqual(
+    key.entries.map((e) => e.id),
+    ['linear', 'crm'],
   );
   // The kind facet ignores the kind filter itself (the other kinds stay pickable); source counts within the kind.
-  assert.deepEqual(oauth.facets.kind, { oauth: 2, none: 3, key: 1 });
-  assert.deepEqual(oauth.facets.source, { dreamshift: 2, proxy: 1 });
-  const sales = catalogPage(rows, { category: 'sales' }, false);
+  assert.deepEqual(key.facets.kind, { key: 2, account: 1, none: 3 });
+  assert.deepEqual(key.facets.source, { dreamshift: 1, team: 1, github: 0, registry: 0 });
+  const sales = catalogPage(c, { category: 'sales' }, false, FEATURED);
   assert.deepEqual(
     sales.entries.map((e) => e.id),
     ['crm'],
   );
-  assert.deepEqual(sales.featured, []);
+  assert.deepEqual(
+    sales.featured.map((e) => e.id),
+    ['crm'],
+  );
 });
 
-test('search: best match first, community and relays found but after the others, no featured row', () => {
-  const rows = catalogRows(kit, registry, []);
-  const p = catalogPage(rows, { q: 'notes' }, false);
+test('search: best match first, registry-only entries found but after the others, no featured row', () => {
+  const c = catalogRows({ kit, registry, github, pop });
   assert.deepEqual(
-    p.entries.map((e) => e.id),
+    catalogPage(c, { q: 'notes' }, false).entries.map((e) => e.id),
     ['io.github.someone/notes'],
   );
-  const relay = catalogPage(rows, { q: 'e' }, false);
-  // Community and relay entries come after every tested or publisher entry, whatever their score.
-  const outside = relay.entries.map((e) => e.trust === 'community' || e.trust === 'proxy');
-  assert.ok(outside.includes(true) && outside.includes(false), JSON.stringify(relay.entries.map((e) => e.id)));
+  const e = catalogPage(c, { q: 'e' }, false, FEATURED);
+  const outside = e.entries.map((x) => x.source === 'registry');
+  assert.ok(outside.includes(true) && outside.includes(false), JSON.stringify(e.entries.map((x) => x.id)));
   assert.equal(outside.indexOf(true), outside.lastIndexOf(false) + 1);
-  assert.deepEqual(relay.featured, []);
-  const n = catalogPage(rows, { q: 'not' }, false);
-  assert.equal(n.entries[0].id, 'notion', 'title starts with the query before a match in the about line');
+  assert.deepEqual(e.featured, []);
+  assert.equal(catalogPage(c, { q: 'goo' }, false).entries[0].id, 'google');
 });
 
 test('pages of 50 with a cursor; featured only on the first page', () => {
   const many = Array.from({ length: 120 }, (_, i) => reg(`com.example/s${String(i).padStart(3, '0')}`, { title: `Server ${String(i).padStart(3, '0')}` }));
-  const rows = catalogRows(kit, many, []);
-  const first = catalogPage(rows, {}, true);
+  const gh = many.map((m, i) => ({ name: m.registryName!, stars: 1000 - i, org: false, urls: [], packages: [] }));
+  const c = catalogRows({ kit, registry: many, github: gh });
+  const first = catalogPage(c, {}, true, ['google', 'com.example/s005']);
   assert.equal(first.total, 124);
   assert.equal(first.entries.length, 50);
   assert.equal(first.next, '50');
   assert.equal(first.indexing, true);
   assert.equal(first.featured.length, 2);
-  const second = catalogPage(rows, { cursor: '50' }, true);
-  assert.equal(second.entries[0].id, 'com.example/s046');
+  const second = catalogPage(c, { cursor: '50' }, true, ['google']);
+  // connected linear, then 49 by stars (s000…s048), then s049 starts the second page.
+  assert.equal(second.entries[0].id, 'com.example/s049');
   assert.deepEqual(second.featured, []);
-  const last = catalogPage(rows, { cursor: '100' }, true);
+  const last = catalogPage(c, { cursor: '100' }, true);
   assert.equal(last.entries.length, 24);
   assert.equal(last.next, null);
-  assert.equal(catalogPage(rows, { cursor: 'nonsense' }, true).entries[0].id, 'linear', 'a bad cursor is the first page');
+  assert.equal(catalogPage(c, { cursor: 'nonsense' }, true).entries[0].id, 'linear', 'a bad cursor is the first page');
 });
 
-test('registry entries are connected through the registry name the kit lists', () => {
-  const rows = catalogRows([], registry, [{ name: 'alpha-work', registryName: 'com.example/alpha' }]);
-  const p = catalogPage(rows, {}, false);
-  assert.equal(p.entries[0].id, 'com.example/alpha');
-  assert.deepEqual(p.entries[0].connected, ['alpha-work']);
+test('registry entries are connected through the registry name or the address the kit lists', () => {
+  const c = catalogRows({
+    kit: [],
+    registry,
+    mine: [
+      { name: 'alpha-work', registryName: 'com.example/alpha' },
+      { name: 'zeta', url: 'https://com-zeta-zeta.example.net/mcp/' },
+    ],
+  });
+  const p = catalogPage(c, {}, false);
+  assert.deepEqual(
+    p.entries.slice(0, 2).map((e) => [e.id, e.connected]),
+    [
+      ['com.example/alpha', ['alpha-work']],
+      ['com.zeta/zeta', ['zeta']],
+    ],
+  );
+  // Connected registry-only entries show without asking for the registry; the rest stays out.
+  assert.equal(p.total, 2);
+});
+
+test('popularity: usage from stars or downloads, reach from a trusted domain; the larger wins', () => {
+  assert.equal(usageScore(0, 0), 0);
+  assert.equal(usageScore(35_389, null), 0.827);
+  assert.equal(usageScore(null, 13_400_000), 0.891);
+  assert.equal(usageScore(10 ** 7, 10 ** 9), 1);
+  assert.equal(reachScore(1), 1);
+  assert.equal(reachScore(12), 0.784);
+  assert.equal(reachScore(290), 0.508);
+  assert.equal(reachScore(100_000), 0);
+  assert.equal(reachScore(100_001), 0);
+  assert.equal(reachScore(null), 0);
+  assert.deepEqual(popularityOf({ stars: 1932, downloads: 286_000, domain: 'slack.com', rank: 290 }), { stars: 1932, downloads: 286_000, domain: 'slack.com', rank: 290, usage: 0.682, reach: 0.508, popularity: 0.682 });
+  const ranks = (d: string) => ({ 'figma.com': 861, 'chrome.com': 900, 'vercel.app': 555, 'co.uk': 3 })[d] ?? null;
+  assert.deepEqual(rankOf('mcp.figma.com', ranks), { domain: 'figma.com', rank: 861 });
+  assert.deepEqual(rankOf('developer.chrome.com', ranks), { domain: 'chrome.com', rank: 900 });
+  assert.equal(rankOf('someone.vercel.app', ranks), null, 'a shared host is nobody’s reach');
+  assert.equal(rankOf('shop.example.co.uk', ranks), null);
+  assert.equal(trustedDomain({ source: 'registry', registryName: 'com.figma.mcp/mcp' }), 'mcp.figma.com');
+  assert.equal(trustedDomain({ source: 'github', registryName: 'io.github.figma/mcp' }), null, 'never io.github.*');
+  assert.equal(trustedDomain({ source: 'registry', registryName: 'someone/figma' }), null);
+  assert.equal(trustedDomain({ source: 'registry', registryName: 'io.github.x/y', websiteUrl: 'https://figma.com' }), null, 'an unverified entry never names its domain');
+  assert.equal(trustedDomain({ source: 'dreamshift', serviceDomain: 'google.com', websiteUrl: 'https://workspacemcp.com' }), 'google.com');
+  assert.equal(trustedDomain({ source: 'team', websiteUrl: 'https://crm.example.com/x' }), 'crm.example.com');
+});
+
+test('popularity data: Tranco weekly, downloads and stars daily, kept in the data folder; never without a fetch in tests', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-pop-'));
+  let now = Date.parse('2026-12-01T00:00:00Z');
+  const asked: string[] = [];
+  const csv = Array.from({ length: 1500 }, (_, i) => `${i + 1},${i === 0 ? 'google.com' : i === 289 ? 'slack.com' : `site${i}.example`}`).join('\r\n');
+  const f = (async (u: URL | string) => {
+    const url = String(u);
+    asked.push(url);
+    if (url === 'https://tranco-list.eu/api/lists/date/latest') return Response.json({ list_id: 'ABC12', available: true });
+    if (url === 'https://tranco-list.eu/download/ABC12/100000') return new Response(csv);
+    if (url === 'https://api.npmjs.org/downloads/point/last-month/slack-mcp-server') return Response.json({ downloads: 286_000, package: 'slack-mcp-server' });
+    if (url === 'https://api.npmjs.org/downloads/point/last-month/@hubspot/mcp-server') return Response.json({ downloads: 305_000 });
+    if (url === 'https://pypistats.org/api/packages/workspace-mcp/recent') return Response.json({ data: { last_month: 297_000 } });
+    if (url === 'https://api.github.com/repos/someone/google-mcp') return Response.json({ stargazers_count: 3678 });
+    return new Response('no', { status: 404 });
+  }) as typeof fetch;
+  const d = new PopularityData({ dir, fetch: f, now: () => now, sleep: async () => {} });
+  d.ensure({ packages: ['npm:slack-mcp-server', 'npm:@hubspot/mcp-server', 'pypi:workspace-mcp'], repos: ['someone/google-mcp'] });
+  await d.refresh();
+  assert.equal(d.rank('google.com'), 1);
+  assert.equal(d.rank('slack.com'), 290);
+  assert.equal(d.downloads('npm:slack-mcp-server'), 286_000);
+  assert.equal(d.downloads('npm:@hubspot/mcp-server'), 305_000);
+  assert.equal(d.downloads('pypi:workspace-mcp'), 297_000);
+  assert.equal(d.stars('someone/google-mcp'), 3678);
+  assert.equal(d.due(), false, 'nothing again before a day');
+  // Read back by a new service, without the network.
+  const again = new PopularityData({ dir, network: false });
+  await again.load();
+  assert.equal(again.rank('slack.com'), 290);
+  assert.equal(again.downloads('pypi:workspace-mcp'), 297_000);
+  assert.equal(fs.readFileSync(path.join(dir, 'connector-tranco.txt'), 'utf8').split('\n')[0], 'google.com');
+  // A day later the counts are due, the Tranco list only after a week.
+  now += 25 * 60 * 60_000;
+  asked.length = 0;
+  assert.equal(d.due(), true);
+  await d.refresh();
+  assert.ok(!asked.some((u) => u.includes('tranco')), asked.join(' '));
+  assert.ok(asked.some((u) => u.includes('pypistats')));
+  // In a test without a fetch: never the network.
+  const none = new PopularityData({ dir: path.join(dir, 'none') });
+  none.ensure({ packages: ['npm:x'] });
+  assert.equal(none.due(), false);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('GitHub list: pages kept small (no READMEs), fetched once a day, read back', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-gh-'));
+  let now = Date.parse('2026-12-01T00:00:00Z');
+  const item = (name: string, stars: number, o: Record<string, unknown> = {}) => ({
+    server: { name, description: 'd', repository: { url: `https://github.com/${name.replace(/^io\.github\./, '')}`, readme: 'x'.repeat(5000) }, remotes: [{ transport_type: 'streamable-http', url: `https://${name.replace(/[/.]/g, '-')}.example.com/mcp/` }], packages: [{ name: '@x/y', runtime_hint: 'npx', version: '1.0.0' }], ...o },
+    'x-github': { stargazer_count: stars, is_in_organization: true, display_name: 'Nice', owner_avatar_url: 'https://avatars.githubusercontent.com/u/9?v=4', pushed_at: '2026-11-30T00:00:00Z', readme: 'y'.repeat(5000) },
+  });
+  const asked: URL[] = [];
+  const f = (async (u: URL | string) => {
+    const url = new URL(String(u));
+    asked.push(url);
+    const c = url.searchParams.get('cursor');
+    return Response.json(c ? { servers: [item('io.github.b/two', 5)], metadata: {} } : { servers: [item('io.github.a/one', 10)], metadata: { next_cursor: 'n1' } });
+  }) as typeof fetch;
+  const file = path.join(dir, 'connector-github.json');
+  const g = new GithubList({ file, fetch: f, now: () => now });
+  await g.refresh();
+  assert.equal(asked[1].searchParams.get('cursor'), 'n1');
+  assert.deepEqual(g.entries()[0], { name: 'io.github.a/one', displayName: 'Nice', stars: 10, org: true, pushedAt: '2026-11-30T00:00:00Z', avatar: 'https://avatars.githubusercontent.com/u/9?v=4', repo: 'a/one', urls: ['https://io-github-a-one.example.com/mcp'], packages: ['npm:@x/y'] });
+  assert.ok(fs.statSync(file).size < 2000, 'no READMEs kept');
+  assert.equal(g.due(), false);
+  now += 25 * 60 * 60_000;
+  assert.equal(g.due(), true);
+  const again = new GithubList({ file, network: false });
+  await again.load();
+  assert.equal(again.entries().length, 2);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('kit/featured.json resolves: every item is a setup or a registry name, no repeats', () => {
+  const j = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'kit', 'featured.json'), 'utf8'));
+  assert.ok(Array.isArray(j.featured) && j.featured.length);
+  // Our real setups resolve by id; a registry name by its row (here a stand-in for each).
+  const setups = fs.readdirSync(path.join(import.meta.dirname, '..', 'kit', 'connectors')).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, ''));
+  const items: string[] = j.featured;
+  const c = catalogRows({
+    kit: setups.map((id) => ({ id, title: id, registryName: `dev.dreamshift/${id}`, source: 'dreamshift', auth: { kind: 'none' } })),
+    registry: items.filter((x) => x.includes('/')).map((x) => reg(x)),
+  });
+  const p = catalogPage(c, {}, false, items);
+  assert.equal(p.featured.length, items.length);
 });
 
 // --- The index ---------------------------------------------------------------------------------------------------
@@ -135,7 +320,7 @@ const item = (name: string, o: { status?: string; isLatest?: boolean; title?: st
   server: { name, title: o.title ?? name, description: 'd', version: '1.0.0', remotes: [{ type: 'streamable-http', url: `https://${name.replace('/', '.')}.example.com/mcp` }] },
   _meta: { 'io.modelcontextprotocol.registry/official': { status: o.status ?? 'active', isLatest: o.isLatest ?? true } },
 });
-const convert = (server: Record<string, unknown>) => ({ id: String(server.name).split('/').pop()!, title: String(server.title), registryName: String(server.name), trust: 'vendor', auth: { kind: 'none' } });
+const convert = (server: Record<string, unknown>) => ({ id: String(server.name).split('/').pop()!, title: String(server.title), registryName: String(server.name), auth: { kind: 'none' } });
 
 function fakeRegistry(pages: Record<string, { servers: unknown[]; next?: string }>) {
   const asked: URL[] = [];

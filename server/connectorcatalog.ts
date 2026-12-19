@@ -1,25 +1,39 @@
-// The connector catalog as GET /api/connectors/catalog answers it (docs/connectors-catalog.md "The catalog API"):
-// the kit's built-in and team manifests (`taskdesk catalog --json`, the person's own) and the service's index of the
-// MCP Registry (connectorindex.ts), filtered, counted, ordered and cut into pages. Pure: the route gathers the inputs.
+// The connector catalog as GET /api/connectors/catalog answers it (docs/connectors-catalog.md "The catalog API").
+// Pure: the route gathers the inputs.
+//   kit       our setups and the team's entries (`taskdesk catalog --json`, the person's own kit), source dreamshift/team
+//   registry  the service's index of the official MCP Registry (connectorindex.ts), source registry
+//   github    GitHub's MCP Registry (connectorgithub.ts): an official entry GitHub lists too is source github, with
+//             its stars, display name and owner avatar; a setup takes the stars of the GitHub entry of its repository,
+//             registry name, address or package
+//   pop       downloads, stars of other repositories and Tranco ranks (connectorpopularity.ts)
+// Every entry has a `popularity` from 0 to 1 (connectorpopularity.ts), never a bonus for being ours.
 //
-// Order: connected, featured (by rank), tested (built-in), team, publisher entries with an icon, the rest; community
-// and relay entries only when `source` asks for them or `q` is set, and then after all others. With `q` the best
-// match goes first within those two halves (web/search.ts `score`, the one search rule of every app).
-// Facets count the entries that match `q` and the other two filters (so a picked source still shows the counts of the
-// others); `total` is the whole filtered list. A registry entry that a built-in or team manifest replaces
-// (`registryName`) is left out, and so are entries Dreamshift cannot run (`unsupported`: OCI or MCPB only).
+// Order: without `q` and `source`: connected first, then setups, team and GitHub entries mixed by popularity;
+// registry-only entries never (they come with `source=registry`, or with `q` after all others). With `q`: the best
+// match first (web/search.ts `score`, the one search rule of every app), registry-only ones after the others, then
+// popularity. A registry entry that is the same server as a setup or a team entry (same address or package, or the
+// registry name a team file names) is left out, and so are entries Dreamshift cannot run (`unsupported`).
+// Facets count the entries that match `q` and the other two filters (a picked source still shows the counts of the
+// others); `facets.source` always has dreamshift, team, github and registry. `featured`: kit/featured.json in its
+// order, each item a setup id or a registry name (one a setup replaces is that setup); an item that is not there is
+// skipped.
 import { score } from '../web/search.ts';
 import { iconPath } from './connectoricons.ts';
 import type { Manifest } from './connectorindex.ts';
+import { bareUrl, type GithubEntry } from './connectorgithub.ts';
+import { hostOf, packageKey, popularityOf, rankOf, repoKey, trustedDomain, type Parts, type PopularityLookup } from './connectorpopularity.ts';
 
 export const PAGE_SIZE = 50;
-/** A built-in or team manifest as the kit lists it. */
-export type KitEntry = Manifest & { source?: string; trust?: string; connected?: string[] };
-/** One of the person's connectors (`taskdesk list --json`): its name and, when the kit says, the registry entry it came from. */
-export type MyConnector = { name: string; registryName?: string };
+export const SOURCES = ['dreamshift', 'team', 'github', 'registry'] as const;
+/** A setup or team entry as the kit lists it. */
+export type KitEntry = Manifest & { connected?: string[] };
+/** One of the person's connectors (`taskdesk list --json`): its name and where it came from. */
+export type MyConnector = { name: string; registryName?: string; url?: string };
 export type CatalogQuery = { q?: string; source?: string; kind?: string; category?: string; cursor?: string };
+/** Where a connector runs: a remote server (its host), or a program on the computer (its package or command). */
+export type Runs = { where: 'remote'; host: string } | { where: 'local'; package: string };
 export type CatalogEntry = {
-  /** What POST /api/connectors/connect takes: the manifest id (built-in, team) or the registry name (registry). */
+  /** What POST /api/connectors/connect takes: a setup's or team file's id, or the registry name. */
   id: string;
   /** The connector's default name. */
   name: string;
@@ -28,16 +42,27 @@ export type CatalogEntry = {
   publisher: { name?: string; domain?: string } | null;
   icon: string | null;
   category: string;
-  source: string;
-  trust: string | null;
-  auth: { kind: string; keys: { name: string; label?: string; help?: string; url?: string; shared?: boolean }[]; provider?: string };
+  source: (typeof SOURCES)[number];
+  /** The repository's GitHub stars, when known. */
+  stars: number | null;
+  /** Monthly downloads of its package (npm, PyPI), when known. */
+  downloads: number | null;
+  /** 0…1, the larger of usage and reach (connectorpopularity.ts). */
+  popularity: number;
+  /** GitHub's list: an organization owns the repository; when its last push was. */
+  org?: boolean;
+  pushedAt?: string;
+  runs: Runs | null;
+  websiteUrl?: string;
+  repository?: string;
+  auth: { kind: string; keys: { name: string; label?: string; help?: string; url?: string; shared?: boolean }[]; provider?: string; help?: string; url?: string };
   vars: { name: string; label?: string; help?: string; required?: boolean; default?: string | null }[];
   accounts: boolean;
   tools: number | null;
   connected: string[];
-  featured?: number;
   registryName?: string;
-  note?: string;
+  /** Our setups: why the setup exists (account, key-guide, oauth-app, this-computer, more-power). */
+  setup?: { why: string };
 };
 export type CatalogAnswer = {
   total: number;
@@ -48,10 +73,10 @@ export type CatalogAnswer = {
   indexing: boolean;
 };
 
-/** Sources of the `source` filter and facet: built-in, team, a registry entry's trust, an address the person gave. */
-const OUTSIDE = new Set(['community', 'proxy']);
-
-export type Row = { e: CatalogEntry; facet: string; kind: string; category: string; fields: string[]; tier: number };
+export type Row = { e: CatalogEntry; kind: string; category: string; fields: string[]; parts: Parts; outside: boolean; pkg: string | null };
+/** The rows of every entry, built once per input (the route keeps them while nothing changed). */
+export type Catalog = { rows: Row[]; find: (item: string) => Row | undefined };
+export type CatalogInputs = { kit: KitEntry[]; registry: Manifest[]; mine?: MyConnector[]; github?: GithubEntry[]; pop?: PopularityLookup | null };
 
 const list = (v: string | undefined) =>
   (v ?? '')
@@ -59,103 +84,231 @@ const list = (v: string | undefined) =>
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
 
-function facetOf(m: KitEntry): string {
-  if (m.source === 'registry') return m.trust === 'vendor' || m.trust === 'proxy' ? m.trust : 'community';
-  return m.source === 'team' || m.source === 'url' ? m.source : 'dreamshift';
+/** Where a connector runs, from its run spec (kit/lib/manifest.mjs `fromRegistry`'s `server`). */
+export function runsOf(server: Manifest['server']): Runs | null {
+  if (!server) return null;
+  const host = hostOf(server.url);
+  if (host) return { where: 'remote', host };
+  const p = server.package;
+  if (p && typeof p.name === 'string' && p.name) return { where: 'local', package: `${p.type ?? 'package'} ${p.name}${p.version ? `@${p.version}` : ''}` };
+  if (typeof server.command === 'string' && server.command) return { where: 'local', package: `command ${server.command}` };
+  return null;
 }
 
-function entryOf(m: KitEntry, connected: string[]): CatalogEntry {
-  const registry = m.source === 'registry';
-  const tools = typeof m.tools === 'number' ? m.tools : Array.isArray(m.tools) ? m.tools.length : null;
+const toolsOf = (m: Manifest) => (typeof m.tools === 'number' ? m.tools : Array.isArray(m.tools) ? m.tools.length : null);
+
+function entryOf(m: Manifest, source: CatalogEntry['source'], connected: string[], gh: GithubEntry | undefined, parts: Parts): CatalogEntry {
+  const registry = source === 'registry' || source === 'github';
+  const setupWhy = source === 'dreamshift' ? m.setup?.why : undefined;
   return {
     id: registry ? (m.registryName ?? m.id) : m.id,
     name: m.id,
-    title: m.title || m.id,
+    // GitHub's display name is the better title of a registry entry (ours and the team's keep theirs).
+    title: (registry && gh?.displayName) || m.title || m.id,
     about: m.about ?? '',
     publisher: m.publisher && typeof m.publisher === 'object' ? { ...(m.publisher.name ? { name: m.publisher.name } : {}), ...(m.publisher.domain ? { domain: m.publisher.domain } : {}) } : null,
-    icon: iconPath(m.icon),
+    icon: iconPath(m.icon) ?? iconPath(gh?.avatar),
     category: m.category || 'other',
-    source: registry ? 'registry' : facetOf(m),
-    trust: registry ? facetOf(m) : (m.trust ?? null),
-    auth: { kind: m.auth?.kind ?? 'none', keys: Array.isArray(m.auth?.keys) ? m.auth.keys : [], ...(m.auth?.provider ? { provider: m.auth.provider } : {}) },
+    source,
+    stars: parts.stars,
+    downloads: parts.downloads,
+    popularity: parts.popularity,
+    ...(gh ? { org: gh.org } : {}),
+    ...(gh?.pushedAt ? { pushedAt: gh.pushedAt } : {}),
+    runs: runsOf(m.server),
+    ...(m.websiteUrl ? { websiteUrl: m.websiteUrl } : {}),
+    ...(m.repository ? { repository: m.repository } : {}),
+    auth: {
+      kind: m.auth?.kind ?? 'none',
+      keys: Array.isArray(m.auth?.keys) ? m.auth.keys : [],
+      ...(m.auth?.provider ? { provider: m.auth.provider } : {}),
+      ...(m.auth?.help ? { help: m.auth.help } : {}),
+      ...(m.auth?.url ? { url: m.auth.url } : {}),
+    },
     vars: Array.isArray(m.vars) ? m.vars : [],
     accounts: m.accounts === true,
-    tools,
+    tools: toolsOf(m),
     connected,
-    ...(typeof m.featured === 'number' && !registry ? { featured: m.featured } : {}),
     ...(m.registryName ? { registryName: m.registryName } : {}),
-    ...(m.note ? { note: m.note } : {}),
+    ...(setupWhy ? { setup: { why: setupWhy } } : {}),
   };
 }
 
-function tierOf(e: CatalogEntry, facet: string): number {
-  if (e.connected.length) return 0;
-  if (e.featured !== undefined) return 1;
-  if (facet === 'dreamshift') return 2;
-  if (facet === 'team') return 3;
-  if (facet === 'vendor' && e.icon) return 4;
-  if (OUTSIDE.has(facet)) return 6;
-  return 5;
+/** GitHub's list by name, and by repository, address and package where only one of its entries has it. */
+function githubMaps(github: GithubEntry[]) {
+  const byName = new Map<string, GithubEntry>();
+  const unique = new Map<string, GithubEntry | null>();
+  const add = (k: string | null | undefined, g: GithubEntry) => {
+    if (!k) return;
+    unique.set(k, unique.has(k) && unique.get(k) !== g ? null : g);
+  };
+  for (const g of github) {
+    byName.set(g.name, g);
+    add(g.repo && `repo:${g.repo}`, g);
+    for (const u of g.urls) add(`url:${u}`, g);
+    for (const p of g.packages) add(`pkg:${p}`, g);
+  }
+  const one = (k: string | null) => (k ? (unique.get(k) ?? undefined) : undefined);
+  return { byName, one };
 }
 
-/** The rows of every entry, built once per input (the route keeps them while nothing changed). */
-export function catalogRows(kit: KitEntry[], registry: Manifest[], mine: MyConnector[]): Row[] {
+const keysOf = (m: Manifest) => {
+  const url = bareUrl(m.server?.url);
+  const pkg = packageKey(m.server?.package);
+  const repo = repoKey(m.repository);
+  return { url: url ? `url:${url}` : null, pkg: pkg ? `pkg:${pkg}` : null, repo: repo ? `repo:${repo}` : null, rawPkg: pkg, rawRepo: repo };
+};
+
+/** Every row of the catalog. */
+export function catalogRows({ kit, registry, mine = [], github = [], pop = null }: CatalogInputs): Catalog {
+  const gh = githubMaps(github);
   const rows: Row[] = [];
-  const replaced = new Set<string>();
+  const byItem = new Map<string, Row>();
+  const scoreOf = (m: Manifest, source: string, g: GithubEntry | undefined) => {
+    const k = keysOf(m);
+    const stars = g?.stars ?? (k.rawRepo ? (pop?.stars(k.rawRepo) ?? null) : null);
+    const downloads = k.rawPkg ? (pop?.downloads(k.rawPkg) ?? null) : null;
+    const r = rankOf(trustedDomain({ ...m, source }), (d) => pop?.rank(d));
+    return popularityOf({ stars, downloads, domain: r?.domain ?? null, rank: r?.rank ?? null });
+  };
+  const rowOf = (m: Manifest, source: CatalogEntry['source'], connected: string[], g: GithubEntry | undefined, parts: Parts): Row => {
+    const e = entryOf(m, source, connected, g, parts);
+    return { e, kind: e.auth.kind, category: e.category, fields: [e.title, e.name, e.id, e.publisher?.name ?? '', e.publisher?.domain ?? '', e.about], parts, outside: source === 'registry', pkg: packageKey(m.server?.package) };
+  };
+
+  // Setups and team entries first: what they replace in the registry is left out there.
   const ids = new Set<string>();
+  const own: { m: KitEntry; source: 'dreamshift' | 'team' }[] = [];
+  const replaces = new Map<string, number>();
   for (const m of kit) {
     if (!m || typeof m.id !== 'string' || m.unsupported || ids.has(m.id)) continue;
     ids.add(m.id);
-    if (m.registryName) replaced.add(m.registryName);
-    rows.push(rowOf(m, Array.isArray(m.connected) ? m.connected.filter((n) => typeof n === 'string') : []));
+    const source = m.source === 'team' ? 'team' : 'dreamshift';
+    const i = own.push({ m, source }) - 1;
+    const k = keysOf(m);
+    for (const key of [k.url, k.pkg]) if (key && !replaces.has(key)) replaces.set(key, i);
+    if (source === 'team' && m.registryName) replaces.set(`name:${m.registryName}`, i);
   }
-  const byRegistry = new Map<string, string[]>();
-  for (const c of mine) if (c.registryName) byRegistry.set(c.registryName, [...(byRegistry.get(c.registryName) ?? []), c.name]);
+  const hidden = new Map<number, Manifest[]>();
+  const kept: Manifest[] = [];
+  const hiddenBy = new Map<string, number>();
   for (const m of registry) {
-    if (!m || typeof m.id !== 'string' || m.unsupported || !m.registryName || replaced.has(m.registryName)) continue;
-    rows.push(rowOf({ ...m, source: 'registry' }, byRegistry.get(m.registryName) ?? []));
+    if (!m || typeof m.id !== 'string' || m.unsupported || !m.registryName) continue;
+    const k = keysOf(m);
+    const by = replaces.get(`name:${m.registryName}`) ?? (k.url ? replaces.get(k.url) : undefined) ?? (k.pkg ? replaces.get(k.pkg) : undefined);
+    if (by === undefined) {
+      kept.push(m);
+      continue;
+    }
+    hidden.set(by, [...(hidden.get(by) ?? []), m]);
+    hiddenBy.set(m.registryName, by);
   }
-  return rows;
+
+  // GitHub's entries of the registry: by name, else the one entry of its repository, address or package.
+  const officialByKey = new Map<string, Manifest | null>();
+  for (const m of kept) {
+    const k = keysOf(m);
+    for (const key of [k.repo, k.url, k.pkg]) if (key) officialByKey.set(key, officialByKey.has(key) ? null : m);
+  }
+  const ghOf = new Map<Manifest, GithubEntry>();
+  const taken = new Set<GithubEntry>();
+  const names = new Set(kept.map((m) => m.registryName));
+  for (const m of kept) {
+    const g = gh.byName.get(m.registryName!);
+    if (g) {
+      ghOf.set(m, g);
+      taken.add(g);
+    }
+  }
+  for (const g of github) {
+    if (taken.has(g) || names.has(g.name)) continue;
+    const m = [g.repo && `repo:${g.repo}`, ...g.urls.map((u) => `url:${u}`), ...g.packages.map((p) => `pkg:${p}`)]
+      .map((key) => (key ? officialByKey.get(key) : undefined))
+      .find((x): x is Manifest => !!x && !ghOf.has(x));
+    if (m) {
+      ghOf.set(m, g);
+      taken.add(g);
+    }
+  }
+
+  // Connected: the kit says it for its entries; registry entries by registry name or address.
+  const mineBy = new Map<string, string[]>();
+  for (const c of mine) for (const key of [c.registryName && `name:${c.registryName}`, c.url && `url:${bareUrl(c.url)}`]) if (key) mineBy.set(key, [...(mineBy.get(key) ?? []), c.name]);
+
+  for (const [i, { m, source }] of own.entries()) {
+    const k = keysOf(m);
+    // The GitHub entry of the same server: one this setup replaces, else its repository, address or package.
+    const g = (hidden.get(i) ?? []).map((h) => gh.byName.get(h.registryName!)).find(Boolean) ?? gh.one(k.repo) ?? gh.one(k.url) ?? gh.one(k.pkg);
+    const row = rowOf(m, source, Array.isArray(m.connected) ? m.connected.filter((n) => typeof n === 'string') : [], undefined, scoreOf(m, source, g));
+    // A setup shows the GitHub facts of its server, never GitHub's title or icon.
+    if (g?.pushedAt) row.e.pushedAt = g.pushedAt;
+    rows.push(row);
+    byItem.set(m.id, row);
+  }
+  for (const m of kept) {
+    const g = ghOf.get(m);
+    const source = g ? 'github' : 'registry';
+    const connected = [...new Set([...(mineBy.get(`name:${m.registryName}`) ?? []), ...(m.server?.url ? (mineBy.get(`url:${bareUrl(m.server.url)}`) ?? []) : [])])];
+    const row = rowOf(m, source, connected, g, scoreOf(m, source, g));
+    rows.push(row);
+    byItem.set(m.registryName!, row);
+  }
+  for (const [name, i] of hiddenBy) if (!byItem.has(name)) byItem.set(name, byItem.get(own[i].m.id)!);
+  return { rows, find: (item) => byItem.get(item) };
 }
 
-function rowOf(m: KitEntry, connected: string[]): Row {
-  const e = entryOf(m, connected);
-  const facet = facetOf(m);
-  return { e, facet, kind: e.auth.kind, category: e.category, fields: [e.title, e.name, e.id, e.publisher?.name ?? '', e.publisher?.domain ?? '', e.about], tier: tierOf(e, facet) };
+/** Packages and repositories whose numbers the catalog wants (connectorpopularity.ts `ensure`): every entry but the
+ *  registry-only ones (they show only when asked for), and repositories GitHub's list does not carry. */
+export function wanted(c: Catalog): { packages: string[]; repos: string[] } {
+  const packages = new Set<string>();
+  const repos = new Set<string>();
+  for (const r of c.rows) {
+    if (r.outside && !r.e.connected.length) continue;
+    if (r.pkg) packages.add(r.pkg);
+    if ((r.e.source === 'dreamshift' || r.e.source === 'team') && r.parts.stars === null) {
+      const repo = repoKey(r.e.repository);
+      if (repo) repos.add(repo);
+    }
+  }
+  return { packages: [...packages], repos: [...repos] };
 }
 
-const count = (rows: Row[], key: (r: Row) => string) => {
-  const out: Record<string, number> = {};
+const count = (rows: Row[], key: (r: Row) => string, keys: readonly string[] = []) => {
+  const out: Record<string, number> = Object.fromEntries(keys.map((k) => [k, 0]));
   for (const r of rows) out[key(r)] = (out[key(r)] ?? 0) + 1;
   return out;
 };
 
-/** One page of the catalog for a query. */
-export function catalogPage(rows: Row[], query: CatalogQuery, indexing: boolean): CatalogAnswer {
+const byPopularity = (a: Row, b: Row) =>
+  b.e.popularity - a.e.popularity || a.e.title.localeCompare(b.e.title, 'en', { sensitivity: 'base' }) || a.e.id.localeCompare(b.e.id);
+
+/** One page of the catalog for a query. `featured`: kit/featured.json's items. */
+export function catalogPage(c: Catalog, query: CatalogQuery, indexing: boolean, featured: string[] = []): CatalogAnswer {
   const q = (query.q ?? '').trim().slice(0, 200);
   const sources = list(query.source);
   const kinds = list(query.kind);
   const categories = list(query.category);
-  // Without a source asked for and without a search, community and relay entries stay out.
-  const sourceOk = (r: Row) => (sources.length ? sources.includes(r.facet) : q || !OUTSIDE.has(r.facet));
+  // Without a source asked for and without a search, registry-only entries stay out (unless connected).
+  const sourceOk = (r: Row) => (sources.length ? sources.includes(r.e.source) : !!q || !r.outside || r.e.connected.length > 0);
   const kindOk = (r: Row) => !kinds.length || kinds.includes(r.kind);
   const categoryOk = (r: Row) => !categories.length || categories.includes(r.category);
 
   const scores = new Map<Row, number>();
   const matching = q
-    ? rows.filter((r) => {
+    ? c.rows.filter((r) => {
         const s = score(r.fields, q);
         if (s === null) return false;
         scores.set(r, s);
         return true;
       })
-    : rows;
+    : c.rows;
 
   const facets = {
-    // The source facet counts every source (also the ones left out by default), so the person sees what is there.
+    // The source facet counts every source (also registry-only ones left out by default), so the person sees them.
     source: count(
       matching.filter((r) => kindOk(r) && categoryOk(r)),
-      (r) => r.facet,
+      (r) => r.e.source,
+      SOURCES,
     ),
     kind: count(
       matching.filter((r) => sourceOk(r) && categoryOk(r)),
@@ -167,28 +320,30 @@ export function catalogPage(rows: Row[], query: CatalogQuery, indexing: boolean)
     ),
   };
   const hits = matching.filter((r) => sourceOk(r) && kindOk(r) && categoryOk(r));
-  const rank = (r: Row) => r.e.featured ?? Number.MAX_SAFE_INTEGER;
-  hits.sort(
-    (a, b) =>
-      (q ? Number(OUTSIDE.has(a.facet)) - Number(OUTSIDE.has(b.facet)) || scores.get(a)! - scores.get(b)! : 0) ||
-      a.tier - b.tier ||
-      rank(a) - rank(b) ||
-      a.e.title.localeCompare(b.e.title, 'en', { sensitivity: 'base' }) ||
-      a.e.id.localeCompare(b.e.id),
+  hits.sort((a, b) =>
+    q
+      ? Number(a.outside) - Number(b.outside) || scores.get(a)! - scores.get(b)! || byPopularity(a, b)
+      : Number(b.e.connected.length > 0) - Number(a.e.connected.length > 0) || byPopularity(a, b),
   );
   const offset = /^\d{1,7}$/.test(query.cursor ?? '') ? Number(query.cursor) : 0;
   const first = !query.cursor || offset === 0;
-  const featured =
+  const seen = new Set<Row>();
+  const picks =
     first && !q
-      ? hits
-          .filter((r) => r.e.featured !== undefined)
-          .sort((a, b) => rank(a) - rank(b))
+      ? featured
+          .map((item) => c.find(item))
+          .filter((r): r is Row => {
+            // An item a source filter leaves out is left out here too; registry-only items stay (they were picked).
+            if (!r || seen.has(r) || (sources.length && !sources.includes(r.e.source)) || !kindOk(r) || !categoryOk(r)) return false;
+            seen.add(r);
+            return true;
+          })
           .map((r) => r.e)
       : [];
   return {
     total: hits.length,
     facets,
-    featured,
+    featured: picks,
     entries: hits.slice(offset, offset + PAGE_SIZE).map((r) => r.e),
     next: offset + PAGE_SIZE < hits.length ? String(offset + PAGE_SIZE) : null,
     indexing,

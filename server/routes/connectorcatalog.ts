@@ -1,7 +1,7 @@
 // The one connector catalog and its connect flow (docs/connectors-catalog.md):
 //   GET  /api/connectors/catalog?q=&source=&kind=&category=&cursor=   the catalog page (connectorcatalog.ts); the
-//        person's own (built-in and team manifests from their kit, `connected` from their connectors), an agent may
-//        read it. { total, facets: {source, kind, category}, featured, entries, next, indexing, warning? }
+//        person's own (our setups and the team's entries from their kit, `connected` from their connectors), an agent
+//        may read it. { total, facets: {source, kind, category}, featured, entries, next, indexing, warning? }
 //   POST /api/connectors/connect  { id, account?, email?, vars?, keys?, clientId?, clientSecret?, level?, app?, redirect? }
 //        → 200 { name, next: "done" } | { name, next: "signin", url?, loopback?, callbackScheme?, device?, command?, error? }
 //        → 400 { error, plan: {name, kind, keys, vars, missing}, missing: {keys, vars, clientId?} } when something is missing
@@ -22,7 +22,10 @@ import { isMultiplayer, type Person } from '../people.ts';
 import { DATA_DIR } from '../store.ts';
 import { GATEWAY_KEY, KEY_NAME, KitError, addInput, gatewayStatus, kitJson, kitText, type KitPerson } from '../kit.ts';
 import { connectorIndex, type Manifest } from '../connectorindex.ts';
-import { catalogPage, catalogRows, type KitEntry, type MyConnector, type Row } from '../connectorcatalog.ts';
+import { githubList, type GithubEntry } from '../connectorgithub.ts';
+import { popularityData, type PopularityLookup } from '../connectorpopularity.ts';
+import { catalogPage, catalogRows, wanted, type Catalog, type KitEntry, type MyConnector } from '../connectorcatalog.ts';
+import { featured } from '../connectorpicks.ts';
 import { forgetPersonServers } from '../mcp.ts';
 import { refreshLogins } from '../logins.ts';
 import { startSignin } from './logins.ts';
@@ -48,7 +51,7 @@ function whoOf(ctx: Ctx): Who | null {
 
 // --- The kit's part, per person, for a minute -----------------------------------------------------------------
 
-type Inputs = { at: number; kit: KitEntry[]; mine: MyConnector[]; warning?: string; rows?: { version: number; rows: Row[] } };
+type Inputs = { at: number; kit: KitEntry[]; mine: MyConnector[]; warning?: string; rows?: { version: string; catalog: Catalog } };
 const CACHE_MS = 60_000;
 const inputs = new Map<string, Promise<Inputs>>();
 
@@ -64,9 +67,9 @@ async function readInputs(w: Who): Promise<Inputs> {
     list.status === 'fulfilled'
       ? objects(list.value, 'connectors')
           .filter((c) => typeof c.name === 'string')
-          .map((c) => ({ name: c.name as string, ...(typeof c.registryName === 'string' ? { registryName: c.registryName } : {}) }))
+          .map((c) => ({ name: c.name as string, ...(typeof c.registryName === 'string' ? { registryName: c.registryName } : {}), ...(typeof c.url === 'string' ? { url: c.url } : {}) }))
       : [];
-  const warning = cat.status === 'rejected' ? `The built-in and team connectors could not be read: ${(cat.reason as Error).message}` : undefined;
+  const warning = cat.status === 'rejected' ? `Dreamshift's setups and the team's connectors could not be read: ${(cat.reason as Error).message}` : undefined;
   return { at: Date.now(), kit, mine, ...(warning ? { warning } : {}) };
 }
 
@@ -85,22 +88,30 @@ function inputsOf(w: Who): Promise<Inputs> {
 /** The person's connectors changed: the catalog reads their kit again. */
 export const forgetCatalog = (key: string) => void inputs.delete(key);
 
-// --- Demo (TASKDESK_DEMO=1): made-up entries ---------------------------------------------------------------------
+// --- Demo (TASKDESK_DEMO=1): made-up entries, in the shape of the real ones ---------------------------------------
 
+const ex = (name: string) => `https://github.com/example/${name}`;
 const demoKit: KitEntry[] = [
-  { id: 'linear', title: 'Linear', about: 'Issues, projects and cycles', publisher: { name: 'Linear', domain: 'linear.app' }, icon: 'linear.svg', category: 'tasks', featured: 1, auth: { kind: 'oauth' }, source: 'dreamshift', trust: 'tested' },
-  { id: 'notion', title: 'Notion', about: 'Pages and databases', publisher: { name: 'Notion', domain: 'notion.so' }, icon: 'notion.svg', category: 'work', featured: 2, auth: { kind: 'oauth' }, source: 'dreamshift', trust: 'tested' },
-  { id: 'github', title: 'GitHub', about: 'Repositories, issues and pull requests', publisher: { name: 'GitHub', domain: 'github.com' }, icon: 'github.svg', category: 'code', featured: 3, auth: { kind: 'account', provider: 'github' }, source: 'dreamshift', trust: 'tested' },
-  { id: 'sentry', title: 'Sentry', about: 'Errors and performance', publisher: { name: 'Sentry', domain: 'sentry.io' }, icon: 'sentry.svg', category: 'code', auth: { kind: 'oauth' }, source: 'dreamshift', trust: 'tested' },
-  { id: 'slack', title: 'Slack', about: 'Channels and messages', publisher: { name: 'Slack', domain: 'slack.com' }, icon: 'slack.svg', category: 'work', featured: 4, auth: { kind: 'oauth' }, source: 'dreamshift', trust: 'tested' },
-  { id: 'crm', title: 'Example CRM', about: 'The team’s customer records', publisher: { name: 'Example Inc.', domain: 'example.com' }, category: 'sales', auth: { kind: 'key', keys: [{ name: 'CRM_API_KEY', label: 'API key' }] }, source: 'team' },
+  { id: 'google', title: 'Google Workspace', about: 'Gmail, Calendar, Drive, Docs and Sheets', publisher: { name: 'dreamshift', domain: 'dreamshift.dev' }, icon: 'google.svg', category: 'work', registryName: 'dev.dreamshift/google', serviceDomain: 'google.com', repository: ex('google-workspace-mcp'), server: { transport: 'stdio', package: { type: 'pypi', name: 'workspace-mcp', version: '2.7.0' } }, auth: { kind: 'account', provider: 'google' }, accounts: true, setup: { why: 'account' }, source: 'dreamshift' },
+  { id: 'slack', title: 'Slack', about: 'Read, search and post messages as you', publisher: { name: 'dreamshift', domain: 'dreamshift.dev' }, icon: 'slack.svg', category: 'work', registryName: 'dev.dreamshift/slack', serviceDomain: 'slack.com', server: { transport: 'stdio', package: { type: 'npm', name: 'slack-mcp-server', version: '1.3.0' } }, auth: { kind: 'key', keys: [{ name: 'SLACK_USER_TOKEN', label: 'User OAuth Token (xoxp-…)', url: 'https://api.slack.com/apps' }] }, setup: { why: 'key-guide' }, source: 'dreamshift' },
+  { id: 'github', title: 'GitHub', about: 'Repositories, issues and pull requests', publisher: { name: 'dreamshift', domain: 'dreamshift.dev' }, icon: 'github.svg', category: 'code', registryName: 'dev.dreamshift/github', serviceDomain: 'github.com', server: { transport: 'http', url: 'https://api.githubcopilot.com/mcp' }, auth: { kind: 'account', provider: 'github' }, setup: { why: 'account' }, source: 'dreamshift' },
+  { id: 'crm', title: 'Example CRM', about: 'The team’s customer records', publisher: { name: 'example', domain: 'example.com' }, category: 'sales', registryName: 'com.example/crm', websiteUrl: 'https://crm.example.com', server: { transport: 'http', url: 'https://crm.example.com/mcp' }, auth: { kind: 'key', keys: [{ name: 'EXAMPLE_CRM_KEY', label: 'API key' }] }, source: 'team' },
 ].map((e) => ({ ...e, connected: DEMO_CONNECTIONS.includes(e.id) ? [e.id] : [] }));
 const demoRegistry: Manifest[] = [
-  { id: 'weather', title: 'Weather', about: 'Forecasts for any place', publisher: { name: 'Example Weather', domain: 'weather.example.com' }, category: 'data', auth: { kind: 'none' }, registryName: 'com.example.weather/weather', trust: 'vendor' },
-  { id: 'maps', title: 'Maps', about: 'Places and routes', publisher: { name: 'Example Maps', domain: 'maps.example.com' }, category: 'data', auth: { kind: 'key', keys: [{ name: 'MAPS_KEY', label: 'API key' }] }, registryName: 'com.example.maps/maps', trust: 'vendor' },
-  { id: 'notes', title: 'Notes relay', about: 'Notes from many apps', publisher: { name: 'someone' }, category: 'work', auth: { kind: 'oauth' }, registryName: 'io.github.someone/notes', trust: 'community' },
+  { id: 'notion', title: 'Notion', about: 'Pages and databases', publisher: { name: 'notion', domain: 'notion.com' }, icon: 'notion.svg', category: 'work', registryName: 'com.notion/mcp', server: { transport: 'http', url: 'https://mcp.notion.com/mcp' }, auth: { kind: 'oauth' }, source: 'registry' },
+  { id: 'linear', title: 'Linear', about: 'Issues, projects and cycles', publisher: { name: 'linear', domain: 'linear.app' }, icon: 'linear.svg', category: 'tasks', registryName: 'app.linear/linear', server: { transport: 'http', url: 'https://mcp.linear.app/mcp' }, auth: { kind: 'oauth' }, source: 'registry' },
+  { id: 'weather', title: 'Weather', about: 'Forecasts for any place', publisher: { name: 'example' }, category: 'data', registryName: 'io.github.example/weather', repository: ex('weather-mcp'), server: { transport: 'stdio', package: { type: 'npm', name: '@example/weather-mcp', version: '1.0.0' } }, auth: { kind: 'none' }, source: 'registry' },
 ];
-let demoRows: Row[] | null = null;
+const demoGithub: GithubEntry[] = [
+  { name: 'com.notion/mcp', displayName: 'Notion', stars: 3900, org: true, urls: ['https://mcp.notion.com/mcp'], packages: [] },
+  { name: 'io.github.example/google-workspace-mcp', stars: 3600, org: false, repo: 'example/google-workspace-mcp', urls: [], packages: [] },
+];
+const demoPop: PopularityLookup = {
+  rank: (d) => ({ 'google.com': 1, 'github.com': 30, 'slack.com': 290, 'notion.com': 1289, 'linear.app': 7415 })[d] ?? null,
+  downloads: (k) => ({ 'pypi:workspace-mcp': 297_000, 'npm:slack-mcp-server': 286_000 })[k] ?? null,
+  stars: () => null,
+};
+let demoCatalog: Catalog | null = null;
 
 // --- Connect -----------------------------------------------------------------------------------------------------
 
@@ -258,17 +269,25 @@ export function register(router: Router) {
       const sp = url.searchParams;
       const query = { q: sp.get('q') ?? '', source: sp.get('source') ?? '', kind: sp.get('kind') ?? '', category: sp.get('category') ?? '', cursor: sp.get('cursor') ?? '' };
       if (DEMO) {
-        demoRows ??= catalogRows(demoKit, demoRegistry, []);
-        return json(res, 200, catalogPage(demoRows, query, false));
+        demoCatalog ??= catalogRows({ kit: demoKit, registry: demoRegistry, github: demoGithub, pop: demoPop });
+        return json(res, 200, catalogPage(demoCatalog, query, false, featured()));
       }
       const index = connectorIndex();
-      // Never waits for the registry: the first fetch runs in the background (`indexing` until it is there).
+      const gh = githubList();
+      const pop = popularityData();
+      // Never waits for the registries: the first fetch runs in the background (`indexing` until it is there).
       index.ensure();
-      await index.load();
+      gh.ensure();
+      await Promise.all([index.load(), gh.load(), pop.load()]);
       const inp = await inputsOf(w);
-      if (!inp.rows || inp.rows.version !== index.version) inp.rows = { version: index.version, rows: catalogRows(inp.kit, index.entries(), inp.mine) };
+      const version = `${index.version}.${gh.version}.${pop.version}`;
+      if (!inp.rows || inp.rows.version !== version) {
+        inp.rows = { version, catalog: catalogRows({ kit: inp.kit, registry: index.entries(), mine: inp.mine, github: gh.entries(), pop }) };
+        // Downloads and stars of what the default page shows, in the background (once a day each).
+        pop.ensure(wanted(inp.rows.catalog));
+      }
       res.setHeader('cache-control', 'no-store');
-      return json(res, 200, { ...catalogPage(inp.rows.rows, query, index.indexing()), ...(inp.warning ? { warning: inp.warning } : {}) });
+      return json(res, 200, { ...catalogPage(inp.rows.catalog, query, index.indexing(), featured()), ...(inp.warning ? { warning: inp.warning } : {}) });
     }
     if (method !== 'POST') return false;
     // Adding a connector and storing its keys is the person's own click: an agent uses `taskdesk add` in its shell.

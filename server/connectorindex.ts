@@ -1,8 +1,8 @@
 // One index of the official MCP Registry for the whole service (docs/connectors-catalog.md "The catalog API"): a full
 // fetch once, then only what changed (`updated_since`) every 6 hours, and a full one again once a week (it also
 // drops entries the incremental reads cannot see go, and picks up a changed `fromRegistry`). Only the latest version
-// of each server and only active ones; each is converted to a manifest by the kit's `fromRegistry`
-// (kit/lib/manifest.mjs) and kept in <data>/connector-index.json (compact JSON, read and written asynchronously).
+// of each server and only active ones; each is converted by the kit's one reader `fromRegistry`
+// (kit/lib/manifest.mjs, origin "registry": its _meta is never read) and kept in <data>/connector-index.json (compact JSON, read and written asynchronously).
 // No request ever waits for it: until the first index is there, the catalog has the built-in and team entries and
 // says `indexing: true`. A failed fetch keeps the last index and is tried again after 30 minutes.
 // Never in tests: under `node --test` (NODE_TEST_CONTEXT) the index only fetches with an injected fetch, and
@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { iconPath } from './connectoricons.ts';
+import { githubList } from './connectorgithub.ts';
 import { ROOT } from './routes/router.ts';
 import { DATA_DIR } from './store.ts';
 
@@ -25,7 +26,7 @@ const RETRY_MS = 30 * 60_000;
 const OVERLAP_MS = 10 * 60_000;
 const FETCH_TIMEOUT_MS = 30_000;
 
-/** A connector manifest (kit/connector.schema.json); the catalog reads only these fields. */
+/** A connector as the kit's one reader (`fromRegistry`, kit/lib/manifest.mjs) gives it; the catalog reads these fields. */
 export type Manifest = {
   id: string;
   title?: string;
@@ -33,20 +34,27 @@ export type Manifest = {
   publisher?: { name?: string; domain?: string };
   icon?: string;
   category?: string;
-  featured?: number;
   registryName?: string;
-  server?: Record<string, unknown>;
-  auth?: { kind?: string; keys?: { name: string; label?: string; help?: string; url?: string; shared?: boolean }[]; provider?: string };
+  version?: string;
+  websiteUrl?: string;
+  /** The repository's address. */
+  repository?: string;
+  /** Our setups and team files: the service's domain (for its reach, connectorpopularity.ts). */
+  serviceDomain?: string;
+  server?: { transport?: string; url?: string; package?: { type?: string; name?: string; version?: string }; command?: string; [k: string]: unknown };
+  auth?: { kind?: string; keys?: { name: string; label?: string; help?: string; url?: string; shared?: boolean }[]; provider?: string; help?: string; url?: string };
   vars?: { name: string; label?: string; help?: string; required?: boolean; default?: string | null }[];
   accounts?: boolean;
+  thisMachine?: boolean;
   tools?: unknown;
   note?: string;
+  /** Our setups: why the setup exists (kit/connectors/README.md). */
+  setup?: { why?: string; reason?: string; beats?: string | null };
   source?: string;
-  trust?: string;
   unsupported?: unknown;
 };
-export type Convert = (server: Record<string, unknown>, meta: Record<string, unknown>) => Manifest | null | undefined;
-type Stored = { v: 1; fullAt: string | null; startedAt: string | null; entries: Manifest[] };
+export type Convert = (server: Record<string, unknown>, opts?: { origin?: string }) => Manifest | null | undefined;
+type Stored = { v: 2; fullAt: string | null; startedAt: string | null; entries: Manifest[] };
 
 export type IndexOpts = {
   file?: string;
@@ -134,7 +142,8 @@ export class ConnectorIndex {
       }
       try {
         const s = JSON.parse(raw) as Stored;
-        if (s?.v !== 1 || !Array.isArray(s.entries)) return;
+        // v1 came from an older reader (no repository, trust instead of source): fetched again in full.
+        if (s?.v !== 2 || !Array.isArray(s.entries)) return;
         this.set(s.entries);
         this.fullAt = s.fullAt ? Date.parse(s.fullAt) || 0 : 0;
         this.startedAt = s.startedAt ? Date.parse(s.startedAt) || 0 : 0;
@@ -223,7 +232,7 @@ export class ConnectorIndex {
         }
         let m: Manifest | null | undefined;
         try {
-          m = convert(server, meta ?? {});
+          m = convert(server, { origin: 'registry' });
         } catch {
           m = null;
         }
@@ -246,7 +255,7 @@ export class ConnectorIndex {
   }
 
   private async save() {
-    const s: Stored = { v: 1, fullAt: this.fullAt ? new Date(this.fullAt).toISOString() : null, startedAt: this.startedAt ? new Date(this.startedAt).toISOString() : null, entries: this.entries() };
+    const s: Stored = { v: 2, fullAt: this.fullAt ? new Date(this.fullAt).toISOString() : null, startedAt: this.startedAt ? new Date(this.startedAt).toISOString() : null, entries: this.entries() };
     await fs.promises.mkdir(path.dirname(this.file), { recursive: true });
     const tmp = `${this.file}.${process.pid}.tmp`;
     await fs.promises.writeFile(tmp, JSON.stringify(s));
@@ -265,9 +274,15 @@ export function setConnectorIndex(i: ConnectorIndex | null) {
   shared = i;
 }
 
-/** At service start: read the file, fetch when due, and look again every hour (a fetch only every 6 h). */
+/** At service start: read the file, fetch when due, and look again every hour (a fetch only every 6 h); the same for
+ *  GitHub's list (once a day). */
 export function startConnectorIndex(): void {
   const i = connectorIndex();
+  const g = githubList();
   i.ensure();
-  setInterval(() => i.ensure(), 60 * 60_000).unref();
+  g.ensure();
+  setInterval(() => {
+    i.ensure();
+    g.ensure();
+  }, 60 * 60_000).unref();
 }
