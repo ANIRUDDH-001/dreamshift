@@ -1,28 +1,13 @@
-export type Manifest = {
-  id: string;
-  title: string;
-  about?: string;
-  publisher?: { name: string; domain?: string };
-  icon?: string;
-  category: string;
-  featured?: number;
-  registryName?: string;
-  server: { transport: 'http' | 'sse' | 'stdio'; url?: string; headers?: Record<string, string>; package?: { type: string; name: string; version: string }; command?: string; args?: string[]; env?: Record<string, string> };
-  auth: { kind: 'none' | 'oauth' | 'oauth-app' | 'cimd' | 'key' | 'account'; keys?: { name: string; label?: string; help?: string; url?: string; shared?: boolean }[]; provider?: string };
-  vars?: { name: string; label?: string; help?: string; required?: boolean; default?: string | null }[];
-  accounts?: boolean;
-  thisMachine?: boolean;
-  requires?: string[];
-  note?: string;
-  source?: string;
-  trust?: string;
-  unsupported?: string;
-};
-export const CATEGORIES: string[];
-export const AUTH_KINDS: string[];
-export function validateManifest(m: unknown, opts?: { origin?: 'builtin' | 'team'; builtinIds?: string[] }): string[];
-export function builtinManifests(): Manifest[];
-export function allManifests(opts?: Record<string, unknown>): Manifest[];
-export function builtinRuns(): string[][];
-export function fromRegistry(serverJson: unknown, meta?: unknown): Manifest | null;
-export function currentEntry(item: unknown): boolean;
+// Types for the parts of manifest.mjs the service imports (server/connectorpicks.ts, server/connectorindex.ts).
+import type { Manifest } from '../../server/connectorindex.ts';
+export const META: string;
+export const NAMESPACE: string;
+/** Our setups (kit/connectors/*.json), read once by the one reader. */
+export function builtinManifests(opts?: { dir?: string }): Manifest[];
+/** Any server.json as a connector: origin builtin | team | registry (default; its _meta is never read). */
+export function fromRegistry(serverJson: Record<string, unknown>, opts?: { origin?: 'builtin' | 'team' | 'registry' }): Manifest;
+/** The same server: the same remote address or the same npm/PyPI package. */
+export function sameServer(a: { server?: Manifest['server'] } | null | undefined, b: { server?: Manifest['server'] } | null | undefined): boolean;
+export function titleOf(registryName: string): string;
+/** Each setup's local command line, [command, ...args] (server/computerimport.ts). */
+export function builtinRuns(opts?: { dir?: string }): string[][];

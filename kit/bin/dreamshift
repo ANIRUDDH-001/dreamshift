@@ -396,12 +396,22 @@ async function main() {
     }
     case 'list':
     case 'ls': {
+      // A remote connector's address without query or fragment (the catalog matches it to a registry entry; a key never
+      // sits in it, and a query is left out in case one does).
+      const listUrl = u => {
+        try {
+          const x = new URL(u)
+          return x.protocol === 'https:' || x.protocol === 'http:' ? `${x.origin}${x.pathname}`.replace(/\/+$/, '') : null
+        } catch {
+          return null
+        }
+      }
       const registered = readJson(path.join(HOME, '.claude.json'), {}).mcpServers ?? {}
       if (flag('--json')) {
         // For tools (Dreamshift): offline, names and states only, never a key.
         const list = Object.entries(loadConnectors()).sort(([a], [b]) => a.localeCompare(b)).map(([name, c]) => {
           const missing = blockers(c)
-          return { name, type: c.type, kind: c.type === 'stdio' ? 'local' : secretsOf(c).length ? 'key' : 'login', state: c.level === 'never' ? 'off' : missing.length ? 'waiting' : c.level === 'approval' && !c.protected ? 'asks' : registered[name] ? 'registered' : 'not registered', waitsFor: missing, describe: describe(c), ...(c.email ? { email: c.email } : {}), ...(c.recipe ? { recipe: c.recipe } : {}), ...(c.registryName ? { registryName: c.registryName } : {}), ...(c.protected ? { protected: c.protected } : {}), ...(c.level === 'never' || (c.level === 'approval' && !c.protected) ? { level: c.level } : {}) }
+          return { name, type: c.type, kind: c.type === 'stdio' ? 'local' : secretsOf(c).length ? 'key' : 'login', state: c.level === 'never' ? 'off' : missing.length ? 'waiting' : c.level === 'approval' && !c.protected ? 'asks' : registered[name] ? 'registered' : 'not registered', waitsFor: missing, describe: describe(c), ...(c.email ? { email: c.email } : {}), ...(c.recipe ? { recipe: c.recipe } : {}), ...(c.registryName ? { registryName: c.registryName } : {}), ...(listUrl(c.url) ? { url: listUrl(c.url) } : {}), ...(c.protected ? { protected: c.protected } : {}), ...(c.level === 'never' || (c.level === 'approval' && !c.protected) ? { level: c.level } : {}) }
         })
         return console.log(JSON.stringify({ connectors: list }, null, 2))
       }

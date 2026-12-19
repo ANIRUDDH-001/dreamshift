@@ -184,7 +184,8 @@ export type GatewayStatus = {
 };
 /** A stored key (never its value): its service (Keychain style; `taskdesk` for connector keys), when it was stored, its last check. */
 export type SecretItem = { service: string; name: string; level?: 'free' | 'approval' | 'never'; updatedAt?: string; checkable?: boolean; check?: { ok: boolean | null; at: string; detail?: string } };
-export type SearchHit = { id: string; trust: string; how: string; title: string; description: string };
+/** One hit of `taskdesk search`: where it comes from (dreamshift: a setup of ours, team, registry) and how it connects. */
+export type SearchHit = { id: string; source: string; how: string; title: string; description: string };
 
 /** A connector name as the kit makes them (slugs, `notion-work`). Kept loose for connectors named before
  *  NEW_CONNECTOR_NAME; a new one is held to that. */
@@ -279,7 +280,7 @@ export async function listConnectors(person: KitPerson, withStatus = true): Prom
 }
 
 /**
- * `taskdesk search` has no JSON yet: its lines are "<id padded to 34> <trust padded to 9> <how padded to 6> <title> · <description>".
+ * `taskdesk search` has no JSON yet: its lines are "<id padded to 34> <source padded to 10> <how padded to 6> <title> · <description>".
  * Words starting with "-" are dropped, so a search can never pass a flag.
  */
 export async function searchConnectors(person: KitPerson, query: string): Promise<SearchHit[]> {
@@ -296,10 +297,10 @@ export async function searchConnectors(person: KitPerson, query: string): Promis
 export function parseSearch(out: string): SearchHit[] {
   const hits: SearchHit[] = [];
   for (const line of out.split('\n')) {
-    const m = /^(\S+)\s+(tested|anthropic|vendor|community|proxy)\s+(recipe|local|key|login)\s+(.*)$/.exec(line.trimEnd());
+    const m = /^(\S+)\s+(dreamshift|team|github|registry)\s+(setup|local|key|login)\s+(.*)$/.exec(line.trimEnd());
     if (!m) continue;
     const [title, ...rest] = m[4].split(' · ');
-    hits.push({ id: m[1], trust: m[2], how: m[3], title: title.trim(), description: rest.join(' · ').trim() });
+    hits.push({ id: m[1], source: m[2], how: m[3], title: title.trim(), description: rest.join(' · ').trim() });
   }
   return hits;
 }
