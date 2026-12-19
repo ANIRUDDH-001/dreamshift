@@ -418,7 +418,8 @@ internal fun ConnectSheet(
     var missing by remember(e.id) { mutableStateOf(startMissing) }
     var form by remember(e.id) { mutableStateOf(startForm || startMissing != null) }
     val fields = remember(e.id, missing) { CatalogRules.fields(e, missing) }
-    val values = remember(e.id) { mutableStateMapOf<String, String>().apply { CatalogRules.fields(e).forEach { f -> f.default?.let { put(f.id, it) } } } }
+    // Empty at first: a value's default shows as its placeholder (the server uses it when nothing is sent).
+    val values = remember(e.id) { mutableStateMapOf<String, String>() }
     var marked by remember(e.id) { mutableStateOf(startMissing?.let(CatalogRules::missingIds).orEmpty()) }
     var level by remember(e.id) { mutableStateOf(CatalogRules.startLevel(e, asksYou)) }
     var busy by remember(e.id) { mutableStateOf<String?>(null) }
