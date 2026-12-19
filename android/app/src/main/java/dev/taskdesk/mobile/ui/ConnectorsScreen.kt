@@ -54,7 +54,7 @@ import dev.taskdesk.mobile.SettingsTree
 import dev.taskdesk.mobile.Store
 import dev.taskdesk.mobile.api.Api
 import dev.taskdesk.mobile.CatalogRules
-import dev.taskdesk.mobile.api.CatalogEntry
+import dev.taskdesk.mobile.api.CatalogItem
 import dev.taskdesk.mobile.api.ConnectRequest
 import dev.taskdesk.mobile.api.ConnectResult
 import dev.taskdesk.mobile.api.connect
@@ -220,7 +220,7 @@ fun ConnectorsScreen(
 
     // Connect a catalog entry without an agent (POST /api/connectors/connect): what it still needs keeps the sheet open
     // with those fields marked; else the sheet closes and the sign-in follows as the server says (a page, a code, done).
-    suspend fun connectEntry(e: CatalogEntry, r: ConnectRequest): SheetOutcome {
+    suspend fun connectEntry(e: CatalogItem, r: ConnectRequest): SheetOutcome {
         val res = runCatching { api.connect(r) }.getOrElse { return SheetOutcome.Failed(it.message ?: tr("It did not connect.")) }
         val ok = when (res) {
             is ConnectResult.Missing -> return SheetOutcome.Missing(res.error, res.missing)
@@ -241,7 +241,7 @@ fun ConnectorsScreen(
 
     // Connect without the sheet's form: a row's one tap (set up here and asking for nothing) or a pasted address. What
     // it still needs opens the sheet with the form and those fields marked.
-    fun connectAtOnce(e: CatalogEntry, level: String) = scope.launch {
+    fun connectAtOnce(e: CatalogItem, level: String) = scope.launch {
         connecting = e.id
         when (val o = connectEntry(e, ConnectRequest(id = e.id, level = level))) {
             SheetOutcome.Close -> Unit
@@ -250,12 +250,12 @@ fun ConnectorsScreen(
         }
         connecting = null
     }
-    fun quickConnect(e: CatalogEntry) {
+    fun quickConnect(e: CatalogItem) {
         if (CatalogRules.oneClick(e)) connectAtOnce(e, "free") else sheet = CatalogSheet(e, form = true)
     }
 
     // Do it for me: a chat whose agent connects the entry (the server's brief, else the same steps for every entry).
-    suspend fun doItForMe(e: CatalogEntry) {
+    suspend fun doItForMe(e: CatalogItem) {
         runCatching { api.newTask(api.connectBrief(e.id) ?: CatalogRules.brief(e), "~", null) }
             .onSuccess { sheet = null; onOpenTask(it.id) }
             .onFailure { note = Note(false, "${e.title}: ${it.message}") }

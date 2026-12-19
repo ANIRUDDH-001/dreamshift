@@ -3,7 +3,7 @@ package dev.taskdesk.mobile
 import dev.taskdesk.mobile.api.ApiException
 import dev.taskdesk.mobile.api.CatalogAnswer
 import dev.taskdesk.mobile.api.CatalogAuth
-import dev.taskdesk.mobile.api.CatalogEntry
+import dev.taskdesk.mobile.api.CatalogItem
 import dev.taskdesk.mobile.api.CatalogKey
 import dev.taskdesk.mobile.api.CatalogQuery
 import dev.taskdesk.mobile.api.CatalogVar
@@ -67,7 +67,7 @@ class CatalogRulesTest {
     }
 
     @Test fun sourcesAreNeutralAndComeFromTheFacets() {
-        val gh = CatalogEntry(id = "x", title = "X", source = "github")
+        val gh = CatalogItem(id = "x", title = "X", source = "github")
         assertEquals("GitHub's MCP Registry", CatalogRules.sourceLabel("github"))
         assertEquals("Set up by Dreamshift", CatalogRules.sourceLabel("dreamshift"))
         // A source the app does not know yet still shows, as it is.
@@ -77,24 +77,26 @@ class CatalogRulesTest {
         // Chips: the facets' keys, known ones in order, then the rest by count; empty ones only while picked.
         val chips = CatalogRules.chips(mapOf("registry" to 5, "dreamshift" to 14, "github" to 0, "more" to 3), CatalogRules.SOURCES, setOf("github"))
         assertEquals(listOf("dreamshift" to 14, "github" to 0, "registry" to 5, "more" to 3), chips)
-        // Connected first, then Popular (Results with a search), then the official registry's entries apart.
-        val on = CatalogEntry(id = "c", source = "github", connected = listOf("c"))
-        val list = listOf(gh, CatalogEntry(id = "r", source = "registry"), CatalogEntry(id = "d", source = "dreamshift"), on)
-        assertEquals(listOf("connected" to listOf("c"), "main" to listOf("x", "d"), "registry" to listOf("r")), CatalogRules.groups(list, searching = true).map { it.id to it.entries.map { e -> e.id } })
-        assertEquals(listOf("Connected", "Results", "Official MCP Registry"), CatalogRules.groups(list, searching = true).map { it.title })
+        // Popular (Results with a search), then the official registry's entries apart; a connected one stays in place.
+        val on = CatalogItem(id = "c", source = "github", connected = listOf("c"))
+        val list = listOf(gh, CatalogItem(id = "r", source = "registry"), on, CatalogItem(id = "d", source = "dreamshift"))
+        assertEquals(listOf("main" to listOf("x", "c", "d"), "registry" to listOf("r")), CatalogRules.groups(list, searching = true).map { it.id to it.entries.map { e -> e.id } })
+        assertEquals(listOf("Results", "Official MCP Registry"), CatalogRules.groups(list, searching = true).map { it.title })
         assertEquals(listOf("Popular"), CatalogRules.groups(listOf(gh), searching = false).map { it.title })
         assertEquals("1.2K", CatalogRules.stars(1234))
         assertEquals("18.4K", CatalogRules.stars(18_400))
         assertEquals("950", CatalogRules.stars(950))
         assertNull(CatalogRules.stars(null))
-        // A row's second line starts with the source as plain text.
-        assertEquals("GitHub's MCP Registry · example.com · Maps", CatalogRules.rowLine(gh.copy(about = "Maps", publisher = dev.taskdesk.mobile.api.CatalogPublisher("Example", "example.com"))))
+        // A row's second line is what it does (no source, no sign-in kind); the sheet says "950 on GitHub".
+        assertEquals("Maps", CatalogRules.rowLine(gh.copy(about = "Maps", publisher = dev.taskdesk.mobile.api.CatalogPublisher("Example", "example.com"))))
+        assertEquals("Example", CatalogRules.rowLine(gh.copy(publisher = dev.taskdesk.mobile.api.CatalogPublisher("Example", "example.com"))))
+        assertEquals("950 on GitHub", CatalogRules.starsLine(950))
         assertEquals("Sign-in", CatalogRules.kindLabel("cimd"))
         assertEquals("Own app", CatalogRules.kindLabel("oauth-app"))
     }
 
     @Test fun oneTapOnlyForWhatIsSetUpHereAndAsksForNothing() {
-        val built = CatalogEntry(id = "linear", source = "dreamshift", auth = CatalogAuth("oauth"))
+        val built = CatalogItem(id = "linear", source = "dreamshift", auth = CatalogAuth("oauth"))
         assertTrue(CatalogRules.oneClick(built))
         assertTrue(CatalogRules.oneClick(built.copy(source = "team")))
         // GitHub's list, the registry and an address open their sheet first (its No guarantee line).
@@ -112,13 +114,13 @@ class CatalogRulesTest {
     }
 
     @Test fun whereItRunsComesFromTheServerOnly() {
-        assertNull(CatalogRules.runs(CatalogEntry(id = "x")))
+        assertNull(CatalogRules.runs(CatalogItem(id = "x")))
         assertEquals("On mcp.example.com", CatalogRules.runs(CatalogRules.parse("""{"entries":[{"id":"x","server":{"transport":"http","url":"https://mcp.example.com/mcp"}}]}""").entries.single()))
         assertEquals("On your connectors' side: npm @example/notes", CatalogRules.runs(CatalogRules.parse("""{"entries":[{"id":"x","server":{"package":{"type":"npm","name":"@example/notes"}}}]}""").entries.single()))
     }
 
     @Test fun theFormComesFromAuthAndVarsOnly() {
-        val e = CatalogEntry(
+        val e = CatalogItem(
             id = "com.example/maps", title = "Maps", accounts = true,
             auth = CatalogAuth("key", listOf(CatalogKey("MAPS_KEY", "API key", "Account › Keys", "https://example.com/keys"))),
             vars = listOf(CatalogVar("REGION", "Region", required = true, default = "eu"), CatalogVar("TEAM", null)),
@@ -127,15 +129,21 @@ class CatalogRulesTest {
         assertEquals(listOf("ACCOUNT:account", "KEY:MAPS_KEY", "VAR:REGION", "VAR:TEAM"), f.map { it.id })
         assertTrue(f[1].secure)
         assertEquals("https://example.com/keys", f[1].url)
+        // A key shows its label, else its help, else "API key"; never its name in the key store.
+        assertEquals("API key", f[1].label)
+        assertEquals("Paste it here", CatalogRules.fields(CatalogItem(id = "k", auth = CatalogAuth("key", listOf(CatalogKey("K", help = "Paste it here"))))).single().label)
+        assertEquals("API key", CatalogRules.fields(CatalogItem(id = "k", auth = CatalogAuth("key", listOf(CatalogKey("SECRET_TOKEN"))))).single().label)
         assertEquals("TEAM", f[3].label)
         // A required var with a default counts as filled; the key does not.
         assertEquals(setOf("KEY:MAPS_KEY"), CatalogRules.empty(f, emptyMap()))
         // An OAuth app asks for its client id and secret; a 400 adds what the entry did not name (a pasted address).
-        val app = CatalogRules.fields(CatalogEntry(id = "a", auth = CatalogAuth("oauth-app")), ConnectMissing(keys = listOf("TOKEN"), vars = listOf("HOST")))
+        val app = CatalogRules.fields(CatalogItem(id = "a", auth = CatalogAuth("oauth-app")), ConnectMissing(keys = listOf("TOKEN"), vars = listOf("HOST")))
         assertEquals(listOf("KEY:TOKEN", "VAR:HOST", "CLIENT_ID:clientId", "CLIENT_SECRET:clientSecret"), app.map { it.id })
+        assertEquals("API key", app[0].label)
         assertEquals(setOf("KEY:TOKEN", "CLIENT_ID:clientId"), CatalogRules.missingIds(ConnectMissing(keys = listOf("TOKEN"), clientId = true)))
-        assertEquals("Still needed: TOKEN, Client id", CatalogRules.stillNeeded(ConnectMissing(keys = listOf("TOKEN"), clientId = true)))
-        assertEquals(listOf("EMAIL:email"), CatalogRules.fields(CatalogEntry(id = "g", auth = CatalogAuth("account", provider = "google"))).map { it.id })
+        assertEquals("Still needed: API key, Client id", CatalogRules.stillNeeded(app, CatalogRules.missingIds(ConnectMissing(keys = listOf("TOKEN"), clientId = true))))
+        assertNull(CatalogRules.stillNeeded(app, emptySet()))
+        assertEquals(listOf("EMAIL:email"), CatalogRules.fields(CatalogItem(id = "g", auth = CatalogAuth("account", provider = "google"))).map { it.id })
     }
 
     @Test fun connectSendsOnlyWhatIsFilledAndFollowsTheAnswer() {

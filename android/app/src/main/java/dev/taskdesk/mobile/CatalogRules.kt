@@ -1,7 +1,7 @@
 package dev.taskdesk.mobile
 
 import dev.taskdesk.mobile.api.CatalogAnswer
-import dev.taskdesk.mobile.api.CatalogEntry
+import dev.taskdesk.mobile.api.CatalogItem
 import dev.taskdesk.mobile.api.ConnectAnswer
 import dev.taskdesk.mobile.api.ConnectMissing
 import dev.taskdesk.mobile.api.json
@@ -17,39 +17,35 @@ object CatalogRules {
     /** An entry's source, a key of `facets.source`: dreamshift (set up by Dreamshift), team, github (GitHub's MCP
      *  Registry, the main list), registry (the official MCP Registry) or url. Which sources there are comes from the
      *  server; a key the app does not know yet still shows. */
-    fun sourceOf(e: CatalogEntry): String = e.source.ifBlank { "dreamshift" }
+    fun sourceOf(e: CatalogItem): String = e.source.ifBlank { "dreamshift" }
 
     /** The source whose entries come only with a search, after the others, in a group of their own. */
     const val REGISTRY = "registry"
 
     /** A group of results: its id (connected, main, registry) and its title. */
-    data class Group(val id: String, val title: String, val entries: List<CatalogEntry>)
+    data class Group(val id: String, val title: String, val entries: List<CatalogItem>)
 
-    /** The results in their groups (the web's `groupResults`): Connected, then the rest in the server's order (by
-     *  popularity; "Popular", "Results" while a search is on), then the official MCP Registry's entries (they come only
-     *  with a search or when picked) in a group of their own. Empty groups are left out. */
-    fun groups(entries: List<CatalogEntry>, searching: Boolean): List<Group> {
-        val connected = entries.filter { it.connected.isNotEmpty() }
-        val rest = entries.filter { it.connected.isEmpty() }
-        return listOf(
-            Group("connected", tr("Connected"), connected),
-            Group("main", if (searching) tr("Results") else tr("Popular"), rest.filter { sourceOf(it) != REGISTRY }),
-            Group("registry", tr("Official MCP Registry"), rest.filter { sourceOf(it) == REGISTRY }),
-        ).filter { it.entries.isNotEmpty() }
-    }
+    /** The results in their groups: the server's order (by popularity; "Popular", "Results" while a search is on), then
+     *  the official MCP Registry's entries (they come only with a search or when picked) in a group of their own. A
+     *  connected entry stays in its place with its mark (the page's own Connected section is above). Empty groups are
+     *  left out. */
+    fun groups(entries: List<CatalogItem>, searching: Boolean): List<Group> = listOf(
+        Group("main", if (searching) tr("Results") else tr("Popular"), entries.filter { sourceOf(it) != REGISTRY }),
+        Group("registry", tr("Official MCP Registry"), entries.filter { sourceOf(it) == REGISTRY }),
+    ).filter { it.entries.isNotEmpty() }
 
     /** Set up by Dreamshift or the team (not an entry of a registry or an address). */
-    fun setUpHere(e: CatalogEntry): Boolean = sourceOf(e) in SET_UP_HERE
+    fun setUpHere(e: CatalogItem): Boolean = sourceOf(e) in SET_UP_HERE
     private val SET_UP_HERE = setOf("dreamshift", "team")
 
     /** Connect can go at once (one tap, no form): nothing to fill in, and set up by Dreamshift or the team. An entry of
      *  a registry or an address opens its sheet first, so its source and "No guarantee" are read before it connects. */
-    fun oneClick(e: CatalogEntry): Boolean =
+    fun oneClick(e: CatalogItem): Boolean =
         e.auth.keys.isEmpty() && e.vars.none { it.required && it.default.isNullOrBlank() } && !e.accounts && e.auth.kind !in setOf("account", "oauth-app") && setUpHere(e)
 
     /** The level a new connector starts at: one not set up here starts at "Asks you" where that exists (a shared
      *  server), else "Fills at once". */
-    fun startLevel(e: CatalogEntry, asksYou: Boolean): String = if (asksYou && !setUpHere(e)) "approval" else "free"
+    fun startLevel(e: CatalogItem, asksYou: Boolean): String = if (asksYou && !setUpHere(e)) "approval" else "free"
 
     /** The order the source chips prefer; any other key of the facets follows by its count. */
     val SOURCES = listOf("dreamshift", "team", "github", "registry", "url")
@@ -79,7 +75,7 @@ object CatalogRules {
     )
 
     /** Where an entry comes from, one line (the detail sheet and the connect form); null for a source the app does not know. */
-    fun sourceNote(e: CatalogEntry): String? = when (sourceOf(e)) {
+    fun sourceNote(e: CatalogItem): String? = when (sourceOf(e)) {
         "github" -> tr("From GitHub's MCP Registry. GitHub picks its entries (partners and the community) and sorts them by stars; it does not check them for security.")
         "registry" -> tr("From the official MCP Registry. Anyone can publish there; it only checks who owns the name.")
         "dreamshift" -> tr("Set up by Dreamshift: how this server signs in and runs here.")
@@ -99,8 +95,8 @@ object CatalogRules {
         else -> "%.1fM".format(java.util.Locale.ROOT, n / 1_000_000.0).replace(".0M", "M")
     }
 
-    /** The stars in full, for the sheet: "1,234 stars on GitHub". */
-    fun starsLine(n: Int): String = tr("{n} stars on GitHub", "n" to "%,d".format(n))
+    /** The stars in full, for the sheet: "1,234 on GitHub". */
+    fun starsLine(n: Int): String = tr("{n} on GitHub", "n" to "%,d".format(n))
 
     /** How it signs in, in a word (the web's `KINDS`); an unknown kind counts as none. */
     fun kindLabel(kind: String): String = when (kind) {
@@ -142,21 +138,15 @@ object CatalogRules {
     }
 
     /** Who publishes it, for the sheet: "Linear, linear.app", or "Not stated". */
-    fun publisherText(e: CatalogEntry): String =
+    fun publisherText(e: CatalogItem): String =
         listOfNotNull(e.publisher?.name?.takeIf { it.isNotBlank() }, e.publisher?.domain?.takeIf { it.isNotBlank() }).joinToString(", ").ifEmpty { tr("Not stated") }
 
-    /** A row's second line: the source as plain text, then who publishes it and what it does. */
-    fun rowLine(e: CatalogEntry): String = listOfNotNull(
-        sourceLabel(sourceOf(e)),
-        e.publisher?.domain?.takeIf { it.isNotBlank() } ?: e.publisher?.name?.takeIf { it.isNotBlank() },
-        e.about.takeIf { it.isNotBlank() },
-    ).joinToString(" · ")
-
-    /** A row's third line: how it signs in and its tools (the stars follow, small). */
-    fun rowMeta(e: CatalogEntry): String = listOfNotNull(kindLabel(e.auth.kind), toolsText(e.tools)).joinToString(" · ")
+    /** A row's second line: what it does (else who publishes it). The source and the sign-in kind are in the sheet. */
+    fun rowLine(e: CatalogItem): String =
+        e.about.takeIf { it.isNotBlank() } ?: e.publisher?.name?.takeIf { it.isNotBlank() } ?: e.publisher?.domain.orEmpty()
 
     /** Where it runs, when the entry says (its `server`): a remote server's host, or a package run on this side. */
-    fun runs(e: CatalogEntry): String? {
+    fun runs(e: CatalogItem): String? {
         val s = e.server ?: return null
         s.url?.takeIf { it.isNotBlank() }?.let { u -> return tr("On {host}", "host" to (runCatching { java.net.URI(u).authority }.getOrNull()?.takeIf { it.isNotBlank() } ?: u)) }
         val name = s.pkg?.name?.takeIf { it.isNotBlank() } ?: return null
@@ -184,12 +174,17 @@ object CatalogRules {
     }
 
     /** The form from the entry's `auth` and `vars` only, plus what a 400 named that the entry did not (a pasted address). */
-    fun fields(e: CatalogEntry, missing: ConnectMissing? = null): List<Field> = buildList {
+    fun fields(e: CatalogItem, missing: ConnectMissing? = null): List<Field> = buildList {
         if (e.accounts) add(Field(Field.Kind.ACCOUNT, "account", tr("Account name"), tr("A short name for this account (lower-case letters, digits, dashes), for more than one account of the service")))
         if (e.auth.kind == "account") add(Field(Field.Kind.EMAIL, "email", tr("Account address")))
         val keys = e.auth.keys.map { it.name }.toSet()
-        e.auth.keys.forEach { k -> add(Field(Field.Kind.KEY, k.name, k.label?.takeIf { it.isNotBlank() } ?: k.name, k.help?.takeIf { it.isNotBlank() }, k.url?.takeIf { it.startsWith("https://") }, required = true)) }
-        missing?.keys.orEmpty().filter { it !in keys }.forEach { add(Field(Field.Kind.KEY, it, it, required = true)) }
+        // A key shows its label (else its help line, else "API key"), never its name in the key store.
+        fun keyLabel(label: String?, help: String?) = label?.takeIf { it.isNotBlank() } ?: help?.takeIf { it.isNotBlank() } ?: tr("API key")
+        e.auth.keys.forEach { k ->
+            val label = keyLabel(k.label, k.help)
+            add(Field(Field.Kind.KEY, k.name, label, k.help?.takeIf { it.isNotBlank() && it != label }, k.url?.takeIf { it.startsWith("https://") }, required = true))
+        }
+        missing?.keys.orEmpty().filter { it !in keys }.forEach { add(Field(Field.Kind.KEY, it, keyLabel(null, null), required = true)) }
         val vars = e.vars.map { it.name }.toSet()
         e.vars.forEach { v -> add(Field(Field.Kind.VAR, v.name, v.label?.takeIf { it.isNotBlank() } ?: v.name, v.help?.takeIf { it.isNotBlank() }, required = v.required, default = v.default)) }
         missing?.vars.orEmpty().filter { it !in vars }.forEach { add(Field(Field.Kind.VAR, it, it, required = true)) }
@@ -203,9 +198,9 @@ object CatalogRules {
     fun missingIds(m: ConnectMissing): Set<String> =
         (m.keys.map { "${Field.Kind.KEY.name}:$it" } + m.vars.map { "${Field.Kind.VAR.name}:$it" } + if (m.clientId) listOf("${Field.Kind.CLIENT_ID.name}:clientId") else emptyList()).toSet()
 
-    /** What a 400 said is still missing, as one line ("Still needed: TOKEN, Client id"). */
-    fun stillNeeded(m: ConnectMissing): String =
-        tr("Still needed: {what}", "what" to (m.keys + m.vars + if (m.clientId) listOf(tr("Client id")) else emptyList()).joinToString(", "))
+    /** What is still missing, as one line, by the fields' labels ("Still needed: API key, Client id"). */
+    fun stillNeeded(fields: List<Field>, ids: Set<String>): String? =
+        fields.filter { it.id in ids }.map { it.label }.distinct().takeIf { it.isNotEmpty() }?.let { tr("Still needed: {what}", "what" to it.joinToString(", ")) }
 
     /** Required fields still empty (checked before sending; the server checks again). */
     fun empty(fields: List<Field>, values: Map<String, String>): Set<String> =
@@ -232,17 +227,17 @@ object CatalogRules {
     fun address(text: String): String? = text.trim().takeIf { Regex("^https://[^\\s/]+\\S*$", RegexOption.IGNORE_CASE).matches(it) }
 
     /** The catalog entry of a pasted address: Connect takes it as its id; its source is `url`. */
-    fun entryOf(address: String): CatalogEntry {
+    fun entryOf(address: String): CatalogItem {
         val host = runCatching { java.net.URI(address).host }.getOrNull()?.removePrefix("www.").orEmpty()
-        return CatalogEntry(id = address, name = host, title = host.ifEmpty { address }, about = address, publisher = dev.taskdesk.mobile.api.CatalogPublisher(domain = host.ifEmpty { null }), source = "url", category = "other")
+        return CatalogItem(id = address, name = host, title = host.ifEmpty { address }, about = address, publisher = dev.taskdesk.mobile.api.CatalogPublisher(domain = host.ifEmpty { null }), source = "url", category = "other")
     }
 
     /** The first letter of its title, for an icon that is missing or does not load. */
-    fun letter(e: CatalogEntry): String = e.title.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?"
+    fun letter(e: CatalogItem): String = e.title.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?"
 
     /** Do it for me without a brief from the server (an entry its prompt route does not know yet): the same steps for
      *  every entry, from the manifest's fields. Sent to the agent, in English like every brief. */
-    fun brief(e: CatalogEntry): String = buildString { // i18n-ignore: the agent's brief
+    fun brief(e: CatalogItem): String = buildString { // i18n-ignore: the agent's brief
         append("Connect the connector \"${e.title}\" for all my agents (catalog id `${e.id}`). ") // i18n-ignore: the agent's brief
         append("Run `taskdesk add ${e.id} --plan --json` to see what it needs, then `taskdesk add ${e.id}`. ") // i18n-ignore: the agent's brief
         if (e.auth.keys.isNotEmpty()) append("Get its keys (${e.auth.keys.joinToString { it.name }}) yourself in the server browser where you can, and pipe each into `taskdesk secret set <NAME> --stdin` without printing it. ") // i18n-ignore: the agent's brief

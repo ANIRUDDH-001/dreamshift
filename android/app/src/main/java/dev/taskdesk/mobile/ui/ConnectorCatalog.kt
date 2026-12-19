@@ -25,13 +25,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,7 +73,7 @@ import dev.taskdesk.mobile.ConnectorRules
 import dev.taskdesk.mobile.SvgIcon
 import dev.taskdesk.mobile.api.Api
 import dev.taskdesk.mobile.api.CatalogAnswer
-import dev.taskdesk.mobile.api.CatalogEntry
+import dev.taskdesk.mobile.api.CatalogItem
 import dev.taskdesk.mobile.api.CatalogQuery
 import dev.taskdesk.mobile.api.ConnectMissing
 import dev.taskdesk.mobile.api.ConnectRequest
@@ -98,7 +102,7 @@ class CatalogModel(private val api: Api, private val scope: CoroutineScope) {
     /** The first page of the current query (facets, Featured, total); null until it is there. */
     var answer by mutableStateOf<CatalogAnswer?>(null)
         private set
-    var entries by mutableStateOf<List<CatalogEntry>>(emptyList())
+    var entries by mutableStateOf<List<CatalogItem>>(emptyList())
         private set
     var next by mutableStateOf<String?>(null)
         private set
@@ -162,9 +166,9 @@ class CatalogModel(private val api: Api, private val scope: CoroutineScope) {
 internal fun LazyListScope.catalogSection(
     api: Api, m: CatalogModel, offline: Boolean, busy: String?,
     /** Opens the entry's sheet: its details, with the connect form when `form`. */
-    onOpen: (CatalogEntry, Boolean) -> Unit,
+    onOpen: (CatalogItem, Boolean) -> Unit,
     /** Connect on a row: at once when [CatalogRules.oneClick], else its sheet with the form. */
-    onConnect: (CatalogEntry) -> Unit,
+    onConnect: (CatalogItem) -> Unit,
     onAddress: (String) -> Unit,
 ) {
     val a = m.answer
@@ -191,16 +195,7 @@ internal fun LazyListScope.catalogSection(
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SearchField(text, { text = it; m.search(it) },
                 a?.facets?.source?.values?.sum()?.takeIf { it > 0 }?.let { tr("Search {n} connectors", "n" to "%,d".format(it)) } ?: tr("Search connectors"))
-            FacetChips(tr("Source##catalog"), "source", a?.facets?.source, CatalogRules.SOURCES, m.query.source, CatalogRules::sourceLabel, m)
-            FacetChips(tr("Sign-in"), "kind", a?.facets?.kind?.let(CatalogRules::kindCounts), CatalogRules.KINDS, m.query.kind, CatalogRules::kindLabel, m)
-            FacetChips(tr("Category"), "category", a?.facets?.category, CatalogRules.CATEGORIES, m.query.category, CatalogRules::categoryLabel, m)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (a != null) Text(if (a.total == 1) tr("1 connector") else tr("{n} connectors", "n" to "%,d".format(a.total)), style = MaterialTheme.typography.bodySmall, color = p.inkMuted)
-                if (m.loading && a != null) ShimmerMark(size = 12.dp)
-                Spacer(Modifier.weight(1f))
-                if (m.query.source.isNotEmpty() || m.query.kind.isNotEmpty() || m.query.category.isNotEmpty())
-                    TextButton(onClick = { m.load(m.query.copy(source = emptySet(), kind = emptySet(), category = emptySet())) }) { Text(tr("Clear filters")) }
-            }
+            Filters(a, m)
             if (a?.indexing == true) ShimmerText(tr("The MCP Registry is still loading on this server: the list grows by itself."), style = MaterialTheme.typography.bodySmall)
             a?.warning?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = p.warn) }
         }
@@ -213,7 +208,7 @@ internal fun LazyListScope.catalogSection(
             }
         }
     }
-    if (a == null || (m.loading && m.entries.isEmpty())) {
+    if (a == null || m.loading) {
         if (m.error == null) item(key = "catalog-loading") { SkeletonRows(5, label = tr("Loading connectors…"), leading = SkeletonLeading.ICON, trailing = SkeletonTrailing.BADGE) }
     } else if (m.entries.isEmpty()) {
         item(key = "catalog-empty") {
@@ -252,39 +247,61 @@ internal fun LazyListScope.catalogSection(
     item(key = "catalog-address-foot") { Foot(tr("An MCP server's address or a manifest's. You see what it asks for before it connects.")) }
 }
 
-/** One facet's chips in a row that scrolls sideways, each with its count. */
+/** The filters in one row that scrolls sideways: the categories as chips with their counts, then two menu chips,
+ *  Source and Sign-in, whose menus list their values with counts (several can be picked); Clear filters at the end
+ *  while any is on. */
 @Composable
-private fun FacetChips(title: String, facet: String, counts: Map<String, Int>?, order: List<String>, picked: Set<String>, label: (String) -> String, m: CatalogModel) {
-    val p = LocalPalette.current
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, Modifier.width(64.dp), style = MaterialTheme.typography.labelMedium, color = p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (counts == null) repeat(3) { Skeleton(width = 72.dp, height = 28.dp, radius = 14.dp) }
-            else CatalogRules.chips(counts, order, picked).forEach { (v, n) ->
-                Chip("${label(v)} · ${"%,d".format(n)}", on = v in picked, onClick = { m.toggle(facet, v) }, size = PartSize.sm)
+private fun Filters(a: CatalogAnswer?, m: CatalogModel) {
+    val q = m.query
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (a == null) repeat(4) { Skeleton(width = 88.dp, height = 28.dp, radius = 14.dp) }
+        else {
+            CatalogRules.chips(a.facets.category, CatalogRules.CATEGORIES, q.category).forEach { (v, n) ->
+                Chip("${CatalogRules.categoryLabel(v)} · ${"%,d".format(n)}", on = v in q.category, onClick = { m.toggle("category", v) }, size = PartSize.sm)
+            }
+            MenuChip(tr("Source##catalog"), CatalogRules.chips(a.facets.source, CatalogRules.SOURCES, q.source), q.source, CatalogRules::sourceLabel) { m.toggle("source", it) }
+            MenuChip(tr("Sign-in"), CatalogRules.chips(CatalogRules.kindCounts(a.facets.kind), CatalogRules.KINDS, q.kind), q.kind, CatalogRules::kindLabel) { m.toggle("kind", it) }
+            if (q.source.isNotEmpty() || q.kind.isNotEmpty() || q.category.isNotEmpty())
+                ActionChip(tr("Clear filters"), onClick = { m.load(q.copy(source = emptySet(), kind = emptySet(), category = emptySet())) }, size = PartSize.sm)
+        }
+    }
+}
+
+/** A compact chip that opens the app's menu: each value with its count, ticked when picked. */
+@Composable
+private fun MenuChip(title: String, rows: List<Pair<String, Int>>, picked: Set<String>, label: (String) -> String, onToggle: (String) -> Unit) {
+    if (rows.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Chip(if (picked.isEmpty()) title else "$title · ${picked.size}", on = picked.isNotEmpty(), onClick = { open = true }, size = PartSize.sm, role = Role.Button,
+            trailing = { Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(IconSize.inline)) })
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            rows.forEach { (v, n) ->
+                DropdownMenuItem(
+                    text = { Text(label(v), fontWeight = if (v in picked) FontWeight.SemiBold else null) },
+                    leadingIcon = { TickMark(v in picked) },
+                    trailingIcon = { Count(n) },
+                    onClick = { onToggle(v) },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun FeaturedTile(api: Api, e: CatalogEntry, onClick: () -> Unit) {
+private fun FeaturedTile(api: Api, e: CatalogItem, onClick: () -> Unit) {
     val p = LocalPalette.current
     Column(
         Modifier.width(76.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onClick).padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box {
-            ConnectorIcon(api, e, 44.dp)
-            if (e.connected.isNotEmpty()) Box(Modifier.align(Alignment.BottomEnd).size(14.dp).background(p.live, RoundedCornerShape(7.dp)).border(2.dp, p.bg, RoundedCornerShape(7.dp)))
-        }
+        ConnectorIcon(api, e, 44.dp)
         Text(e.title, style = MaterialTheme.typography.labelMedium, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        Text(if (e.connected.isNotEmpty()) tr("Connected") else CatalogRules.kindLabel(e.auth.kind), style = MaterialTheme.typography.labelSmall, color = p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-private fun CatalogPanel(api: Api, list: List<CatalogEntry>, offline: Boolean, busy: String?, onOpen: (CatalogEntry, Boolean) -> Unit, onConnect: (CatalogEntry) -> Unit) {
+private fun CatalogPanel(api: Api, list: List<CatalogItem>, offline: Boolean, busy: String?, onOpen: (CatalogItem, Boolean) -> Unit, onConnect: (CatalogItem) -> Unit) {
     val p = LocalPalette.current
     Panel {
         list.forEachIndexed { i, e ->
@@ -294,35 +311,38 @@ private fun CatalogPanel(api: Api, list: List<CatalogEntry>, offline: Boolean, b
     }
 }
 
-/** A result: icon, title; the source as plain text, publisher and what it does; sign-in kind, tools and stars; Connect
- *  (Add account when connected and it has accounts, Connected otherwise). A tap on the row opens its details. */
+/** A result: icon, title and what it does; at the end its stars (quiet) and Connect, or a quiet Connected mark (Add
+ *  account when it takes more than one). A tap on the row opens its details. */
 @Composable
-private fun CatalogRow(api: Api, e: CatalogEntry, offline: Boolean, connecting: Boolean, anyBusy: Boolean, onOpen: () -> Unit, onConnect: () -> Unit) {
+private fun CatalogRow(api: Api, e: CatalogItem, offline: Boolean, connecting: Boolean, anyBusy: Boolean, onOpen: () -> Unit, onConnect: () -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = tr("Details"), onClick = onOpen).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         ConnectorIcon(api, e, 32.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(e.title, color = p.ink, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(CatalogRules.rowLine(e), style = MaterialTheme.typography.bodySmall, color = p.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(CatalogRules.rowMeta(e), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall, color = p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                CatalogRules.stars(e.stars)?.let { st -> Text("· ★ $st", style = MaterialTheme.typography.bodySmall, color = p.inkFaint, maxLines = 1) } // i18n-ignore: a number
-            }
+            CatalogRules.rowLine(e).takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = p.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        if (e.connected.isNotEmpty() && !e.accounts) Badge(tr("Connected"), BadgeTone.ok, size = BadgeSize.sm)
-        else if (e.connected.isNotEmpty()) OutlinedButton(onClick = onConnect, enabled = !anyBusy && !offline) { Text(if (connecting) tr("Connecting…") else tr("Add account"), Modifier.busy(connecting), color = p.ink) }
-        else TextButton(onClick = onConnect, enabled = !anyBusy && !offline) { Text(if (connecting) tr("Connecting…") else tr("Connect"), Modifier.busy(connecting), fontWeight = FontWeight.SemiBold) }
+        if (e.connected.isEmpty()) CatalogRules.stars(e.stars)?.let { st -> Text("★ $st", style = MaterialTheme.typography.labelSmall, color = p.inkFaint, maxLines = 1) } // i18n-ignore: a number
+        when {
+            e.connected.isNotEmpty() && !e.accounts -> ConnectedMark()
+            e.connected.isNotEmpty() -> TextButton(onClick = onConnect, enabled = !anyBusy && !offline) { Text(if (connecting) tr("Connecting…") else tr("Add account"), Modifier.busy(connecting)) }
+            else -> TextButton(onClick = onConnect, enabled = !anyBusy && !offline) { Text(if (connecting) tr("Connecting…") else tr("Connect"), Modifier.busy(connecting), fontWeight = FontWeight.SemiBold) }
+        }
     }
 }
 
+/** The quiet mark of a connected entry: a tick and "Connected". */
 @Composable
-private fun SourceBadge(e: CatalogEntry) {
-    val s = CatalogRules.sourceOf(e)
-    Badge(CatalogRules.sourceLabel(s), BadgeTone.outline, size = BadgeSize.sm)
+private fun ConnectedMark() {
+    val p = LocalPalette.current
+    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(Icons.Filled.Check, null, Modifier.size(IconSize.inline), tint = p.inkMuted)
+        Text(tr("Connected"), style = MaterialTheme.typography.labelMedium, color = p.inkMuted)
+    }
 }
 
 /** The open sheet: its entry, whether it opens with the form, and what a Connect without the form said is missing. */
-data class CatalogSheet(val e: CatalogEntry, val form: Boolean, val missing: ConnectMissing? = null)
+data class CatalogSheet(val e: CatalogItem, val form: Boolean, val missing: ConnectMissing? = null)
 
 /** What a Connect from the sheet ended in: close the sheet, or keep it open with what is missing or went wrong. */
 sealed class SheetOutcome {
@@ -341,7 +361,7 @@ sealed class SheetOutcome {
 @Composable
 internal fun ConnectSheet(
     api: Api,
-    e: CatalogEntry,
+    e: CatalogItem,
     asksYou: Boolean,
     offline: Boolean,
     /** Opens with the connect form (else the details first, Connect shows the form). */
@@ -366,7 +386,7 @@ internal fun ConnectSheet(
 
     fun connect() {
         val empty = CatalogRules.empty(fields, values)
-        if (empty.isNotEmpty()) { marked = empty; error = tr("Still needed: {what}", "what" to fields.filter { it.id in empty }.joinToString(", ") { it.label }); return }
+        if (empty.isNotEmpty()) { marked = empty; return }
         val v = { k: Field.Kind -> fields.filter { it.kind == k }.associate { it.name to (values[it.id] ?: "") } }
         val r = ConnectRequest(
             id = e.id,
@@ -390,39 +410,30 @@ internal fun ConnectSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = p.bg) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Header: icon, title, publisher.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ConnectorIcon(api, e, 44.dp)
                 Column(Modifier.weight(1f)) {
                     Text(e.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = p.ink)
-                    Text(listOfNotNull(e.publisher?.name, e.publisher?.domain).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { e.id }, style = MaterialTheme.typography.bodySmall, color = p.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(e.publisher?.name, e.publisher?.domain).filter { it.isNotBlank() }.distinct().joinToString(" · ").ifEmpty { e.id }, style = MaterialTheme.typography.bodySmall, color = p.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                SourceBadge(e)
             }
             if (e.about.isNotBlank()) Text(e.about, style = MaterialTheme.typography.bodyMedium, color = p.ink)
-            // Where it comes from and No guarantee: the same note for every source, neutral.
-            Row(Modifier.fillMaxWidth().background(p.surfaceStrong, RoundedCornerShape(10.dp)).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(LineIcons.Info, null, Modifier.size(IconSize.row), tint = p.inkMuted)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    CatalogRules.sourceNote(e)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = p.ink) }
-                    Text(CatalogRules.noGuarantee(), style = MaterialTheme.typography.bodySmall, color = p.inkMuted)
-                }
-            }
-            Column(Modifier.fillMaxWidth().background(p.surface, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 6.dp)) {
+            // What it is, as the Settings list's rows.
+            Column(Modifier.fillMaxWidth().background(p.surface, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 2.dp)) {
                 val rows = listOfNotNull(
                     tr("Publisher") to CatalogRules.publisherText(e),
-                    tr("Source##catalog") to CatalogRules.sourceLabel(CatalogRules.sourceOf(e)) + (e.registryName?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+                    tr("Source##catalog") to CatalogRules.sourceLabel(CatalogRules.sourceOf(e)),
                     CatalogRules.runs(e)?.let { tr("Runs") to it },
-                    tr("Sign-in") to "${CatalogRules.kindLabel(e.auth.kind)} · ${CatalogRules.kindAbout(e.auth.kind)}",
-                    CatalogRules.toolsText(e.tools)?.let { tr("Tools") to it },
+                    tr("Sign-in") to CatalogRules.kindLabel(e.auth.kind),
                     e.stars?.let { tr("Stars") to CatalogRules.starsLine(it) },
                     tr("Category") to CatalogRules.categoryLabel(e.category),
-                    e.connected.takeIf { it.isNotEmpty() }?.let { tr("Connected") to it.joinToString(", ") },
                 )
                 rows.forEachIndexed { i, (k, v) ->
                     if (i > 0) HorizontalDivider(color = p.line)
-                    Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(k, Modifier.width(96.dp), style = MaterialTheme.typography.bodySmall, color = p.inkMuted)
-                        Text(v, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = p.ink)
+                    Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(k, Modifier.width(96.dp), style = MaterialTheme.typography.bodyMedium, color = p.inkMuted)
+                        Text(v, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = p.ink, textAlign = TextAlign.End)
                     }
                 }
             }
@@ -430,48 +441,47 @@ internal fun ConnectSheet(
 
             // The connect form, from the entry's auth and vars only.
             if (form) {
-                Text(tr("Connect {name}", "name" to e.title), style = MaterialTheme.typography.labelLarge, color = p.inkFaint, modifier = Modifier.padding(top = 8.dp))
                 if (e.auth.kind == "oauth-app") Text(tr("The sign-in needs an OAuth app of your own at the service. Its redirect address shows in this form on your computer; Do it for me makes the app with you."), style = MaterialTheme.typography.bodySmall, color = p.inkMuted)
                 fields.forEach { f ->
                     val bad = f.id in marked
-                    val needed: (@Composable () -> Unit)? = if (bad) { { Text(tr("Needed")) } } else null
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         OutlinedTextField(
                             values[f.id] ?: "", { values[f.id] = it; marked = marked - f.id }, Modifier.fillMaxWidth(), singleLine = true,
                             label = { Text(if (f.required || f.kind != Field.Kind.VAR) f.label else "${f.label} (${tr("optional")})") },
+                            // A key's help (else its label) as the placeholder, never its name in the key store.
+                            placeholder = (f.help ?: f.label.takeIf { f.kind == Field.Kind.KEY })?.let { h -> { Text(h, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
                             isError = bad,
                             visualTransformation = if (f.secure) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
                             keyboardOptions = KeyboardOptions(keyboardType = if (f.secure) KeyboardType.Password else if (f.kind == Field.Kind.EMAIL) KeyboardType.Email else KeyboardType.Text, autoCorrectEnabled = false),
-                            supportingText = needed,
                         )
-                        f.help?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = p.inkMuted) }
-                        f.url?.let { u -> TextButton(onClick = { dev.taskdesk.mobile.setup.openUrl(ctx, u) }) { Text(tr("Open the key page"), fontWeight = FontWeight.SemiBold) } }
-                        if (f.kind == Field.Kind.KEY) Text(tr("It goes into your key store and never shows again."), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
+                        f.url?.let { u -> TextButton(onClick = { dev.taskdesk.mobile.setup.openUrl(ctx, u) }) { Text(tr("Open the key page")) } }
                     }
                 }
+                if (fields.any { it.secure }) Text(tr("It goes into your key store and never shows again."), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
                 // The level: how agents may use it ("Asks you" only on a shared server).
-                Text(tr("For agents"), style = MaterialTheme.typography.labelLarge, color = p.inkFaint)
+                Text(tr("For agents"), style = MaterialTheme.typography.labelLarge, color = p.inkMuted, modifier = Modifier.padding(top = 4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     CatalogRules.LEVELS.forEach { l ->
-                        Chip(tr(ConnectorRules.levelText(l)), on = level == l, onClick = { level = l }, role = Role.RadioButton, enabled = l != "approval" || asksYou)
+                        Chip(tr(ConnectorRules.levelText(l)), on = level == l, onClick = { level = l }, role = Role.RadioButton, enabled = l != "approval" || asksYou, size = PartSize.sm)
                     }
                 }
-                Text(CatalogRules.levelAbout(level, asksYou = true), style = MaterialTheme.typography.bodySmall, color = p.inkMuted)
-                if (!asksYou) Text(CatalogRules.levelAbout("approval", asksYou = false), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
-                missing?.let { Text(CatalogRules.stillNeeded(it), style = MaterialTheme.typography.bodyMedium, color = p.warn) }
+                Text(CatalogRules.levelAbout(level, asksYou), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
+                CatalogRules.stillNeeded(fields, marked)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = p.danger) }
             }
+            // Where it comes from and No guarantee: one quiet footnote, the same for every source.
+            Text(listOfNotNull(CatalogRules.sourceNote(e), CatalogRules.noGuarantee()).joinToString(" "), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
             error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = p.danger) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = { scope.launch { busy = "agent"; onDoItForMe(); busy = null } }, enabled = busy == null && !offline) {
-                    Text(tr("Do it for me"), Modifier.busy(busy == "agent"), color = p.ink)
-                }
-                if (form) Button(onClick = { connect() }, enabled = busy == null && !offline, modifier = Modifier.weight(1f)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (form) Button(onClick = { connect() }, enabled = busy == null && !offline, modifier = Modifier.fillMaxWidth()) {
                     Text(if (busy == "connect") tr("Connecting…") else tr("Connect"), Modifier.busy(busy == "connect"), fontWeight = FontWeight.SemiBold)
-                } else Button(onClick = { form = true }, enabled = !offline, modifier = Modifier.weight(1f)) {
+                } else Button(onClick = { form = true }, enabled = !offline, modifier = Modifier.fillMaxWidth()) {
                     Text(if (e.connected.isNotEmpty()) tr("Add account") else tr("Connect"), fontWeight = FontWeight.SemiBold)
                 }
+                // Do it for me: a Dreamshift chat connects it, step by step.
+                TextButton(onClick = { scope.launch { busy = "agent"; onDoItForMe(); busy = null } }, enabled = busy == null && !offline, modifier = Modifier.fillMaxWidth()) {
+                    Text(tr("Do it for me"), Modifier.busy(busy == "agent"))
+                }
             }
-            Text(tr("A Dreamshift chat connects it for you, step by step"), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
         }
     }
 }
@@ -479,7 +489,7 @@ internal fun ConnectSheet(
 /** An entry's icon on a light tile (the same address the web loads, with the phone's token); its first letter while it
  *  has none or it does not load, the shimmer while it loads. */
 @Composable
-internal fun ConnectorIcon(api: Api, e: CatalogEntry, size: Dp) {
+internal fun ConnectorIcon(api: Api, e: CatalogItem, size: Dp) {
     val p = LocalPalette.current
     val px = with(LocalDensity.current) { size.roundToPx() }
     val path = e.icon?.takeIf { !api.demo && (it.startsWith("/connectors/") || it.startsWith("/connector-icons/")) }

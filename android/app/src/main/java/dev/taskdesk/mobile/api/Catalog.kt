@@ -22,7 +22,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class CatalogPackage(val type: String? = null, val name: String? = null)
 @Serializable data class CatalogServer(val transport: String? = null, val url: String? = null, @kotlinx.serialization.SerialName("package") val pkg: CatalogPackage? = null)
 
-@Serializable data class CatalogEntry(
+@Serializable data class CatalogItem(
     /** What Connect takes: the manifest id (built-in, team) or the registry name (registry). */
     val id: String = "",
     /** The connector's default name. */
@@ -61,8 +61,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class CatalogAnswer(
     val total: Int = 0,
     val facets: CatalogFacets = CatalogFacets(),
-    val featured: List<CatalogEntry> = emptyList(),
-    val entries: List<CatalogEntry> = emptyList(),
+    val featured: List<CatalogItem> = emptyList(),
+    val entries: List<CatalogItem> = emptyList(),
     val next: String? = null,
     val indexing: Boolean = false,
     val warning: String? = null,
@@ -104,17 +104,21 @@ data class ConnectRequest(
     val clientSecret: String = "",
     val level: String = "free",
 ) {
-    fun body(): Map<String, Any?> = buildMap {
-        put("id", id)
-        account.trim().takeIf { it.isNotEmpty() }?.let { put("account", it) }
-        email.trim().takeIf { it.isNotEmpty() }?.let { put("email", it) }
-        vars.filterValues { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { put("vars", it) }
-        keys.filterValues { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { put("keys", it) }
-        clientId.trim().takeIf { it.isNotEmpty() }?.let { put("clientId", it) }
-        clientSecret.takeIf { it.isNotBlank() }?.let { put("clientSecret", it) }
-        if (level != "free") put("level", level)
-        // A sign-in ends in the app (taskdesk://logins), as Sign in again does.
-        put("app", true)
+    fun body(): Map<String, Any?> {
+        // Inside buildMap `keys` would be the map being built.
+        val secrets = keys
+        return buildMap {
+            put("id", id)
+            account.trim().takeIf { it.isNotEmpty() }?.let { put("account", it) }
+            email.trim().takeIf { it.isNotEmpty() }?.let { put("email", it) }
+            vars.filterValues { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { put("vars", it) }
+            secrets.filterValues { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { put("keys", it) }
+            clientId.trim().takeIf { it.isNotEmpty() }?.let { put("clientId", it) }
+            clientSecret.takeIf { it.isNotBlank() }?.let { put("clientSecret", it) }
+            if (level != "free") put("level", level)
+            // A sign-in ends in the app (taskdesk://logins), as Sign in again does.
+            put("app", true)
+        }
     }
 }
 
