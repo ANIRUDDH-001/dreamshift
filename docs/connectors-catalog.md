@@ -114,37 +114,45 @@ Every entry has `popularity`, a number from 0 to 1, the larger of two parts (`ki
   Downloads from npm (`api.npmjs.org/downloads/point/last-month/<pkg>`, unscoped names 128 at a time) and PyPI Stats
   (`pypistats.org/api/packages/<pkg>/recent`, `last_month`, one a second), once a day, only for entries the default
   page shows (not registry-only ones).
-- **reach**: how much the service behind it is used. The [Tranco](https://tranco-list.eu) rank of its domain,
-  `1 − log10(rank) / 5` (rank 1 is 1, rank 100,000 is 0). Only a domain we can trust: a verified registry namespace
+- **reach**: how much the service behind it is used. The rank of its domain in the
+  [Majestic Million](https://majestic.com/reports/majestic-million) (the million domains with the most referring
+  subnets), `1 − log10(rank) / 5` (rank 1 is 1, rank 100,000 is 0). Only a domain we can trust: a verified registry namespace
   (`com.notion/…` → notion.com; the registry checks DNS or HTTP for it; never `io.github.*`, never a name without a
   namespace), or a setup's or team file's `serviceDomain`, else its `websiteUrl`. Never a domain from a description or
   from the address of an unverified entry. A subdomain counts as its parent (`mcp.figma.com` → figma.com), but never a
   shared host (`*.vercel.app`, `*.workers.dev`, `*.github.io` …) or a public second level (`co.uk`).
+  **One reach per domain**: when several entries get their reach from the same domain (Microsoft 365 and a dozen
+  `com.microsoft/…` servers), only the most used of them keeps it (the highest usage; on a tie a setup or team file,
+  then a GitHub entry); the others rank by their usage alone. Their `rank` stays visible.
 
-The service keeps the Tranco top 100,000 in `<data>/connector-tranco.txt` (about 1.5 MB, fetched weekly:
-`/api/lists/date/latest`, then `/download/<id>/100000`), downloads and stars in `<data>/connector-popularity.json`,
-never in the repository. An entry without data scores 0 on that part. `TASKDESK_TRANCO_URL=off` leaves reach out; an
-https address there is a CSV of `rank,domain` lines used instead (for example a custom Tranco list).
+The service keeps the top 100,000 of the Majestic Million in `<data>/connector-domain-ranks.txt` (one domain per line,
+about 1.4 MB). Once a week it asks `https://downloads.majestic.com/majestic_million.csv` with the last ETag and
+Last-Modified (an unchanged list answers 304 and costs nothing); a new list is read as it streams in and the download
+stops after rank 100,000 (about 8 MB of the 80 MB file), so the whole file is never fetched or held in memory.
+Downloads and stars are kept in `<data>/connector-popularity.json`, never in the repository. An entry without data
+scores 0 on that part. `TASKDESK_DOMAIN_RANKS_URL=off` leaves reach out; an https address there is a ranking CSV used
+instead: Majestic's columns (`GlobalRank`, `Domain`), `rank,domain` lines, or one domain per line in rank order.
 
-Tranco: Victor Le Pochat, Tom Van Goethem, Samaneh Tajalizadehkhoob, Maciej Korczyński and Wouter Joosen, "Tranco: A
-Research-Oriented Top Sites Ranking Hardened Against Manipulation", NDSS 2019. Its default list combines Cisco
-Umbrella, Majestic (CC BY 3.0), Farsight, Chrome UX Report (CC BY-SA 4.0) and Cloudflare Radar (CC BY-NC 4.0).
+The Majestic Million is published by Majestic-12 Ltd under
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); Dreamshift uses its ranks, unchanged, to order the catalog.
 
 ## Featured
 
-`kit/featured.json` is an ordered list of registry names and setup ids. The rule (also in the file): the most used MCP
-servers worldwide, by GitHub stars and package installs, among servers people connect to a service or tool they use;
-no developer-only toys, never a pick because we use it ourselves. A setup is featured only when its service is among
-the most used. `node kit/scripts/featured-suggest.mjs` prints the top by the catalog's own score; the list is picked by
-hand from it. The catalog sends featured entries in that order; a registry name a setup replaces is that setup, an item
+`kit/featured.json` is an ordered list of registry names and setup ids. The rule (also in the file): the 10 most used
+MCP servers worldwide, strictly by the catalog's popularity (after one reach per domain), developer tools included;
+never a pick because we use it ourselves. Left out only what Dreamshift cannot add (`unsupported`) and a server a setup
+replaces (the setup stands in its place). `node kit/scripts/featured-suggest.mjs` prints the top by the same rule. The catalog sends featured entries in that order; a registry name a setup replaces is that setup, an item
 that is not there (yet) is skipped. `kit/test/featured.test.mjs` refuses repeats and malformed items.
 
 ## The catalog API
 
 The service keeps one index of the official MCP Registry for the whole server (`<data>/connector-index.json`): a full
 fetch once, then `updated_since` every 6 hours, a full one weekly; only `isLatest` and `status: active` entries, read by
-`fromRegistry`. GitHub's MCP Registry (`api.mcp.github.com/v0/servers`) once a day into `<data>/connector-github.json`
-(only the fields below; its pages carry whole READMEs). An official entry matches a GitHub one by name, else by the one
+`fromRegistry`. GitHub's MCP Registry (`api.mcp.github.com/v0.1/servers`: server.json with GitHub's facts in
+`_meta["io.modelcontextprotocol.registry/publisher-provided"].github`) once a week into `<data>/connector-github.json`
+(only the fields below). Its pages carry whole READMEs and the API offers no way to ask for less: at most 100 servers a
+page, no compression, no ETag or Last-Modified, `updated_since` and field lists ignored; one refresh is 15 pages, about
+50 MB (the older `/v0` sent twice that). An official entry matches a GitHub one by name, else by the one
 official entry with its repository, remote address or package. Setups and team entries come from the kit
 (`taskdesk catalog --json`).
 

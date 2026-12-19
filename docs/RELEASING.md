@@ -611,6 +611,8 @@ Secrets the workflows need live in the environment `testflight` (deployments fro
 - `@img/sharp-libvips-*`: LGPL-3.0, a dynamically loaded prebuilt binary (through Baileys).
 - `libsignal`: **GPL-3.0**, through Baileys (the WhatsApp chat). Each user installs it from npm and Dreamshift ships no binary that contains it, and the owner decided to keep it; the README says so under License.
 
+Data the service downloads at run time (never in the repository): the connector catalog's domain ranks come from the [Majestic Million](https://majestic.com/reports/majestic-million) (Majestic-12 Ltd, CC BY 3.0); the attribution is in the README under License and in [connectors-catalog.md](connectors-catalog.md#popularity). Keep it there while the catalog uses the list.
+
 Baileys is an unofficial WhatsApp client. Using it breaks WhatsApp's terms and a linked number can be banned; [security-model.md](security-model.md) tells users so. The Geist fonts are under the SIL Open Font License (OFL-1.1), which allows bundling them.
 
 ## Public release checklist

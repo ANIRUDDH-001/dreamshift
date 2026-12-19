@@ -1,16 +1,20 @@
 // GitHub's MCP Registry (https://github.com/mcp, its API at api.mcp.github.com) as an overlay on the official index
 // (docs/connectors-catalog.md "Sources"): about 1,400 servers GitHub lists, each with its repository's stars, whether
-// an organization owns it, its last push, a display name and the owner's avatar. Fetched once a day in the background
-// and kept small in <data>/connector-github.json (only these fields; the pages carry whole READMEs). An official
-// entry GitHub also lists is the catalog's source "github"; the catalog never runs anything from this list itself.
-// Never in tests without an injected fetch; TASKDESK_CONNECTOR_INDEX=off turns it off with the index.
+// an organization owns it, its last push, a display name and the owner's avatar. Fetched once a week in the background
+// and kept small in <data>/connector-github.json (only these fields). The API cannot send less: 15 pages of at most 100
+// servers, each with its whole README (about 3.5 MB a page, 50 MB a refresh, not compressed); it has no ETag or
+// Last-Modified to ask with, and ignores `updated_since` and field lists, so a week is the gap. An official entry GitHub
+// also lists is the catalog's source "github"; the catalog never runs anything from this list itself. Never in tests
+// without an injected fetch; TASKDESK_CONNECTOR_INDEX=off turns it off with the index.
 import fs from 'node:fs';
 import path from 'node:path';
 import { packageKey, repoKey } from './connectorpopularity.ts';
 import { DATA_DIR } from './store.ts';
 
-export const GITHUB_LIST = 'https://api.mcp.github.com/v0/servers';
-export const GITHUB_MS = 24 * 60 * 60_000;
+// v0.1: the official server.json shape with GitHub's facts in `_meta` (v0, which said `deprecation: true`, sent each
+// README twice).
+export const GITHUB_LIST = 'https://api.mcp.github.com/v0.1/servers';
+export const GITHUB_MS = 7 * 24 * 60 * 60_000;
 const RETRY_MS = 60 * 60_000;
 const MAX_PAGES = 60;
 const TIMEOUT_MS = 60_000;
@@ -30,18 +34,30 @@ export type GithubEntry = {
   /** "npm:<name>" / "pypi:<name>". */
   packages: string[];
 };
-type Stored = { v: 1; at: number; entries: GithubEntry[] };
+type Stored = { v: 1; at: number; bytes?: number; entries: GithubEntry[] };
 
 export const bareUrl = (u: unknown) => (typeof u === 'string' ? u.trim().replace(/\/+$/, '').toLowerCase() : '');
 const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 const https = (v: unknown) => (typeof v === 'string' && /^https:\/\//.test(v) && v.length <= 500 ? v : undefined);
 const HINT: Record<string, string> = { npx: 'npm', node: 'npm', uvx: 'pypi', uv: 'pypi', python: 'pypi', pip: 'pypi' };
 
-/** One item of a page (GitHub's v0 shape: `server`, `x-github`) as we keep it; null when it has no name. */
+const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+/** One item of a page as we keep it; null when it has no name. v0.1: `server` is a server.json, GitHub's facts are in
+ *  its `_meta["io.modelcontextprotocol.registry/publisher-provided"].github`; v0 (`x-github`, snake case) is read too. */
 export function githubEntry(item: unknown): GithubEntry | null {
-  const o = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
-  const s = (o.server && typeof o.server === 'object' ? o.server : {}) as Record<string, unknown>;
-  const x = (o['x-github'] && typeof o['x-github'] === 'object' ? o['x-github'] : {}) as Record<string, unknown>;
+  const o = obj(item);
+  const s = obj(o.server);
+  const g = obj(obj(obj(s._meta)['io.modelcontextprotocol.registry/publisher-provided']).github);
+  const v0 = obj(o['x-github']);
+  const x: Record<string, unknown> = {
+    name_with_owner: g.nameWithOwner ?? v0.name_with_owner,
+    display_name: g.displayName ?? v0.display_name,
+    stargazer_count: g.stargazerCount ?? v0.stargazer_count,
+    is_in_organization: g.isInOrganization ?? v0.is_in_organization,
+    pushed_at: g.pushedAt ?? v0.pushed_at,
+    owner_avatar_url: g.ownerAvatarUrl ?? v0.owner_avatar_url,
+  };
   const name = str(s.name);
   if (!name || name.length > 200) return null;
   const repository = (s.repository && typeof s.repository === 'object' ? s.repository : {}) as Record<string, unknown>;
@@ -59,7 +75,8 @@ export function githubEntry(item: unknown): GithubEntry | null {
     urls: remotes.map((r) => bareUrl((r as Record<string, unknown>)?.url)).filter(Boolean),
     packages: packages
       .map((p) => {
-        const q = (p ?? {}) as Record<string, unknown>;
+        const q = obj(p);
+        if (q.registryType !== undefined) return packageKey({ type: q.registryType, name: q.identifier });
         return packageKey({ type: HINT[String(q.runtime_hint)] ?? q.registry_name, name: q.name });
       })
       .filter((k): k is string => !!k),
@@ -71,6 +88,7 @@ export type GithubOpts = { file?: string; fetch?: typeof fetch; now?: () => numb
 export class GithubList {
   private list: GithubEntry[] = [];
   private at = 0;
+  private bytes = 0;
   private lastTry = 0;
   private loaded: Promise<void> | null = null;
   private running: Promise<void> | null = null;
@@ -92,6 +110,10 @@ export class GithubList {
   entries(): GithubEntry[] {
     return this.list;
   }
+  /** When the list was fetched and what that cost in bytes. */
+  info(): { at: number; bytes: number; entries: number } {
+    return { at: this.at, bytes: this.bytes, entries: this.list.length };
+  }
   load(): Promise<void> {
     this.loaded ??= (async () => {
       try {
@@ -99,6 +121,7 @@ export class GithubList {
         if (s?.v === 1 && Array.isArray(s.entries)) {
           this.list = s.entries;
           this.at = s.at || 0;
+          this.bytes = s.bytes || 0;
           this.version++;
         }
       } catch {}
@@ -138,13 +161,16 @@ export class GithubList {
     const f = this.opts.fetch ?? fetch;
     const out = new Map<string, GithubEntry>();
     let cursor: string | null = null;
+    let bytes = 0;
     for (let page = 0; page < MAX_PAGES; page++) {
       const u = new URL(this.opts.base ?? GITHUB_LIST);
       u.searchParams.set('limit', '100');
       if (cursor) u.searchParams.set('cursor', cursor);
       const r = await f(u, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (!r.ok) throw new Error(`api.mcp.github.com answered ${r.status}`);
-      const j = (await r.json()) as { servers?: unknown; metadata?: { next_cursor?: unknown; nextCursor?: unknown } };
+      const text = await r.text();
+      bytes += Buffer.byteLength(text);
+      const j = JSON.parse(text) as { servers?: unknown; metadata?: { next_cursor?: unknown; nextCursor?: unknown } };
       for (const item of Array.isArray(j?.servers) ? j.servers : []) {
         const e = githubEntry(item);
         if (e) out.set(e.name, e);
@@ -156,10 +182,11 @@ export class GithubList {
     if (!out.size) throw new Error('an empty list');
     this.list = [...out.values()];
     this.at = started;
+    this.bytes = bytes;
     this.version++;
     await fs.promises.mkdir(path.dirname(this.file), { recursive: true });
     const tmp = `${this.file}.${process.pid}.tmp`;
-    await fs.promises.writeFile(tmp, JSON.stringify({ v: 1, at: this.at, entries: this.list } satisfies Stored));
+    await fs.promises.writeFile(tmp, JSON.stringify({ v: 1, at: this.at, bytes, entries: this.list } satisfies Stored));
     await fs.promises.rename(tmp, this.file);
   }
 }

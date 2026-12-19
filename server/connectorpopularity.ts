@@ -2,30 +2,31 @@
 // per entry, the larger of two parts, and never a bonus for being ours.
 //   usage  how much the MCP server itself is used: its repository's GitHub stars and its package's monthly downloads
 //          (npm, PyPI), each on a log scale, the larger of the two;
-//   reach  how much the service behind it is used: the Tranco rank of its domain (https://tranco-list.eu), only a
-//          domain we can trust: a verified registry namespace (never io.github.*), or for our setups and team files
-//          their `websiteUrl` / `_meta.serviceDomain`. Never a domain from a description or an unverified address.
-// The data comes from the network in the background and is kept in <data>/: the Tranco top 100,000 once a week
-// (connector-tranco.txt), downloads and stars once a day (connector-popularity.json). No request waits for it; an
-// entry without data scores 0 on that part. Never in tests (injected fetch only), off with TASKDESK_CONNECTOR_INDEX=off,
-// and TASKDESK_TRANCO_URL=off leaves reach out (or names a CSV of "rank,domain" lines to use instead of Tranco's latest).
+//   reach  how much the service behind it is used: the rank of its domain in the Majestic Million
+//          (https://majestic.com/reports/majestic-million, CC BY 3.0, Majestic-12 Ltd), only a domain we can trust: a
+//          verified registry namespace (never io.github.*), or for our setups and team files their `websiteUrl` /
+//          `_meta.serviceDomain`. Never a domain from a description or an unverified address. One reach per domain.
+// The data comes from the network in the background and is kept in <data>/: the top 100,000 of the Majestic Million
+// once a week (connector-domain-ranks.txt; read as it streams in and only as far as rank 100,000, asked with its ETag
+// so an unchanged list costs nothing), downloads and stars once a day (connector-popularity.json). No request waits
+// for it; an entry without data scores 0 on that part. Never in tests (injected fetch only), off with
+// TASKDESK_CONNECTOR_INDEX=off, and TASKDESK_DOMAIN_RANKS_URL=off leaves reach out (or names an https CSV to use
+// instead: Majestic's columns, "rank,domain" lines or one domain per line in rank order).
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR } from './store.ts';
 
 // The rule itself is the kit's (kit/lib/popularity.mjs), shared with kit/scripts/featured-suggest.mjs.
-export { KEEP_RANKS, SHARED_HOSTS, hostOf, packageKey, popularityOf, rankOf, reachScore, repoKey, trustedDomain, usageScore } from '../kit/lib/popularity.mjs';
+export { DOMAIN_RANKS_URL, KEEP_RANKS, SHARED_HOSTS, hostOf, oneReachPerDomain, packageKey, popularityOf, rankOf, reachScore, readRanks, repoKey, trustedDomain, usageScore } from '../kit/lib/popularity.mjs';
 export type { Parts, Scored } from '../kit/lib/popularity.mjs';
-import { KEEP_RANKS } from '../kit/lib/popularity.mjs';
+import { DOMAIN_RANKS_URL, readRanks } from '../kit/lib/popularity.mjs';
 
 // --- The data ------------------------------------------------------------------------------------------------------
 
 const DAY_MS = 24 * 60 * 60_000;
-export const TRANCO_MS = 7 * DAY_MS;
+export const RANKS_MS = 7 * DAY_MS;
 export const COUNTS_MS = DAY_MS;
 const RETRY_MS = 60 * 60_000;
-const TRANCO_LATEST = 'https://tranco-list.eu/api/lists/date/latest';
-const TRANCO_DOWNLOAD = (id: string) => `https://tranco-list.eu/download/${encodeURIComponent(id)}/${KEEP_RANKS}`;
 const NPM_POINT = 'https://api.npmjs.org/downloads/point/last-month/';
 const PYPI_RECENT = (name: string) => `https://pypistats.org/api/packages/${encodeURIComponent(name)}/recent`;
 const GITHUB_REPO = (repo: string) => `https://api.github.com/repos/${repo}`;
@@ -34,7 +35,9 @@ const PYPI_GAP_MS = 1_000;
 const TIMEOUT_MS = 30_000;
 
 type Count = [n: number | null, at: number];
-type Stored = { v: 1; trancoAt: number; trancoList: string | null; trancoTry: number; downloads: Record<string, Count>; stars: Record<string, Count> };
+type Ranks = { at: number; try: number; url: string | null; etag: string | null; modified: string | null; bytes: number };
+type Stored = { v: 1; ranks: Ranks; downloads: Record<string, Count>; stars: Record<string, Count> };
+const NO_RANKS: Ranks = { at: 0, try: 0, url: null, etag: null, modified: null, bytes: 0 };
 
 export type PopularityOpts = { dir?: string; fetch?: typeof fetch; now?: () => number; network?: boolean; sleep?: (ms: number) => Promise<void> };
 
@@ -47,7 +50,7 @@ export interface PopularityLookup {
 
 export class PopularityData implements PopularityLookup {
   private ranks = new Map<string, number>();
-  private s: Stored = { v: 1, trancoAt: 0, trancoList: null, trancoTry: 0, downloads: {}, stars: {} };
+  private s: Stored = { v: 1, ranks: { ...NO_RANKS }, downloads: {}, stars: {} };
   private loaded: Promise<void> | null = null;
   private running: Promise<void> | null = null;
   private pending: { packages: Set<string>; repos: Set<string> } = { packages: new Set(), repos: new Set() };
@@ -62,8 +65,8 @@ export class PopularityData implements PopularityLookup {
   private get file() {
     return path.join(this.dir, 'connector-popularity.json');
   }
-  private get trancoFile() {
-    return path.join(this.dir, 'connector-tranco.txt');
+  private get ranksFile() {
+    return path.join(this.dir, 'connector-domain-ranks.txt');
   }
   private now() {
     return this.opts.now?.() ?? Date.now();
@@ -88,30 +91,14 @@ export class PopularityData implements PopularityLookup {
     this.loaded ??= (async () => {
       try {
         const j = JSON.parse(await fs.promises.readFile(this.file, 'utf8')) as Stored;
-        if (j?.v === 1) this.s = { ...this.s, ...j, downloads: j.downloads ?? {}, stars: j.stars ?? {} };
+        if (j?.v === 1) this.s = { v: 1, ranks: { ...NO_RANKS, ...j.ranks }, downloads: j.downloads ?? {}, stars: j.stars ?? {} };
       } catch {}
       try {
-        this.setRanks(await fs.promises.readFile(this.trancoFile, 'utf8'));
+        this.ranks = (await readRanks(new Blob([await fs.promises.readFile(this.ranksFile)]).stream())).ranks;
       } catch {}
       this.version++;
     })();
     return this.loaded;
-  }
-
-  /** "rank,domain" lines (Tranco's CSV) or one domain per line in rank order (our file). */
-  private setRanks(text: string) {
-    const ranks = new Map<string, number>();
-    let n = 0;
-    for (const line of text.split('\n')) {
-      const t = line.trim();
-      if (!t || t.startsWith('#')) continue;
-      const comma = t.indexOf(',');
-      const rank = comma > 0 ? Number(t.slice(0, comma)) : ++n;
-      const domain = (comma > 0 ? t.slice(comma + 1) : t).toLowerCase();
-      if (!Number.isInteger(rank) || rank < 1 || rank > KEEP_RANKS || !/^[a-z0-9.-]+$/.test(domain)) continue;
-      if (!ranks.has(domain)) ranks.set(domain, rank);
-    }
-    this.ranks = ranks;
   }
 
   /** Asks for the data of these packages and repositories, and fetches what is due in the background. */
@@ -125,22 +112,27 @@ export class PopularityData implements PopularityLookup {
       .catch(() => {});
   }
 
-  private trancoUrl(): string | null | 'latest' {
-    const v = process.env.TASKDESK_TRANCO_URL?.trim();
+  private ranksUrl(): string | null {
+    const v = process.env.TASKDESK_DOMAIN_RANKS_URL?.trim();
     if (v === 'off') return null;
     if (v) return /^https:\/\//.test(v) ? v : null;
-    return 'latest';
+    return DOMAIN_RANKS_URL;
+  }
+  private ranksDue(now: number) {
+    const r = this.s.ranks;
+    const url = this.ranksUrl();
+    return !!url && (now - r.at >= RANKS_MS || r.url !== url) && now - r.try >= RETRY_MS;
   }
 
   private stale(c: Count | undefined) {
     return !c || this.now() - c[1] >= COUNTS_MS;
   }
 
-  /** Whether anything is due: the Tranco list after a week (an hour after a failed try), a count after a day. */
+  /** Whether anything is due: the domain ranks after a week (an hour after a failed try), a count after a day. */
   due(): boolean {
     if (!this.network() || this.running) return false;
     const now = this.now();
-    if (this.trancoUrl() && now - this.s.trancoAt >= TRANCO_MS && now - this.s.trancoTry >= RETRY_MS) return true;
+    if (this.ranksDue(now)) return true;
     for (const p of this.pending.packages) if (this.stale(this.s.downloads[p])) return true;
     for (const r of this.pending.repos) if (this.stale(this.s.stars[r])) return true;
     return false;
@@ -170,13 +162,13 @@ export class PopularityData implements PopularityLookup {
   private async fetchNow(): Promise<void> {
     await this.load();
     const now = this.now();
-    const tranco = this.trancoUrl();
-    if (tranco && now - this.s.trancoAt >= TRANCO_MS && now - this.s.trancoTry >= RETRY_MS) {
-      this.s.trancoTry = now;
+    const url = this.ranksUrl();
+    if (url && this.ranksDue(now)) {
+      this.s.ranks.try = now;
       try {
-        await this.fetchTranco(tranco);
+        await this.fetchRanks(url);
       } catch (e) {
-        console.log(`[connector-popularity] Tranco list not fetched, keeping the last one: ${(e as Error).message}`);
+        console.log(`[connector-popularity] domain ranks not fetched, keeping the last ones: ${(e as Error).message}`);
       }
     }
     await this.fetchDownloads().catch((e) => console.log(`[connector-popularity] downloads: ${(e as Error).message}`));
@@ -185,28 +177,34 @@ export class PopularityData implements PopularityLookup {
     await this.save();
   }
 
-  private async fetchTranco(where: string) {
-    let url = where;
-    let list = where;
-    if (where === 'latest') {
-      const j = (await this.getJson(TRANCO_LATEST)) as { list_id?: unknown; available?: unknown };
-      if (typeof j?.list_id !== 'string' || !/^[A-Z0-9]{1,20}$/i.test(j.list_id)) throw new Error('no list id');
-      url = TRANCO_DOWNLOAD(j.list_id);
-      list = j.list_id;
+  /** The domain ranks: asked with the last ETag / Last-Modified (304: unchanged), read only as far as rank 100,000. */
+  private async fetchRanks(url: string) {
+    const r0 = this.s.ranks;
+    const same = r0.url === url && this.ranks.size > 0;
+    const headers: Record<string, string> = { 'user-agent': 'dreamshift-connector-catalog' };
+    if (same && r0.etag) headers['if-none-match'] = r0.etag;
+    if (same && r0.modified) headers['if-modified-since'] = r0.modified;
+    const r = await this.f(url, { headers, signal: AbortSignal.timeout(300_000) });
+    if (r.status === 304 && same) {
+      this.s.ranks = { ...r0, at: this.now(), bytes: 0 };
+      return;
     }
-    const r = await this.f(url, { signal: AbortSignal.timeout(120_000) });
-    if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`);
-    const text = await r.text();
-    this.setRanks(text);
-    if (this.ranks.size < 1000) throw new Error(`only ${this.ranks.size} domains`);
-    // Kept as one domain per line in rank order (about 1.5 MB).
-    const lines = [...this.ranks.entries()].sort((a, b) => a[1] - b[1]).map(([d]) => d);
+    if (!r.ok || !r.body) throw new Error(`${new URL(url).host} answered ${r.status}`);
+    const { ranks, bytes } = await readRanks(r.body);
+    if (ranks.size < 1000) throw new Error(`only ${ranks.size} domains`);
+    this.ranks = ranks;
+    // Kept as one domain per line in rank order (about 1.4 MB for the top 100,000).
+    const lines = [...ranks.entries()].sort((a, b) => a[1] - b[1]).map(([d]) => d);
     await fs.promises.mkdir(this.dir, { recursive: true });
-    const tmp = `${this.trancoFile}.${process.pid}.tmp`;
+    const tmp = `${this.ranksFile}.${process.pid}.tmp`;
     await fs.promises.writeFile(tmp, `${lines.join('\n')}\n`);
-    await fs.promises.rename(tmp, this.trancoFile);
-    this.s.trancoAt = this.now();
-    this.s.trancoList = list;
+    await fs.promises.rename(tmp, this.ranksFile);
+    this.s.ranks = { at: this.now(), try: r0.try, url, etag: r.headers.get('etag'), modified: r.headers.get('last-modified'), bytes };
+  }
+
+  /** What the last refresh of the domain ranks cost: bytes read (0 when the list had not changed). */
+  ranksInfo(): { at: number; bytes: number; domains: number } {
+    return { at: this.s.ranks.at, bytes: this.s.ranks.bytes, domains: this.ranks.size };
   }
 
   private async fetchDownloads() {

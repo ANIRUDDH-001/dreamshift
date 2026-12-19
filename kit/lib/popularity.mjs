@@ -3,7 +3,9 @@
 // numbers) and kit/scripts/featured-suggest.mjs.
 //   usage  the MCP server itself: its repository's GitHub stars and its package's monthly downloads (npm, PyPI), each
 //          on a log scale, the larger of the two;
-//   reach  the service behind it: the Tranco rank (https://tranco-list.eu) of a domain we can trust, `trustedDomain`.
+//   reach  the service behind it: the rank of a domain we can trust (`trustedDomain`) in the Majestic Million
+//          (https://majestic.com/reports/majestic-million, CC BY 3.0, Majestic-12 Ltd), one reach per domain
+//          (`oneReachPerDomain`).
 
 /** Stars at which usage is 1 (10^5.5 ≈ 316,000), downloads a month at which it is 1 (10^8). */
 const STARS_FULL = 5.5
@@ -20,7 +22,7 @@ export function usageScore(stars, downloads) {
   return round(Math.min(1, Math.max(lg(stars) / STARS_FULL, lg(downloads) / DOWNLOADS_FULL)))
 }
 
-/** Reach from a Tranco rank (1 = the most visited domain): 1 − log10(rank)/5, 0 beyond the top 100,000. */
+/** Reach from a domain's rank (1 = the most linked-to domain): 1 − log10(rank)/5, 0 beyond the top 100,000. */
 export function reachScore(rank) {
   if (typeof rank !== 'number' || rank < 1 || rank > KEEP_RANKS) return 0
   return round(Math.max(0, 1 - Math.log10(rank) / RANK_DEPTH))
@@ -92,4 +94,79 @@ export function repoKey(url) {
   if (typeof url !== 'string') return null
   const m = /^https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:[/#?].*)?$/i.exec(url.trim())
   return m ? `${m[1]}/${m[2]}`.toLowerCase() : null
+}
+
+/** The Majestic Million: the million domains with the most referring subnets, in rank order, CC BY 3.0. */
+export const DOMAIN_RANKS_URL = 'https://downloads.majestic.com/majestic_million.csv'
+
+/**
+ * Reads a ranking CSV as it streams in and stops after rank `keep` (the list is in rank order), so the 80 MB Majestic
+ * Million never sits in memory and is read only as far as needed. Takes Majestic's columns (a header with GlobalRank
+ * and Domain), "rank,domain" lines, or one domain per line. Returns { ranks: Map domain → rank, bytes read }.
+ */
+export async function readRanks(body, { keep = KEEP_RANKS } = {}) {
+  const ranks = new Map()
+  let rankCol = 0
+  let domainCol = 1
+  let first = true
+  let n = 0
+  let bytes = 0
+  let rest = ''
+  let done = false
+  const decoder = new TextDecoder()
+  const take = line => {
+    const t = line.trim()
+    if (!t || t.startsWith('#')) return
+    const cols = t.split(',')
+    if (first) {
+      first = false
+      const g = cols.indexOf('GlobalRank')
+      const d = cols.indexOf('Domain')
+      if (g >= 0 && d >= 0) return void ((rankCol = g), (domainCol = d))
+    }
+    n++
+    const rank = cols.length > 1 ? Number(cols[rankCol]) : n
+    const domain = (cols.length > 1 ? cols[domainCol] : cols[0])?.toLowerCase()
+    if (!Number.isInteger(rank) || rank < 1) return
+    if (rank > keep) return void (done = true)
+    if (domain && /^[a-z0-9.-]+$/.test(domain) && !ranks.has(domain)) ranks.set(domain, rank)
+  }
+  const reader = body.getReader()
+  try {
+    while (!done) {
+      const { value, done: end } = await reader.read()
+      if (end) break
+      bytes += value.byteLength
+      const lines = (rest + decoder.decode(value, { stream: true })).split('\n')
+      rest = lines.pop()
+      for (const l of lines) {
+        take(l)
+        if (done) break
+      }
+    }
+    if (!done && rest) take(rest + decoder.decode())
+  } finally {
+    await reader.cancel().catch(() => {})
+  }
+  return { ranks, bytes }
+}
+
+/**
+ * One reach per domain: among entries whose reach comes from the same domain, only the most used one keeps it (the
+ * highest usage; on a tie the higher `prefer`, a setup of ours or the team's before a GitHub entry before a
+ * registry-only one; then the first). The others rank by usage alone. Takes [{ parts, prefer }] and returns the parts
+ * to use, in the same order.
+ */
+export function oneReachPerDomain(items) {
+  const best = new Map()
+  const better = (a, b) => a.parts.usage > b.parts.usage || (a.parts.usage === b.parts.usage && (a.prefer ?? 0) > (b.prefer ?? 0))
+  items.forEach((it, i) => {
+    const d = it.parts.reach > 0 ? it.parts.domain : null
+    if (d && (!best.has(d) || better(it, items[best.get(d)]))) best.set(d, i)
+  })
+  return items.map((it, i) => {
+    const d = it.parts.reach > 0 ? it.parts.domain : null
+    if (!d || best.get(d) === i) return it.parts
+    return { ...it.parts, reach: 0, popularity: it.parts.usage }
+  })
 }

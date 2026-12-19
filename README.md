@@ -189,6 +189,8 @@ Found a bug or want a feature? Open an [issue](https://github.com/dreamshiftdev/
 
 Third-party packages keep their own licenses. One to know: the WhatsApp chat uses [Baileys](https://github.com/WhiskeySockets/Baileys), which depends on `libsignal` (GPL-3.0). npm installs it on your machine; Dreamshift ships no binary that contains it. If you redistribute Dreamshift with WhatsApp included, check what GPL-3.0 asks of you, or turn WhatsApp off (`TASKDESK_WHATSAPP=off`).
 
+Data: the connector catalog orders services by their domain's rank in the [Majestic Million](https://majestic.com/reports/majestic-million) by Majestic-12 Ltd, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) ([docs/connectors-catalog.md](docs/connectors-catalog.md#popularity)).
+
 Dreamshift is not affiliated with Anthropic or OpenAI. It uses the Claude Agent SDK and the Codex SDK, which have their own terms; you need your own Claude (or other provider) account to use it.
 
 Also from the Dreamshift team: [Linedesk](https://github.com/linedesk/linedesk), the open-source AI receptionist.

@@ -17,8 +17,8 @@ import type { IconDeps, IconResponse } from './connectoricons.ts';
 process.env.TASKDESK_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'td-catalog-data-'));
 const { catalogPage, catalogRows } = await import('./connectorcatalog.ts');
 const { ConnectorIndex } = await import('./connectorindex.ts');
-const { GithubList } = await import('./connectorgithub.ts');
-const { PopularityData, popularityOf, rankOf, reachScore, trustedDomain, usageScore } = await import('./connectorpopularity.ts');
+const { GithubList, githubEntry } = await import('./connectorgithub.ts');
+const { PopularityData, popularityOf, rankOf, reachScore, readRanks, trustedDomain, usageScore } = await import('./connectorpopularity.ts');
 const { fetchIcon, iconHash, iconPath, privateAddress, resetIcons, serveIcon } = await import('./connectoricons.ts');
 
 const kit: KitEntry[] = [
@@ -60,7 +60,7 @@ const github: GithubEntry[] = [
   { name: 'someone/google-mcp', stars: 3678, org: false, repo: 'someone/google-mcp', urls: [], packages: [] },
 ];
 const alpha = github[1];
-// Only setups and alpha have repository and package numbers; the ranks are Tranco's.
+// Only setups and alpha have repository and package numbers; the ranks are the Majestic Million's.
 const pop: PopularityLookup = {
   rank: (d) => ({ 'google.com': 1, 'linear.app': 7415, 'zeta.com': 50 })[d] ?? null,
   downloads: (k) => ({ 'pypi:workspace-mcp': 297_000 })[k] ?? null,
@@ -249,16 +249,81 @@ test('popularity: usage from stars or downloads, reach from a trusted domain; th
   assert.equal(trustedDomain({ source: 'team', websiteUrl: 'https://crm.example.com/x' }), 'crm.example.com');
 });
 
-test('popularity data: Tranco weekly, downloads and stars daily, kept in the data folder; never without a fetch in tests', async () => {
+test('one reach per domain: only the most used entry of a service keeps it, a setup on a tie; the others rank by usage', () => {
+  const google = kit[1];
+  const zeta: KitEntry = { id: 'zeta-setup', title: 'Zeta setup', about: 'z', category: 'data', registryName: 'dev.dreamshift/zeta', serviceDomain: 'zeta.com', server: { transport: 'http', url: 'https://mcp.zeta.example/mcp' }, auth: { kind: 'oauth' }, source: 'dreamshift' };
+  const c = catalogRows({
+    kit: [google, zeta],
+    registry: [reg('com.google/maps', { title: 'Maps' }), reg('com.google/sheets', { title: 'Sheets' }), reg('com.google/other', { title: 'Other' }), reg('com.zeta/zeta', { title: 'Zeta' })],
+    github: [
+      { name: 'com.google/maps', stars: 25_000, org: true, urls: [], packages: [] },
+      { name: 'com.google/sheets', stars: 10, org: true, urls: [], packages: [] },
+    ],
+    pop,
+  });
+  const p = (item: string) => c.find(item)!.parts;
+  // Maps is used more than the Google setup (25,000 stars against 297,000 downloads a month): it keeps google.com's reach.
+  assert.deepEqual([p('com.google/maps').reach, p('com.google/maps').popularity], [1, 1]);
+  assert.deepEqual([p('google').reach, p('google').popularity], [0, p('google').usage]);
+  assert.equal(p('google').usage, 0.684);
+  assert.deepEqual([p('com.google/sheets').reach, p('com.google/other').popularity], [0, 0]);
+  assert.equal(p('com.google/maps').rank, 1, 'the rank itself stays visible');
+  // A tie (no usage on either side): the setup keeps it.
+  assert.ok(p('zeta-setup').reach > 0 && p('com.zeta/zeta').reach === 0);
+  assert.equal(c.find('zeta-setup')!.e.popularity, p('zeta-setup').reach);
+});
+
+const MAJESTIC = 'https://downloads.majestic.com/majestic_million.csv';
+/** A Majestic Million of a million rows, made as it is read; says how many rows were read and whether the read stopped. */
+function majestic() {
+  const seen = { rows: 0, cancelled: false };
+  const enc = new TextEncoder();
+  const domain = (i: number) => (i === 1 ? 'google.com' : i === 290 ? 'slack.com' : `site${i}.example`);
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      c.enqueue(enc.encode('GlobalRank,TldRank,Domain,TLD,RefSubNets,RefIPs,IDN_Domain,IDN_TLD,PrevGlobalRank,PrevTldRank,PrevRefSubNets,PrevRefIPs\n'));
+    },
+    pull(c) {
+      if (seen.rows >= 1_000_000) return c.close();
+      let chunk = '';
+      for (let k = 0; k < 5000; k++) {
+        const i = ++seen.rows;
+        chunk += `${i},${i},${domain(i)},com,500,600,${domain(i)},com,${i},${i},500,600\n`;
+      }
+      // Lines cut in the middle across chunks.
+      c.enqueue(enc.encode(chunk.slice(0, 100)));
+      c.enqueue(enc.encode(chunk.slice(100)));
+    },
+    cancel() {
+      seen.cancelled = true;
+    },
+  });
+  return { body, seen };
+}
+
+test('readRanks: Majestic columns, "rank,domain" lines or one domain per line; stops after the ranks it keeps', async () => {
+  const read = (t: string, keep?: number) => readRanks(new Blob([t]).stream(), { keep });
+  assert.deepEqual([...(await read('TldRank,Domain,GlobalRank\n1,a.com,2\n2,b.org,1\n')).ranks], [['a.com', 2], ['b.org', 1]]);
+  assert.deepEqual([...(await read('1,x.com\r\n2,Y.com\r\n3,z.com', 2)).ranks], [['x.com', 1], ['y.com', 2]]);
+  assert.deepEqual([...(await read('# ours\nfirst.com\nsecond.com\n')).ranks], [['first.com', 1], ['second.com', 2]]);
+});
+
+test('popularity data: the Majestic Million weekly (top 100k, streamed, asked with its ETag), downloads and stars daily; never without a fetch in tests', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-pop-'));
   let now = Date.parse('2026-12-01T00:00:00Z');
   const asked: string[] = [];
-  const csv = Array.from({ length: 1500 }, (_, i) => `${i + 1},${i === 0 ? 'google.com' : i === 289 ? 'slack.com' : `site${i}.example`}`).join('\r\n');
-  const f = (async (u: URL | string) => {
+  const conditional: (string | null)[] = [];
+  let list = majestic();
+  const f = (async (u: URL | string, init?: RequestInit) => {
     const url = String(u);
     asked.push(url);
-    if (url === 'https://tranco-list.eu/api/lists/date/latest') return Response.json({ list_id: 'ABC12', available: true });
-    if (url === 'https://tranco-list.eu/download/ABC12/100000') return new Response(csv);
+    if (url === MAJESTIC) {
+      const h = new Headers(init?.headers);
+      conditional.push(h.get('if-none-match'));
+      if (h.get('if-none-match') === '"v1"') return new Response(null, { status: 304 });
+      list = majestic();
+      return new Response(list.body, { headers: { etag: '"v1"', 'last-modified': 'Mon, 30 Nov 2026 00:00:00 GMT' } });
+    }
     if (url === 'https://api.npmjs.org/downloads/point/last-month/slack-mcp-server') return Response.json({ downloads: 286_000, package: 'slack-mcp-server' });
     if (url === 'https://api.npmjs.org/downloads/point/last-month/@hubspot/mcp-server') return Response.json({ downloads: 305_000 });
     if (url === 'https://pypistats.org/api/packages/workspace-mcp/recent') return Response.json({ data: { last_month: 297_000 } });
@@ -270,6 +335,10 @@ test('popularity data: Tranco weekly, downloads and stars daily, kept in the dat
   await d.refresh();
   assert.equal(d.rank('google.com'), 1);
   assert.equal(d.rank('slack.com'), 290);
+  assert.equal(d.rank('site100000.example'), 100_000);
+  assert.equal(d.rank('site100001.example'), null, 'only the top 100,000');
+  assert.ok(list.seen.cancelled && list.seen.rows < 110_000, `read ${list.seen.rows} rows`);
+  assert.ok(d.ranksInfo().bytes > 0 && d.ranksInfo().domains === 100_000);
   assert.equal(d.downloads('npm:slack-mcp-server'), 286_000);
   assert.equal(d.downloads('npm:@hubspot/mcp-server'), 305_000);
   assert.equal(d.downloads('pypi:workspace-mcp'), 297_000);
@@ -280,14 +349,21 @@ test('popularity data: Tranco weekly, downloads and stars daily, kept in the dat
   await again.load();
   assert.equal(again.rank('slack.com'), 290);
   assert.equal(again.downloads('pypi:workspace-mcp'), 297_000);
-  assert.equal(fs.readFileSync(path.join(dir, 'connector-tranco.txt'), 'utf8').split('\n')[0], 'google.com');
-  // A day later the counts are due, the Tranco list only after a week.
+  assert.equal(again.rank('site100000.example'), 100_000);
+  assert.equal(fs.readFileSync(path.join(dir, 'connector-domain-ranks.txt'), 'utf8').split('\n')[0], 'google.com');
+  // A day later the counts are due, the domain ranks only after a week.
   now += 25 * 60 * 60_000;
   asked.length = 0;
   assert.equal(d.due(), true);
   await d.refresh();
-  assert.ok(!asked.some((u) => u.includes('tranco')), asked.join(' '));
+  assert.ok(!asked.includes(MAJESTIC), asked.join(' '));
   assert.ok(asked.some((u) => u.includes('pypistats')));
+  // A week later: asked with the ETag, unchanged (304), nothing read, the ranks stay.
+  now += 7 * 24 * 60 * 60_000;
+  await d.refresh();
+  assert.deepEqual(conditional, [null, '"v1"']);
+  assert.equal(d.rank('slack.com'), 290);
+  assert.equal(d.ranksInfo().bytes, 0);
   // In a test without a fetch: never the network.
   const none = new PopularityData({ dir: path.join(dir, 'none') });
   none.ensure({ packages: ['npm:x'] });
@@ -295,32 +371,56 @@ test('popularity data: Tranco weekly, downloads and stars daily, kept in the dat
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('GitHub list: pages kept small (no READMEs), fetched once a day, read back', async () => {
+test('GitHub list: v0.1 pages (server.json, GitHub facts in _meta) kept small (no READMEs), fetched once a week, read back', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-gh-'));
   let now = Date.parse('2026-12-01T00:00:00Z');
-  const item = (name: string, stars: number, o: Record<string, unknown> = {}) => ({
-    server: { name, description: 'd', repository: { url: `https://github.com/${name.replace(/^io\.github\./, '')}`, readme: 'x'.repeat(5000) }, remotes: [{ transport_type: 'streamable-http', url: `https://${name.replace(/[/.]/g, '-')}.example.com/mcp/` }], packages: [{ name: '@x/y', runtime_hint: 'npx', version: '1.0.0' }], ...o },
-    'x-github': { stargazer_count: stars, is_in_organization: true, display_name: 'Nice', owner_avatar_url: 'https://avatars.githubusercontent.com/u/9?v=4', pushed_at: '2026-11-30T00:00:00Z', readme: 'y'.repeat(5000) },
+  const item = (name: string, stars: number) => ({
+    server: {
+      $schema: 'https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json',
+      name,
+      description: 'd',
+      version: '1.0.0',
+      repository: { url: `https://github.com/${name.replace(/^io\.github\./, '')}`, source: 'github' },
+      remotes: [{ type: 'streamable-http', url: `https://${name.replace(/[/.]/g, '-')}.example.com/mcp/` }],
+      packages: [
+        { registryType: 'npm', identifier: '@x/y', version: '1.0.0', transport: { type: 'stdio' } },
+        { registryType: 'pypi', identifier: 'Some_Tool', runtimeHint: 'uvx', version: '1.0.0', transport: { type: 'stdio' } },
+        { registryType: 'oci', identifier: 'docker.io/x/y:1', transport: { type: 'stdio' } },
+      ],
+      _meta: {
+        'io.modelcontextprotocol.registry/publisher-provided': {
+          github: { stargazerCount: stars, isInOrganization: true, displayName: 'Nice', ownerAvatarUrl: 'https://avatars.githubusercontent.com/u/9?v=4', pushedAt: '2026-11-30T00:00:00Z', nameWithOwner: 'a/one', readme: 'y'.repeat(5000) },
+        },
+      },
+    },
+    _meta: { 'io.modelcontextprotocol.registry/official': { status: 'active', updatedAt: '2026-11-30T00:00:00Z' } },
   });
   const asked: URL[] = [];
   const f = (async (u: URL | string) => {
     const url = new URL(String(u));
     asked.push(url);
     const c = url.searchParams.get('cursor');
-    return Response.json(c ? { servers: [item('io.github.b/two', 5)], metadata: {} } : { servers: [item('io.github.a/one', 10)], metadata: { next_cursor: 'n1' } });
+    return Response.json(c ? { servers: [item('io.github.b/two', 5)], metadata: {} } : { servers: [item('io.github.a/one', 10)], metadata: { nextCursor: 'n1' } });
   }) as typeof fetch;
   const file = path.join(dir, 'connector-github.json');
   const g = new GithubList({ file, fetch: f, now: () => now });
   await g.refresh();
+  assert.equal(asked[0].pathname, '/v0.1/servers');
   assert.equal(asked[1].searchParams.get('cursor'), 'n1');
-  assert.deepEqual(g.entries()[0], { name: 'io.github.a/one', displayName: 'Nice', stars: 10, org: true, pushedAt: '2026-11-30T00:00:00Z', avatar: 'https://avatars.githubusercontent.com/u/9?v=4', repo: 'a/one', urls: ['https://io-github-a-one.example.com/mcp'], packages: ['npm:@x/y'] });
+  assert.deepEqual(g.entries()[0], { name: 'io.github.a/one', displayName: 'Nice', stars: 10, org: true, pushedAt: '2026-11-30T00:00:00Z', avatar: 'https://avatars.githubusercontent.com/u/9?v=4', repo: 'a/one', urls: ['https://io-github-a-one.example.com/mcp'], packages: ['npm:@x/y', 'pypi:some-tool'] });
   assert.ok(fs.statSync(file).size < 2000, 'no READMEs kept');
+  assert.ok(g.info().bytes > 10_000, 'the bytes of a refresh are counted');
   assert.equal(g.due(), false);
-  now += 25 * 60 * 60_000;
+  now += 2 * 24 * 60 * 60_000;
+  assert.equal(g.due(), false, 'not again within a week');
+  now += 5 * 24 * 60 * 60_000;
   assert.equal(g.due(), true);
   const again = new GithubList({ file, network: false });
   await again.load();
   assert.equal(again.entries().length, 2);
+  assert.equal(again.info().bytes, g.info().bytes);
+  // GitHub's older v0 shape still reads the same.
+  assert.deepEqual(githubEntry({ server: { name: 'x/y', packages: [{ name: 'z', runtime_hint: 'npx' }] }, 'x-github': { stargazer_count: 3, name_with_owner: 'X/Y' } }), { name: 'x/y', stars: 3, org: false, repo: 'x/y', urls: [], packages: ['npm:z'] });
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

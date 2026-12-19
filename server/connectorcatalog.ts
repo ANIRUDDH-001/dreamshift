@@ -5,8 +5,9 @@
 //   github    GitHub's MCP Registry (connectorgithub.ts): an official entry GitHub lists too is source github, with
 //             its stars, display name and owner avatar; a setup takes the stars of the GitHub entry of its repository,
 //             registry name, address or package
-//   pop       downloads, stars of other repositories and Tranco ranks (connectorpopularity.ts)
-// Every entry has a `popularity` from 0 to 1 (connectorpopularity.ts), never a bonus for being ours.
+//   pop       downloads, stars of other repositories and domain ranks (connectorpopularity.ts)
+// Every entry has a `popularity` from 0 to 1 (connectorpopularity.ts), never a bonus for being ours; a domain's reach
+// counts once, for its most used entry.
 //
 // Order: without `q` and `source`: connected first, then setups, team and GitHub entries mixed by popularity;
 // registry-only entries never (they come with `source=registry`, or with `q` after all others). With `q`: the best
@@ -21,7 +22,7 @@ import { score } from '../web/search.ts';
 import { iconPath } from './connectoricons.ts';
 import type { Manifest } from './connectorindex.ts';
 import { bareUrl, type GithubEntry } from './connectorgithub.ts';
-import { hostOf, packageKey, popularityOf, rankOf, repoKey, trustedDomain, type Parts, type PopularityLookup } from './connectorpopularity.ts';
+import { hostOf, oneReachPerDomain, packageKey, popularityOf, rankOf, repoKey, trustedDomain, type Parts, type PopularityLookup } from './connectorpopularity.ts';
 
 export const PAGE_SIZE = 50;
 export const SOURCES = ['dreamshift', 'team', 'github', 'registry'] as const;
@@ -259,6 +260,12 @@ export function catalogRows({ kit, registry, mine = [], github = [], pop = null 
     byItem.set(m.registryName!, row);
   }
   for (const [name, i] of hiddenBy) if (!byItem.has(name)) byItem.set(name, byItem.get(own[i].m.id)!);
+  // One reach per domain: only the most used entry of a service keeps its reach, the others rank by their own usage.
+  const prefer = { dreamshift: 2, team: 2, github: 1, registry: 0 } as const;
+  oneReachPerDomain(rows.map((r) => ({ parts: r.parts, prefer: prefer[r.e.source] }))).forEach((parts, i) => {
+    rows[i].parts = parts;
+    rows[i].e.popularity = parts.popularity;
+  });
   return { rows, find: (item) => byItem.get(item) };
 }
 

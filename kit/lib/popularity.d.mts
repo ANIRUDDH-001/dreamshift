@@ -12,3 +12,6 @@ export function hostOf(u: unknown): string | null;
 export function trustedDomain(m: Scored): string | null;
 export function packageKey(pkg: unknown): string | null;
 export function repoKey(url: unknown): string | null;
+export const DOMAIN_RANKS_URL: string;
+export function readRanks(body: ReadableStream<Uint8Array>, opts?: { keep?: number }): Promise<{ ranks: Map<string, number>; bytes: number }>;
+export function oneReachPerDomain(items: { parts: Parts; prefer?: number }[]): Parts[];
