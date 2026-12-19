@@ -41,7 +41,7 @@ else if (cmd === 'gateway' && sub === 'check') { out({ name, ok: false, error: n
 else if (cmd === 'secret' && sub === 'set') { const v = fs.readFileSync(0, 'utf8'); st.secrets.push(name); st.values = { ...st.values, [name]: v }; save(); console.log('Stored ' + name + '.'); }
 else if (cmd === 'secret' && sub === 'rm') { st.secrets = st.secrets.filter((s) => s !== name); save(); console.log('Deleted ' + name); }
 else if (cmd === 'apply') { for (const c of Object.values(st.connectors)) if (c.state === 'waiting') c.state = 'registered'; save(); }
-else if (cmd === 'search') console.log(['linear                             tested    key    Linear · Issues and projects', 'notion                             anthropic login  Notion', '… 3 more'].join('\\n'));
+else if (cmd === 'search') console.log(['linear                             dreamshift key    Linear · Issues and projects', 'com.notion/mcp                     registry   login  Notion', '… 3 more'].join('\\n'));
 else if (cmd === 'add') { if (sub === 'nope') { console.error('Error: No connector "nope" (or more than one).'); process.exit(1); } st.connectors[opt('--name') ?? sub] = { kind: 'key', state: 'waiting', waitsFor: ['LINEAR_API_KEY'] }; save(); console.log('+ ' + sub); }
 else if (cmd === 'remove') { delete st.connectors[sub]; save(); console.log('- ' + sub); }
 else if (cmd === 'hang') setTimeout(() => {}, 60000);
@@ -173,7 +173,7 @@ test('setKey: the value goes on stdin, never into argv; the gateway key is off l
 
 test('search parses the kit lines and never passes a flag', async () => {
   const hits = await kit.searchConnectors(alice, 'linear --all -x');
-  assert.deepEqual(hits[0], { id: 'linear', trust: 'tested', how: 'key', title: 'Linear', description: 'Issues and projects' });
+  assert.deepEqual(hits[0], { id: 'linear', source: 'dreamshift', how: 'key', title: 'Linear', description: 'Issues and projects' });
   assert.equal(hits[1].how, 'login');
   assert.equal(hits.length, 2);
   assert.match(argvLog(), /-- search linear$/m);
@@ -411,8 +411,27 @@ test('gatewayStatus preserves sealed and clear flags for connseal', async () => 
 });
 
 test("the phones' Connect a service says how each service connects and what to add (as the web's Connect)", async () => {
+  // kit/featured.json from our setups and the registry index (here one registry entry, notion).
+  const { ConnectorIndex, setConnectorIndex } = await import('./connectorindex.ts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-picks-'));
+  const file = path.join(dir, 'connector-index.json');
+  const notionEntry = { id: 'notion', title: 'Notion', about: 'Pages', registryName: 'com.notion/mcp', server: { transport: 'http', url: 'https://mcp.notion.com/mcp' }, auth: { kind: 'oauth' }, source: 'registry' };
+  fs.writeFileSync(file, JSON.stringify({ v: 2, fullAt: null, startedAt: null, entries: [notionEntry] }));
+  const index = new ConnectorIndex({ file, network: false });
+  await index.load();
+  setConnectorIndex(index);
+  after(() => {
+    setConnectorIndex(null);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
   const { catalogFor } = await import('./routes/logins.ts');
-  const list = catalogFor(['notion']);
+  const list = catalogFor(['notion', 'google-work']);
+  assert.equal(list.find((e) => e.id === 'google')?.how, 'account');
+  assert.equal(list.find((e) => e.id === 'google')?.connected, 'google-work');
+  const { findPick } = await import('./connectorpicks.ts');
+  assert.equal(findPick('com.notion/mcp')?.id, 'notion');
+  assert.equal(findPick('hubspot')?.how, 'key');
+  assert.equal(findPick('nothing-here'), null);
   const notion = list.find((e) => e.id === 'notion');
   assert.deepEqual({ how: notion?.how, add: notion?.add, connected: notion?.connected }, { how: 'login', add: 'com.notion/mcp', connected: 'notion' });
   const slack = list.find((e) => e.id === 'slack');

@@ -39,19 +39,18 @@ import { NO_DEVICE, dropSeal, sealConnector, sealOf, unsealConnector } from '../
 import { hasDevice } from '../pwstore.ts';
 import { openTerminal, terminalOutput } from '../terminal.ts';
 import { msDeviceOf } from '../msdevice.ts';
-import { CATALOG, connectedAs } from '../../web/connectorCatalog.ts';
+import { connectedAs, featuredPicks } from '../connectorpicks.ts';
 
 function me(ctx: Ctx): Person | null {
   if (!isMultiplayer()) return null;
   return actingPerson(ctx) ?? null;
 }
 const fail = (res: http.ServerResponse, e: unknown) => json(res, e instanceof KitError && e.code === null ? 400 : 502, { error: e instanceof Error ? e.message : String(e) });
-/** The most used services of the catalog (web/connectorCatalog.ts), each with the connector that has it: the phone
- *  apps' "Connect a service" (the web shows the whole catalog). Like the web's Connect, `how` says what the phone does:
- *  login and none add `add` at once (POST /api/connectors/add), key, app and account start a task with
- *  GET /api/connectors/prompt. */
-export const catalogFor = (names: string[]) =>
-  CATALOG.filter((e) => e.popular).map((e) => ({ id: e.id, title: e.title, about: e.about, how: e.how, add: e.add, connected: connectedAs(e, names) }));
+/** The services Dreamshift offers first (connectorpicks.ts: kit/featured.json from our setups and the registry index),
+ *  each with the connector that has it: the phone apps' "Connect a service" (the web shows the whole catalog). `how`
+ *  says what the phone does: login and none add `add` at once (POST /api/connectors/add), key, app and account start a
+ *  task with GET /api/connectors/prompt. */
+export const catalogFor = (names: string[]) => featuredPicks().map((e) => ({ id: e.id, title: e.title, about: e.about, how: e.how, add: e.add, connected: connectedAs(e, names) }));
 const page = async (p: Person, ctx: Ctx) => {
   const l = await refreshLogins(p, { notify: false });
   return {
