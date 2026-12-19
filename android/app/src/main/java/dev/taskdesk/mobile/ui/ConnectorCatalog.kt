@@ -493,7 +493,7 @@ internal fun ConnectorIcon(api: Api, e: CatalogItem, size: Dp) {
     val p = LocalPalette.current
     val px = with(LocalDensity.current) { size.roundToPx() }
     val path = e.icon?.takeIf { !api.demo && (it.startsWith("/connectors/") || it.startsWith("/connector-icons/")) }
-    val img by produceState<Pair<Boolean, ImageBitmap?>>(path == null to null, path, px) {
+    val img by produceState<Pair<Boolean, ImageBitmap?>>((path == null) to null, path, px) {
         value = true to path?.let { CatalogIcons.load(api, it, px) }
     }
     val shape = RoundedCornerShape(size / 4.5f)
