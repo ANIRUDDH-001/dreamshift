@@ -13,7 +13,8 @@ import SwiftUI
 final class CatalogModel: ObservableObject {
     enum Dim { case source, kind, category }
 
-    @Published var query = ""
+    /// The search (the shots start with `-demoCatalogSearch <text>`, so the first page is already that search).
+    @Published var query = UserDefaults.standard.string(forKey: "demoCatalogSearch") ?? ""
     @Published var source: Set<String> = []
     @Published var kind: Set<String> = []
     @Published var category: Set<String> = []

@@ -37,8 +37,6 @@ struct LoginsView: View {
     @State private var pasted = ""
     /// `-demoCatalogEntry <id>` (the shots): that entry's sheet opens once the catalog is there.
     @State private var demoEntry = UserDefaults.standard.string(forKey: "demoCatalogEntry")
-    /// `-demoCatalogSearch <text>` (the shots): the catalog searches for it once.
-    @State private var demoSearch = UserDefaults.standard.string(forKey: "demoCatalogSearch")
     /// Connectors › Per folder (FolderConnectorsView).
     @State private var foldersOpen = false
     /// GitHub's own sign-in (git, gh and the github connector): signed in on the server (nil: not known yet), and a
@@ -99,13 +97,8 @@ struct LoginsView: View {
             if catalog.answer != nil { try? await Task.sleep(for: .milliseconds(300)) }
             guard !Task.isCancelled else { return }
             await catalog.load(api)
-            // The shots: `-demoCatalog 1` scrolls to the catalog, `-demoCatalogSearch <text>` searches (the official
-            // MCP Registry's group shows then) and scrolls to its results.
-            if let q = demoSearch {
-                demoSearch = nil
-                catalog.query = q
-                return
-            }
+            // The shots: `-demoCatalog 1` scrolls to the catalog; with `-demoCatalogSearch <text>` (the model starts with
+            // that search, so the official MCP Registry's group shows) it scrolls to the last result.
             if UserDefaults.standard.string(forKey: "demoCatalogSearch") != nil, let id = catalog.entries.last?.id {
                 try? await Task.sleep(for: .milliseconds(400))
                 proxy.scrollTo(id, anchor: .bottom)

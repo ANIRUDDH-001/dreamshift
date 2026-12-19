@@ -527,6 +527,9 @@ final class SVGPicture: NSObject, WKNavigationDelegate {
         w.isOpaque = false
         w.backgroundColor = .clear
         w.scrollView.backgroundColor = .clear
+        // At the window's top the safe area would push the picture down (and out of the snapshot).
+        w.scrollView.contentInsetAdjustmentBehavior = .never
+        w.scrollView.contentInset = .zero
         w.isUserInteractionEnabled = false
         w.accessibilityElementsHidden = true
         w.navigationDelegate = self
