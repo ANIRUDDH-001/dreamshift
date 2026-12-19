@@ -425,7 +425,7 @@ struct CatalogEntrySheet: View {
             if publisherText == nil { LabeledContent(tr("Publisher"), value: tr("Not stated")) }
             LabeledContent(tr("Source##catalog"), value: tr(CatalogRules.sourceLabel(entry.facet)))
             if let w = CatalogRules.whereItRuns(entry) {
-                LabeledContent(tr("Runs"), value: w.remote ? tr("On {host}", ["host": w.text]) : tr("On this side: {what}", ["what": w.text]))
+                LabeledContent(tr("Runs"), value: w.remote ? tr("On {host}", ["host": w.text]) : (Host.isServer ? tr("On this server: {what}", ["what": w.text]) : tr("On this computer: {what}", ["what": w.text])))
             }
             LabeledContent(tr("Sign-in"), value: tr(CatalogRules.kindAbout(kind)))
             if let n = entry.stars {

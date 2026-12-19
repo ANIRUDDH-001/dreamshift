@@ -14,6 +14,12 @@ struct LoginsView: View {
     @State private var page: LoginsPage?
     @State private var error: String?
     @State private var note: (ok: Bool, text: String)?
+    /// The kit's sign-in command under the note it belongs to (a Dreamshift for one person answers Connect with it):
+    /// a code line with Copy, as on the web.
+    @State private var noteCommand: (text: String, command: String)?
+    @State private var commandCopied = false
+    /// `-demoConnect <id>` (the shots): Connect that catalog entry once it is there, as a tap on its row.
+    @State private var demoConnect = UserDefaults.standard.string(forKey: "demoConnect")
     /// A connector Connect added whose sign-in did not start: "Do it for me" under the note finishes it (the catalog
     /// id and the connector's name).
     @State private var finish: (id: String, title: String, name: String)?
@@ -60,6 +66,17 @@ struct LoginsView: View {
             if let note {
                 Section {
                     ResultLabel(text: note.text, ok: note.ok)
+                    if let c = noteCommand, c.text == note.text {
+                        HStack(spacing: 8) {
+                            Text(verbatim: c.command).font(.footnote.monospaced()).textSelection(.enabled).lineLimit(3)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Button {
+                                UIPasteboard.general.string = c.command
+                                commandCopied = true
+                            } label: { Label(commandCopied ? tr("Copied") : tr("Copy"), systemImage: commandCopied ? "checkmark" : "doc.on.doc") }
+                                .buttonStyle(.borderless).font(.caption)
+                        }
+                    }
                     if let f = finish {
                         Button(tr("Do it for me")) { Task { await doItForMe(id: f.id, title: f.title, name: f.name) } }
                             .disabled(busy != nil)
@@ -76,15 +93,15 @@ struct LoginsView: View {
             if let s = codeSignIn { codeSection(s.name, s.state) }
             if let g = githubCode { githubCodeSection(g.state) }
             if let page, !page.available {
+                // A Dreamshift for one person: no per-person connectors, but the catalog connects with the computer's
+                // own sign-ins (Connect answers the kit's sign-in command).
                 Section { Text(tr("Connectors are per person on a shared server. This Dreamshift uses the computer's own sign-ins.")).foregroundStyle(.secondary) }
+                catalogSections
             } else if let page {
                 if !page.broken.isEmpty { needsYouSection(page) }
                 connectedSection(page)
                 signInsSection
-                CatalogSections(model: catalog, busy: busy?.hasPrefix("add:") == true ? String(busy!.dropFirst(4)) : nil,
-                                open: { catalogOpen = CatalogOpen(entry: $0) },
-                                connect: { e in Task { await connectAtOnce(e) } },
-                                paste: { pasted = ""; pasteOpen = true })
+                catalogSections
             } else if error == nil {
                 Section { SkeletonRows(count: 4, leading: .icon, trailing: .chevron) }
             }
@@ -109,6 +126,10 @@ struct LoginsView: View {
             if let id = demoEntry, let e = catalog.entry(id) {
                 demoEntry = nil
                 catalogOpen = CatalogOpen(entry: e)
+            }
+            if let id = demoConnect, let e = catalog.entry(id) {
+                demoConnect = nil
+                await connectAtOnce(e)
             }
         }
         .task(id: catalog.answer?.indexing == true) {
@@ -659,6 +680,14 @@ struct LoginsView: View {
         if let d = try? await api.send("/api/vault", timeout: 20), let v = try? JSONDecoder().decode(VaultPage.self, from: d) { vault = v }
     }
 
+    /// Connect a service: the catalog (ConnectorCatalogView.swift), on a shared server and on a computer for one person.
+    private var catalogSections: some View {
+        CatalogSections(model: catalog, busy: busy?.hasPrefix("add:") == true ? String(busy!.dropFirst(4)) : nil,
+                        open: { catalogOpen = CatalogOpen(entry: $0) },
+                        connect: { e in Task { await connectAtOnce(e) } },
+                        paste: { pasted = ""; pasteOpen = true })
+    }
+
     /// After Connect (the catalog's form or a pasted address): the lists again, then what the new connector still
     /// needs: its sign-in in the in-app browser, a Microsoft or GitHub code, or a note.
     private func afterConnect(_ id: String, _ title: String, _ r: ConnectResult) async {
@@ -681,7 +710,10 @@ struct LoginsView: View {
             note = (false, tr("{name} was added, but its sign-in did not start: {error}", ["name": title, "error": e]))
             finish = (id, title, r.name)
         } else if let c = r.command {
-            note = (true, tr("{name} was added. Sign it in on the computer: {command}", ["name": title, "command": c]))
+            let text = CatalogRules.commandNote(title: title, isServer: Host.isServer)
+            note = (true, text)
+            noteCommand = (text, c)
+            commandCopied = false
         } else {
             note = (true, tr("{name} was added. Sign it in from its row.", ["name": title]))
         }

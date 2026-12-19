@@ -93,12 +93,12 @@ struct ConnectorEntry: Decodable, Equatable, Identifiable {
         private enum CodingKeys: String, CodingKey { case kind, keys, provider }
     }
     struct Var: Decodable, Equatable { var name: String; var label: String?; var help: String?; var required: Bool?; var `default`: String? }
-    /// Where it runs, when the server says (the manifest's `server`: an address, or a package run on this side).
-    struct Server: Decodable, Equatable {
-        struct Package: Decodable, Equatable { var type: String?; var name: String? }
-        var transport: String?
-        var url: String?
-        var package: Package?
+    /// Where it runs (server/connectorcatalog.ts `Runs`): a remote server's host, or a package run where Dreamshift
+    /// runs, as one ready string ("npm @example/maps-mcp@1.2.0").
+    struct Runs: Decodable, Equatable {
+        var `where`: String
+        var host: String?
+        var package: String?
     }
 
     /// What Connect takes: the manifest id (built-in, team), the registry name (github, registry) or an address.
@@ -125,11 +125,11 @@ struct ConnectorEntry: Decodable, Equatable, Identifiable {
     var featured: Int?
     var registryName: String?
     var note: String?
-    var server: Server?
+    var runs: Runs?
 
     init(id: String, name: String, title: String, about: String = "", publisher: Publisher? = nil, icon: String? = nil, category: String = "other",
          source: String, stars: Int? = nil, auth: Auth = Auth(kind: "none"), vars: [Var] = [], accounts: Bool = false, tools: Int? = nil,
-         connected: [String] = [], featured: Int? = nil, registryName: String? = nil, note: String? = nil, server: Server? = nil) {
+         connected: [String] = [], featured: Int? = nil, registryName: String? = nil, note: String? = nil, runs: Runs? = nil) {
         self.id = id
         self.name = name
         self.title = title
@@ -147,7 +147,7 @@ struct ConnectorEntry: Decodable, Equatable, Identifiable {
         self.featured = featured
         self.registryName = registryName
         self.note = note
-        self.server = server
+        self.runs = runs
     }
 
     init(from d: Decoder) throws {
@@ -170,11 +170,11 @@ struct ConnectorEntry: Decodable, Equatable, Identifiable {
         featured = try c.decodeIfPresent(Int.self, forKey: .featured)
         registryName = try c.decodeIfPresent(String.self, forKey: .registryName)
         note = try c.decodeIfPresent(String.self, forKey: .note)
-        server = try? c.decodeIfPresent(Server.self, forKey: .server)
+        runs = try? c.decodeIfPresent(Runs.self, forKey: .runs)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, title, about, publisher, icon, category, source, stars, auth, vars, accounts, tools, connected, featured, registryName, note, server
+        case id, name, title, about, publisher, icon, category, source, stars, auth, vars, accounts, tools, connected, featured, registryName, note, runs
     }
 
     /// The source it counts under (a key of `facets.source`).
@@ -396,12 +396,21 @@ enum CatalogRules {
             && e.auth.kind != "account" && e.auth.kind != "oauth-app" && isSetUpHere(e)
     }
 
-    /// Where it runs, when the entry says: a remote server's host, or a package run on this side (`remote` false).
+    /// Where it runs, when the entry says (`runs`): a remote server's host, or the package run where Dreamshift runs
+    /// (`remote` false); a pasted address is remote.
     static func whereItRuns(_ e: ConnectorEntry) -> (remote: Bool, text: String)? {
-        if let u = e.server?.url, !u.isEmpty { return (true, URL(string: u)?.host ?? u) }
-        if let p = e.server?.package?.name, !p.isEmpty { return (false, "\(e.server?.package?.type ?? "package") \(p)") } // i18n-ignore: a package kind
+        if let r = e.runs {
+            if r.where == "remote", let h = r.host, !h.isEmpty { return (true, h) }
+            if r.where == "local", let p = r.package, !p.isEmpty { return (false, p) }
+        }
         if e.facet == "url" { return (true, URL(string: e.id)?.host ?? e.id) }
         return nil
+    }
+
+    /// The note after Connect when the sign-in is the kit's command (a Dreamshift for one person): the web's words
+    /// (web/Connectors.tsx), the command shows under it with Copy.
+    static func commandNote(title: String, isServer: Bool) -> String {
+        tr("{name} is added. Sign it in: run this in a terminal on {where}.", ["name": title, "where": isServer ? tr("this server") : tr("this computer")])
     }
 
     /// An entry for an address the person pasted, so the form can ask for what Connect said is missing.

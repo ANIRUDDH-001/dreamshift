@@ -386,10 +386,13 @@ enum Demo {
         let b = (body.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? Obj) ?? [:]
         switch url {
         case "/api/push", "/api/push/remove": return ok
-        // Connect in the demo: added at once, nothing signs in (as the server's demo).
+        // Connect in the demo: added at once, nothing signs in (as the server's demo); a Dreamshift for one person
+        // (`-demoSingleUser 1`) answers a sign-in with the kit's command.
         case "/api/connectors/connect":
             let id = b["id"] as? String ?? "connector"
-            return encode(["name": id.split(separator: "/").last.map(String.init) ?? id, "next": "done"])
+            let name = id.split(separator: "/").last.map(String.init) ?? id
+            if Self.singleUser { return encode(["name": name, "next": "signin", "command": "taskdesk login \(name)"]) } // i18n-ignore: a command
+            return encode(["name": name, "next": "done"])
         case "/api/profile-picture":
             s.profilePicture["mode"] = "upload"
             return encode(s.profilePicture)
@@ -685,22 +688,22 @@ enum Demo {
                      keys: [["name": "CRM_API_KEY", "label": "API key", "help": "Example CRM › Settings › API"]], vars: [["name": "REGION", "label": "Region", "help": "eu or us", "required": true, "default": "eu"]], accounts: true),
         catalogEntry("io.github.example/browser", "Browser", "Drive a web browser: open pages, click, fill forms", publisher: ["name": "Example Labs", "domain": "example.org"], category: "web", source: "github", kind: "none", tools: 21, stars: 21_400, featured: 5),
         catalogEntry("com.example.weather/weather", "Weather", "Forecasts for any place", publisher: ["name": "Example Weather", "domain": "weather.example.com"], category: "data", source: "github", kind: "none", tools: 3, stars: 3_412, featured: 6,
-                     server: ["transport": "http", "url": "https://mcp.weather.example.com/mcp"]),
+                     runs: ["where": "remote", "host": "mcp.weather.example.com"]),
         catalogEntry("com.example.maps/maps", "Maps", "Places and routes", publisher: ["name": "Example Maps", "domain": "maps.example.com"], category: "data", source: "github", kind: "key", tools: 7, stars: 1_180,
                      keys: [["name": "MAPS_KEY", "label": "API key", "help": "Example Maps › Developer › Keys", "url": "https://maps.example.com/keys"]],
-                     server: ["transport": "stdio", "package": ["type": "npm", "name": "@example/maps-mcp"]]),
+                     runs: ["where": "local", "package": "npm @example/maps-mcp@1.2.0"]),
         catalogEntry("io.github.someone/notes", "Notes", "Notes from many apps", publisher: ["name": "someone"], category: "work", source: "registry", kind: "oauth", tools: 5),
         catalogEntry("io.example.relay/mail", "Mail relay", "Mail of many providers through one server", publisher: ["name": "Example Relay", "domain": "relay.example.net"], category: "work", source: "registry", kind: "oauth", tools: 11),
     ] // i18n-ignore: demo data
 
     private static func catalogEntry(_ id: String, _ title: String, _ about: String, publisher: Obj, icon: String? = nil, category: String, source: String, kind: String,
                                      tools: Int, stars: Int? = nil, keys: [Obj] = [], vars: [Obj] = [], accounts: Bool = false, connected: [String] = [], featured: Int? = nil,
-                                     server: Obj? = nil) -> Obj {
+                                     runs: Obj? = nil) -> Obj {
         var e: Obj = ["id": id, "name": id.split(separator: "/").last.map(String.init) ?? id, "title": title, "about": about, "publisher": publisher, "icon": icon.map { $0 as Any } ?? NSNull(),
                       "category": category, "source": source, "auth": ["kind": kind, "keys": keys], "vars": vars, "accounts": accounts, "tools": tools, "connected": connected]
         if let featured { e["featured"] = featured }
         if let stars { e["stars"] = stars }
-        if let server { e["server"] = server }
+        e["runs"] = runs ?? NSNull()
         if source == "github" || source == "registry" { e["registryName"] = id }
         return e
     }
@@ -746,6 +749,8 @@ enum Demo {
     ] // i18n-ignore: demo data
     /// The settings lists' shots (`-demoPage`): the connectors, keys, computers and vaults of a person who set them up.
     static var lists: Bool { UserDefaults.standard.string(forKey: "demoPage") != nil }
+    /// `-demoSingleUser 1`: the Connectors page of a Dreamshift for one person (no per-person connectors).
+    static var singleUser: Bool { UserDefaults.standard.bool(forKey: "demoSingleUser") }
 
     private static func logins(_ now: Double) -> Obj {
         func iso(_ ago: Double) -> String { ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: (now - ago) / 1000)) }
@@ -765,7 +770,7 @@ enum Demo {
                        ["service": "taskdesk", "name": "SENTRY_TOKEN", "level": "approval", "updatedAt": iso(30 * 86_400_000)]]
             broken = [["kind": "connector", "id": "connector:notion", "name": "notion", "reason": "Sign-in broken: the refresh token was revoked"]]
         }
-        return ["available": true, "connectors": connectors, "secrets": secrets, "broken": broken]
+        return ["available": !singleUser, "connectors": connectors, "secrets": secrets, "broken": broken]
     }
     private static func secrets(_ now: Double) -> Obj {
         func row(_ name: String, _ title: String, _ part: String, level: String, used: [Obj], check: Obj?, checkable: Bool = true, missing: Bool = false) -> Obj {

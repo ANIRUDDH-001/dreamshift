@@ -18,10 +18,10 @@ final class ConnectorCatalogTests: XCTestCase {
        {"id": "com.example.maps/maps", "name": "maps", "title": "Maps", "about": "", "publisher": null, "icon": "/connector-icons/ab12.png", "category": "data",
         "source": "github", "stars": 34100, "auth": {"kind": "key", "keys": [{"name": "MAPS_KEY", "label": "API key", "help": "Keys page", "url": "https://maps.example.com/keys"}]},
         "vars": [{"name": "REGION", "label": "Region", "required": true, "default": "eu"}], "accounts": true, "tools": 7, "connected": [], "registryName": "com.example.maps/maps",
-        "server": {"transport": "stdio", "package": {"type": "npm", "name": "@example/maps"}}},
+        "runs": {"where": "local", "package": "npm @example/maps@1.2.0"}},
        {"id": "io.github.someone/notes", "name": "notes", "title": "", "source": "registry", "auth": {"kind": "oauth"}, "connected": [],
-        "server": {"transport": "http", "url": "https://notes.example.com/mcp"}},
-       {"id": "weather", "name": "weather", "title": "Weather", "source": "team", "auth": {"kind": "none"}, "connected": []}
+        "runs": {"where": "remote", "host": "notes.example.com"}},
+       {"id": "weather", "name": "weather", "title": "Weather", "source": "team", "auth": {"kind": "none"}, "connected": [], "runs": null}
      ],
      "next": "50", "indexing": true}
     """#
@@ -45,7 +45,8 @@ final class ConnectorCatalogTests: XCTestCase {
         XCTAssertTrue(maps.accounts)
         XCTAssertEqual(maps.tools, 7)
         XCTAssertNil(maps.publisher)
-        XCTAssertEqual(maps.server?.package?.name, "@example/maps")
+        XCTAssertEqual(maps.runs, .init(where: "local", host: nil, package: "npm @example/maps@1.2.0"))
+        XCTAssertNil(a.entries[3].runs)
         // Missing fields take their defaults; an empty title shows the id.
         let notes = a.entries[2]
         XCTAssertEqual(notes.title, "io.github.someone/notes")
@@ -112,6 +113,15 @@ final class ConnectorCatalogTests: XCTestCase {
         XCTAssertEqual(CatalogRules.kindAbout("cimd"), "Sign in in the browser")
     }
 
+    func testCommandNoteUsesTheWebsWords() {
+        XCTAssertEqual(CatalogRules.commandNote(title: "Notion", isServer: false),
+                       tr("{name} is added. Sign it in: run this in a terminal on {where}.", ["name": "Notion", "where": tr("this computer")]))
+        XCTAssertTrue(CatalogRules.commandNote(title: "Notion", isServer: true).contains(tr("this server")))
+        let r = try? JSONDecoder().decode(ConnectResult.self, from: Data(#"{"name":"notion","next":"signin","command":"taskdesk login notion"}"#.utf8))
+        XCTAssertEqual(r?.command, "taskdesk login notion")
+        XCTAssertNil(r?.url)
+    }
+
     func testQuery() {
         XCTAssertEqual(CatalogRules.query(q: "", source: [], kind: [], category: [], cursor: nil), "/api/connectors/catalog")
         XCTAssertEqual(CatalogRules.query(q: " c++ db ", source: ["registry", "github"], kind: ["key"], category: [], cursor: "50"),
@@ -135,6 +145,10 @@ final class ConnectorCatalogTests: XCTestCase {
         XCTAssertEqual(CatalogRules.whereItRuns(notes)?.text, "notes.example.com")
         XCTAssertEqual(CatalogRules.whereItRuns(notes)?.remote, true)
         XCTAssertEqual(CatalogRules.whereItRuns(maps)?.remote, false)
+        XCTAssertEqual(CatalogRules.whereItRuns(maps)?.text, "npm @example/maps@1.2.0")
+        // A shape it does not know shows nothing.
+        let odd = try JSONDecoder().decode(ConnectorEntry.self, from: Data(#"{"id":"x","runs":{"where":"moon"}}"#.utf8))
+        XCTAssertNil(CatalogRules.whereItRuns(odd))
         XCTAssertNil(CatalogRules.whereItRuns(weather))
         XCTAssertNotNil(CatalogRules.helpLink("https://maps.example.com/keys"))
         XCTAssertNil(CatalogRules.helpLink("javascript:alert(1)"))
