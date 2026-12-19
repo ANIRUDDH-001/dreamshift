@@ -821,9 +821,9 @@ if [ "${SHOTS_ONLY:-}" = connect ]; then
   # The catalog (ConnectorCatalogView.swift): Featured, search, filter chips and results; its outside sources behind
   # Show N more; an entry's sheet with the key form (from the publisher), and one from an outside source.
   shot 91b-connect-catalog 14 -demoApp 1 -demoLogins 1 -demoCatalog 1
-  shot 91c-connect-outside 14 -demoApp 1 -demoLogins 1 -demoOutside 1
+  shot 91c-connect-search 14 -demoApp 1 -demoLogins 1 -demoCatalogSearch e
   shot 91d-connect-detail 14 -demoApp 1 -demoLogins 1 -demoCatalogEntry com.example.maps/maps
-  shot 91e-connect-detail-outside 14 -demoApp 1 -demoLogins 1 -demoOutside 1 -demoCatalogEntry io.github.someone/notes
+  shot 91e-connect-detail-registry 14 -demoApp 1 -demoLogins 1 -demoCatalogSearch notes -demoCatalogEntry io.github.someone/notes
   shot 91f-connect-team-form 14 -demoApp 1 -demoLogins 1 -demoCatalogEntry crm
   kill %1 2>/dev/null || true
   exit 0

@@ -671,8 +671,9 @@ enum Demo {
     }
 
     private static let ok = Data(#"{"ok":true}"#.utf8)
-    /// The catalog's made-up entries: built-in (tested), a team one, two from their publishers, a community one and a
-    /// relay (outside sources). Icons for some, a letter for the rest.
+    /// The catalog's made-up entries in the server's order (by popularity): set up by Dreamshift, a team one, entries of
+    /// GitHub's MCP Registry with their stars, and two of the official MCP Registry (they show only with a search).
+    /// Icons for some, a letter for the rest.
     static let catalogEntries: [Obj] = [
         catalogEntry("linear", "Linear", "Issues, projects and cycles", publisher: ["name": "Linear", "domain": "linear.app"], icon: "/connectors/linear.svg", category: "tasks", source: "dreamshift", kind: "oauth", tools: 23, connected: ["linear"], featured: 1),
         catalogEntry("notion", "Notion", "Pages and databases", publisher: ["name": "Notion", "domain": "notion.so"], icon: "/connectors/notion.svg", category: "work", source: "dreamshift", kind: "oauth", tools: 14, featured: 2),
@@ -682,42 +683,53 @@ enum Demo {
                      keys: [["name": "SENTRY_TOKEN", "label": "Auth token", "help": "Sentry › Settings › Account › Auth tokens", "url": "https://sentry.io/settings/account/api/auth-tokens/"]]),
         catalogEntry("crm", "Example CRM", "The team’s customer records", publisher: ["name": "Example Inc.", "domain": "example.com"], category: "sales", source: "team", kind: "key", tools: 6,
                      keys: [["name": "CRM_API_KEY", "label": "API key", "help": "Example CRM › Settings › API"]], vars: [["name": "REGION", "label": "Region", "help": "eu or us", "required": true, "default": "eu"]], accounts: true),
-        catalogEntry("com.example.weather/weather", "Weather", "Forecasts for any place", publisher: ["name": "Example Weather", "domain": "weather.example.com"], category: "data", source: "registry", trust: "vendor", kind: "none", tools: 3),
-        catalogEntry("com.example.maps/maps", "Maps", "Places and routes", publisher: ["name": "Example Maps", "domain": "maps.example.com"], category: "data", source: "registry", trust: "vendor", kind: "key", tools: 7,
-                     keys: [["name": "MAPS_KEY", "label": "API key", "help": "Example Maps › Developer › Keys", "url": "https://maps.example.com/keys"]]),
-        catalogEntry("io.github.someone/notes", "Notes relay", "Notes from many apps", publisher: ["name": "someone"], category: "work", source: "registry", trust: "community", kind: "oauth", tools: 5),
-        catalogEntry("io.example.relay/mail", "Mail relay", "Mail of many providers through one server", publisher: ["name": "Example Relay", "domain": "relay.example.net"], category: "work", source: "registry", trust: "proxy", kind: "oauth", tools: 11),
+        catalogEntry("io.github.example/browser", "Browser", "Drive a web browser: open pages, click, fill forms", publisher: ["name": "Example Labs", "domain": "example.org"], category: "web", source: "github", kind: "none", tools: 21, stars: 21_400),
+        catalogEntry("com.example.weather/weather", "Weather", "Forecasts for any place", publisher: ["name": "Example Weather", "domain": "weather.example.com"], category: "data", source: "github", kind: "none", tools: 3, stars: 3_412,
+                     server: ["transport": "http", "url": "https://mcp.weather.example.com/mcp"]),
+        catalogEntry("com.example.maps/maps", "Maps", "Places and routes", publisher: ["name": "Example Maps", "domain": "maps.example.com"], category: "data", source: "github", kind: "key", tools: 7, stars: 1_180,
+                     keys: [["name": "MAPS_KEY", "label": "API key", "help": "Example Maps › Developer › Keys", "url": "https://maps.example.com/keys"]],
+                     server: ["transport": "stdio", "package": ["type": "npm", "name": "@example/maps-mcp"]]),
+        catalogEntry("io.github.someone/notes", "Notes", "Notes from many apps", publisher: ["name": "someone"], category: "work", source: "registry", kind: "oauth", tools: 5),
+        catalogEntry("io.example.relay/mail", "Mail relay", "Mail of many providers through one server", publisher: ["name": "Example Relay", "domain": "relay.example.net"], category: "work", source: "registry", kind: "oauth", tools: 11),
     ] // i18n-ignore: demo data
 
-    private static func catalogEntry(_ id: String, _ title: String, _ about: String, publisher: Obj, icon: String? = nil, category: String, source: String, trust: String? = nil, kind: String,
-                                     tools: Int, keys: [Obj] = [], vars: [Obj] = [], accounts: Bool = false, connected: [String] = [], featured: Int? = nil) -> Obj {
+    private static func catalogEntry(_ id: String, _ title: String, _ about: String, publisher: Obj, icon: String? = nil, category: String, source: String, kind: String,
+                                     tools: Int, stars: Int? = nil, keys: [Obj] = [], vars: [Obj] = [], accounts: Bool = false, connected: [String] = [], featured: Int? = nil,
+                                     server: Obj? = nil) -> Obj {
         var e: Obj = ["id": id, "name": id.split(separator: "/").last.map(String.init) ?? id, "title": title, "about": about, "publisher": publisher, "icon": icon.map { $0 as Any } ?? NSNull(),
-                      "category": category, "source": source, "trust": trust.map { $0 as Any } ?? NSNull(), "auth": ["kind": kind, "keys": keys], "vars": vars, "accounts": accounts, "tools": tools, "connected": connected]
+                      "category": category, "source": source, "auth": ["kind": kind, "keys": keys], "vars": vars, "accounts": accounts, "tools": tools, "connected": connected]
         if let featured { e["featured"] = featured }
-        if source == "registry" { e["registryName"] = id }
+        if let stars { e["stars"] = stars }
+        if let server { e["server"] = server }
+        if source == "github" || source == "registry" { e["registryName"] = id }
         return e
     }
 
-    /// One catalog page as the server makes it (server/connectorcatalog.ts `catalogPage`): community and relays only
-    /// when asked for or searched, facets over the search and the two other filters, featured on the first page.
+    /// One catalog page as the server makes it (server/connectorcatalog.ts `catalogPage`): the official MCP Registry's
+    /// entries only with a search or when picked, after the others; facets over the search and the two other filters;
+    /// featured on the first page.
     static func catalogPage(q: String, source: String, kind: String, category: String, cursor: String?) -> Obj {
         func list(_ s: String) -> Set<String> { Set(s.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }) }
         let sources = list(source), kinds = list(kind), categories = list(category)
         let text = q.trimmingCharacters(in: .whitespaces).lowercased()
-        func facet(_ e: Obj) -> String { e["source"] as? String == "registry" ? (e["trust"] as? String ?? "community") : (e["source"] as? String ?? "dreamshift") }
+        func facet(_ e: Obj) -> String { e["source"] as? String ?? "dreamshift" }
         func kindOf(_ e: Obj) -> String { (e["auth"] as? Obj)?["kind"] as? String ?? "none" }
         func found(_ e: Obj) -> Bool {
             text.isEmpty || [e["title"], e["about"], (e["publisher"] as? Obj)?["name"]].compactMap { $0 as? String }.contains { $0.lowercased().contains(text) }
         }
+        func shown(_ e: Obj) -> Bool { facet(e) != "registry" || !text.isEmpty || sources.contains("registry") }
         func passes(_ e: Obj, skip: String) -> Bool {
             (skip == "source" || sources.isEmpty || sources.contains(facet(e))) && (skip == "kind" || kinds.isEmpty || kinds.contains(kindOf(e)))
                 && (skip == "category" || categories.isEmpty || categories.contains(e["category"] as? String ?? ""))
         }
-        let outside: Set<String> = ["community", "proxy", "url"]
-        let hits = catalogEntries.filter { found($0) && passes($0, skip: "") && (!outside.contains(facet($0)) || !sources.isEmpty || !text.isEmpty) }
+        let all = catalogEntries.filter { found($0) && passes($0, skip: "") && shown($0) }
+        let hits = all.filter { facet($0) != "registry" } + all.filter { facet($0) == "registry" }
+        // The source counts name every source (so the official MCP Registry can be picked); the others count what shows.
         func count(_ dim: String, _ value: (Obj) -> String) -> [String: Int] {
             var out: [String: Int] = [:]
-            for e in catalogEntries where found(e) && passes(e, skip: dim) { out[value(e), default: 0] += 1 }
+            for e in catalogEntries where found(e) && passes(e, skip: dim) && (dim == "source" || shown(e)) {
+                out[value(e), default: 0] += 1
+            }
             return out
         }
         let first = (cursor ?? "").isEmpty
@@ -727,10 +739,10 @@ enum Demo {
 
     /// Built-in icons of the demo's catalog (copies of web/public/connectors/; Slack is left out: its row shows a letter).
     private static let icons: [String: String] = [
-        "linear.svg": #"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" fill="none" viewBox="0 0 100 100"><path fill="#5E6AD2" d="M1.225 61.523c-.222-.949.908-1.546 1.597-.857l36.512 36.512c.69.69.092 1.82-.857 1.597-18.425-4.323-32.93-18.827-37.252-37.252ZM.002 46.889a.99.99 0 0 0 .29.76L52.35 99.71c.201.2.478.307.76.29 2.37-.149 4.695-.46 6.963-.927.765-.157 1.03-1.096.478-1.648L2.576 39.448c-.552-.551-1.491-.286-1.648.479a50.067 50.067 0 0 0-.926 6.962ZM4.21 29.705a.988.988 0 0 0 .208 1.1l64.776 64.776c.289.29.726.375 1.1.208a49.908 49.908 0 0 0 5.185-2.684.981.981 0 0 0 .183-1.54L8.436 24.336a.981.981 0 0 0-1.541.183 49.896 49.896 0 0 0-2.684 5.185Zm8.448-11.631a.986.986 0 0 1-.045-1.354C21.78 6.46 35.111 0 49.952 0 77.592 0 100 22.407 100 50.048c0 14.84-6.46 28.172-16.72 37.338a.986.986 0 0 1-1.354-.045L12.659 18.074Z"/></svg>"#,
-        "github.svg": #"<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" fill="none"><path fill="#1b1f23" fill-rule="evenodd" d="M512 0C229.12 0 0 229.12 0 512c0 226.56 146.56 417.92 350.08 485.76 25.6 4.48 35.2-10.88 35.2-24.32 0-12.16-.64-52.48-.64-95.36-128.64 23.68-161.92-31.36-172.16-60.16-5.76-14.72-30.72-60.16-52.48-72.32-17.92-9.6-43.52-33.28-.64-33.92 40.32-.64 69.12 37.12 78.72 52.48 46.08 77.44 119.68 55.68 149.12 42.24 4.48-33.28 17.92-55.68 32.64-68.48-113.92-12.8-232.96-56.96-232.96-252.8 0-55.68 19.84-101.76 52.48-137.6-5.12-12.8-23.04-65.28 5.12-135.68 0 0 42.88-13.44 140.8 52.48 40.96-11.52 84.48-17.28 128-17.28s87.04 5.76 128 17.28c97.92-66.56 140.8-52.48 140.8-52.48 28.16 70.4 10.24 122.88 5.12 135.68 32.64 35.84 52.48 81.28 52.48 137.6 0 196.48-119.68 240-233.6 252.8 18.56 16 34.56 46.72 34.56 94.72 0 68.48-.64 123.52-.64 140.8 0 13.44 9.6 29.44 35.2 24.32C877.44 929.92 1024 737.92 1024 512 1024 229.12 794.88 0 512 0" clip-rule="evenodd"/></svg>"#,
-        "sentry.svg": #"<svg xmlns="http://www.w3.org/2000/svg" width="256" height="227" preserveAspectRatio="xMidYMid" viewBox="0 0 256 227"><path fill="#362D59" d="M148.368 12.403a23.935 23.935 0 0 0-41.003 0L73.64 70.165c52.426 26.174 87.05 78.177 90.975 136.642h-23.679c-3.918-50.113-34.061-94.41-79.238-116.448l-31.213 53.97a81.595 81.595 0 0 1 47.307 62.375h-54.38a3.895 3.895 0 0 1-3.178-5.69l15.069-25.626a55.046 55.046 0 0 0-17.221-9.738L3.167 191.277a23.269 23.269 0 0 0 8.662 31.982 23.884 23.884 0 0 0 11.583 3.075h74.471a99.432 99.432 0 0 0-41.003-88.72l11.84-20.5c35.679 24.504 55.754 66.038 52.79 109.22h63.094c2.99-65.43-29.047-127.512-84.107-162.986l23.935-41.002a3.947 3.947 0 0 1 5.382-1.384c2.716 1.486 103.993 178.208 105.89 180.258a3.895 3.895 0 0 1-3.486 5.792h-24.396c.307 6.526.307 13.035 0 19.528h24.499A23.528 23.528 0 0 0 256 202.91a23.015 23.015 0 0 0-3.178-11.685L148.368 12.403Z"/></svg>"#,
-        "notion.svg": #"<svg xmlns="http://www.w3.org/2000/svg" width="256" height="268" preserveAspectRatio="xMidYMid" viewBox="0 0 256 268"><path fill="#FFF" d="M16.092 11.538 164.09.608c18.179-1.56 22.85-.508 34.28 7.801l47.243 33.282C253.406 47.414 256 48.975 256 55.207v182.527c0 11.439-4.155 18.205-18.696 19.24L65.44 267.378c-10.913.517-16.11-1.043-21.825-8.327L8.826 213.814C2.586 205.487 0 199.254 0 191.97V29.726c0-9.352 4.155-17.153 16.092-18.188Z"/><path d="M164.09.608 16.092 11.538C4.155 12.573 0 20.374 0 29.726v162.245c0 7.284 2.585 13.516 8.826 21.843l34.789 45.237c5.715 7.284 10.912 8.844 21.825 8.327l171.864-10.404c14.532-1.035 18.696-7.801 18.696-19.24V55.207c0-5.911-2.336-7.614-9.21-12.66l-1.185-.856L198.37 8.409C186.94.1 182.27-.952 164.09.608ZM69.327 52.22c-14.033.945-17.216 1.159-25.186-5.323L23.876 30.778c-2.06-2.086-1.026-4.69 4.163-5.207l142.274-10.395c11.947-1.043 18.17 3.12 22.842 6.758l24.401 17.68c1.043.525 3.638 3.637.517 3.637L71.146 52.095l-1.819.125Zm-16.36 183.954V81.222c0-6.767 2.077-9.887 8.3-10.413L230.02 60.93c5.724-.517 8.31 3.12 8.31 9.879v153.917c0 6.767-1.044 12.49-10.387 13.008l-161.487 9.361c-9.343.517-13.489-2.594-13.489-10.921ZM212.377 89.53c1.034 4.681 0 9.362-4.681 9.897l-7.783 1.542v114.404c-6.758 3.637-12.981 5.715-18.18 5.715-8.308 0-10.386-2.604-16.609-10.396l-50.898-80.079v77.476l16.1 3.646s0 9.362-12.989 9.362l-35.814 2.077c-1.043-2.086 0-7.284 3.63-8.318l9.351-2.595V109.823l-12.98-1.052c-1.044-4.68 1.55-11.439 8.826-11.965l38.426-2.585 52.958 81.113v-71.76l-13.498-1.552c-1.043-5.733 3.111-9.896 8.3-10.404l35.84-2.087Z"/></svg>"#,
+        "linear.svg": ##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" fill="none" viewBox="0 0 100 100"><path fill="#5E6AD2" d="M1.225 61.523c-.222-.949.908-1.546 1.597-.857l36.512 36.512c.69.69.092 1.82-.857 1.597-18.425-4.323-32.93-18.827-37.252-37.252ZM.002 46.889a.99.99 0 0 0 .29.76L52.35 99.71c.201.2.478.307.76.29 2.37-.149 4.695-.46 6.963-.927.765-.157 1.03-1.096.478-1.648L2.576 39.448c-.552-.551-1.491-.286-1.648.479a50.067 50.067 0 0 0-.926 6.962ZM4.21 29.705a.988.988 0 0 0 .208 1.1l64.776 64.776c.289.29.726.375 1.1.208a49.908 49.908 0 0 0 5.185-2.684.981.981 0 0 0 .183-1.54L8.436 24.336a.981.981 0 0 0-1.541.183 49.896 49.896 0 0 0-2.684 5.185Zm8.448-11.631a.986.986 0 0 1-.045-1.354C21.78 6.46 35.111 0 49.952 0 77.592 0 100 22.407 100 50.048c0 14.84-6.46 28.172-16.72 37.338a.986.986 0 0 1-1.354-.045L12.659 18.074Z"/></svg>"##,
+        "github.svg": ##"<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" fill="none"><path fill="#1b1f23" fill-rule="evenodd" d="M512 0C229.12 0 0 229.12 0 512c0 226.56 146.56 417.92 350.08 485.76 25.6 4.48 35.2-10.88 35.2-24.32 0-12.16-.64-52.48-.64-95.36-128.64 23.68-161.92-31.36-172.16-60.16-5.76-14.72-30.72-60.16-52.48-72.32-17.92-9.6-43.52-33.28-.64-33.92 40.32-.64 69.12 37.12 78.72 52.48 46.08 77.44 119.68 55.68 149.12 42.24 4.48-33.28 17.92-55.68 32.64-68.48-113.92-12.8-232.96-56.96-232.96-252.8 0-55.68 19.84-101.76 52.48-137.6-5.12-12.8-23.04-65.28 5.12-135.68 0 0 42.88-13.44 140.8 52.48 40.96-11.52 84.48-17.28 128-17.28s87.04 5.76 128 17.28c97.92-66.56 140.8-52.48 140.8-52.48 28.16 70.4 10.24 122.88 5.12 135.68 32.64 35.84 52.48 81.28 52.48 137.6 0 196.48-119.68 240-233.6 252.8 18.56 16 34.56 46.72 34.56 94.72 0 68.48-.64 123.52-.64 140.8 0 13.44 9.6 29.44 35.2 24.32C877.44 929.92 1024 737.92 1024 512 1024 229.12 794.88 0 512 0" clip-rule="evenodd"/></svg>"##,
+        "sentry.svg": ##"<svg xmlns="http://www.w3.org/2000/svg" width="256" height="227" preserveAspectRatio="xMidYMid" viewBox="0 0 256 227"><path fill="#362D59" d="M148.368 12.403a23.935 23.935 0 0 0-41.003 0L73.64 70.165c52.426 26.174 87.05 78.177 90.975 136.642h-23.679c-3.918-50.113-34.061-94.41-79.238-116.448l-31.213 53.97a81.595 81.595 0 0 1 47.307 62.375h-54.38a3.895 3.895 0 0 1-3.178-5.69l15.069-25.626a55.046 55.046 0 0 0-17.221-9.738L3.167 191.277a23.269 23.269 0 0 0 8.662 31.982 23.884 23.884 0 0 0 11.583 3.075h74.471a99.432 99.432 0 0 0-41.003-88.72l11.84-20.5c35.679 24.504 55.754 66.038 52.79 109.22h63.094c2.99-65.43-29.047-127.512-84.107-162.986l23.935-41.002a3.947 3.947 0 0 1 5.382-1.384c2.716 1.486 103.993 178.208 105.89 180.258a3.895 3.895 0 0 1-3.486 5.792h-24.396c.307 6.526.307 13.035 0 19.528h24.499A23.528 23.528 0 0 0 256 202.91a23.015 23.015 0 0 0-3.178-11.685L148.368 12.403Z"/></svg>"##,
+        "notion.svg": ##"<svg xmlns="http://www.w3.org/2000/svg" width="256" height="268" preserveAspectRatio="xMidYMid" viewBox="0 0 256 268"><path fill="#FFF" d="M16.092 11.538 164.09.608c18.179-1.56 22.85-.508 34.28 7.801l47.243 33.282C253.406 47.414 256 48.975 256 55.207v182.527c0 11.439-4.155 18.205-18.696 19.24L65.44 267.378c-10.913.517-16.11-1.043-21.825-8.327L8.826 213.814C2.586 205.487 0 199.254 0 191.97V29.726c0-9.352 4.155-17.153 16.092-18.188Z"/><path d="M164.09.608 16.092 11.538C4.155 12.573 0 20.374 0 29.726v162.245c0 7.284 2.585 13.516 8.826 21.843l34.789 45.237c5.715 7.284 10.912 8.844 21.825 8.327l171.864-10.404c14.532-1.035 18.696-7.801 18.696-19.24V55.207c0-5.911-2.336-7.614-9.21-12.66l-1.185-.856L198.37 8.409C186.94.1 182.27-.952 164.09.608ZM69.327 52.22c-14.033.945-17.216 1.159-25.186-5.323L23.876 30.778c-2.06-2.086-1.026-4.69 4.163-5.207l142.274-10.395c11.947-1.043 18.17 3.12 22.842 6.758l24.401 17.68c1.043.525 3.638 3.637.517 3.637L71.146 52.095l-1.819.125Zm-16.36 183.954V81.222c0-6.767 2.077-9.887 8.3-10.413L230.02 60.93c5.724-.517 8.31 3.12 8.31 9.879v153.917c0 6.767-1.044 12.49-10.387 13.008l-161.487 9.361c-9.343.517-13.489-2.594-13.489-10.921ZM212.377 89.53c1.034 4.681 0 9.362-4.681 9.897l-7.783 1.542v114.404c-6.758 3.637-12.981 5.715-18.18 5.715-8.308 0-10.386-2.604-16.609-10.396l-50.898-80.079v77.476l16.1 3.646s0 9.362-12.989 9.362l-35.814 2.077c-1.043-2.086 0-7.284 3.63-8.318l9.351-2.595V109.823l-12.98-1.052c-1.044-4.68 1.55-11.439 8.826-11.965l38.426-2.585 52.958 81.113v-71.76l-13.498-1.552c-1.043-5.733 3.111-9.896 8.3-10.404l35.84-2.087Z"/></svg>"##,
     ] // i18n-ignore: demo data
     /// The settings lists' shots (`-demoPage`): the connectors, keys, computers and vaults of a person who set them up.
     static var lists: Bool { UserDefaults.standard.string(forKey: "demoPage") != nil }

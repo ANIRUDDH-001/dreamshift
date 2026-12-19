@@ -34,6 +34,8 @@ struct LoginsView: View {
     @State private var pasted = ""
     /// `-demoCatalogEntry <id>` (the shots): that entry's sheet opens once the catalog is there.
     @State private var demoEntry = UserDefaults.standard.string(forKey: "demoCatalogEntry")
+    /// `-demoCatalogSearch <text>` (the shots): the catalog searches for it once.
+    @State private var demoSearch = UserDefaults.standard.string(forKey: "demoCatalogSearch")
     /// Connectors › Per folder (FolderConnectorsView).
     @State private var foldersOpen = false
     /// GitHub's own sign-in (git, gh and the github connector): signed in on the server (nil: not known yet), and a
@@ -72,7 +74,10 @@ struct LoginsView: View {
                 if !page.broken.isEmpty { needsYouSection(page) }
                 connectedSection(page)
                 signInsSection
-                CatalogSections(model: catalog, open: { catalogOpen = CatalogOpen(entry: $0) }, paste: { pasted = ""; pasteOpen = true })
+                CatalogSections(model: catalog, busy: busy?.hasPrefix("add:") == true ? String(busy!.dropFirst(4)) : nil,
+                                open: { catalogOpen = CatalogOpen(entry: $0) },
+                                connect: { e in Task { await connectAtOnce(e) } },
+                                paste: { pasted = ""; pasteOpen = true })
             } else if error == nil {
                 Section { SkeletonRows(count: 4, leading: .icon, trailing: .chevron) }
             }
@@ -85,11 +90,16 @@ struct LoginsView: View {
             if catalog.answer != nil { try? await Task.sleep(for: .milliseconds(300)) }
             guard !Task.isCancelled else { return }
             await catalog.load(api)
-            // The shots: `-demoCatalog 1` scrolls to the catalog, `-demoOutside 1` opens its outside sources too.
-            if UserDefaults.standard.bool(forKey: "demoOutside") {
-                await catalog.showOutside(api)
+            // The shots: `-demoCatalog 1` scrolls to the catalog, `-demoCatalogSearch <text>` searches (the official
+            // MCP Registry's group shows then) and scrolls to its results.
+            if let q = demoSearch {
+                demoSearch = nil
+                catalog.query = q
+                return
+            }
+            if UserDefaults.standard.string(forKey: "demoCatalogSearch") != nil, let id = catalog.entries.last?.id {
                 try? await Task.sleep(for: .milliseconds(400))
-                if let id = catalog.outside.last?.id { proxy.scrollTo(id, anchor: .bottom) }
+                proxy.scrollTo(id, anchor: .bottom)
             } else if UserDefaults.standard.bool(forKey: "demoCatalog") {
                 try? await Task.sleep(for: .milliseconds(400))
                 proxy.scrollTo("catalog", anchor: .top)
@@ -673,6 +683,22 @@ struct LoginsView: View {
         }
     }
 
+    /// Connect from a catalog row (an entry set up by Dreamshift or the team that asks for nothing): at once, at
+    /// "Fills at once"; what it still needs opens its sheet.
+    private func connectAtOnce(_ e: CatalogEntry) async {
+        guard let api = store.api, busy == nil else { return }
+        busy = "add:\(e.id)"
+        defer { busy = nil }
+        do {
+            switch try await api.connectCatalog(["id": e.id, "app": true, "level": "free"]) {
+            case .added(let r): await afterConnect(e.title, r)
+            case .needs(let m): catalogOpen = CatalogOpen(entry: e, missing: m)
+            }
+        } catch {
+            note = (false, "\(e.title): \(error.localizedDescription)")
+        }
+    }
+
     /// Paste an address or a manifest: Connect with the address itself; what it still needs opens in the form.
     private func connectAddress(_ text: String) async {
         let address = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -720,8 +746,8 @@ struct LoginsView: View {
         if ["oauth", "cimd", "oauth-app", "account"].contains(e.auth.kind) {
             lines.append("Then sign it in: `api` POST /api/logins/login with {\"name\": \"<the connector's name>\"} gives the link; open it in the server browser and finish it with `login_fill`.") // i18n-ignore: agent brief
         }
-        if CatalogRules.outside.contains(e.facet) {
-            lines.append("It is not tested by Dreamshift and not from the service's publisher: set its level to \"Asks you\" (`taskdesk level <name> approval`).") // i18n-ignore: agent brief
+        if !CatalogRules.isSetUpHere(e) {
+            lines.append("Dreamshift does not check connectors and this one is not set up by Dreamshift or my team: set its level to \"Asks you\" (`taskdesk level <name> approval`) where the server has it.") // i18n-ignore: agent brief
         }
         lines.append("Only a step only I can do (2FA, a consent only I may give) goes on a card, with the link.") // i18n-ignore: agent brief
         return lines.joined(separator: " ")

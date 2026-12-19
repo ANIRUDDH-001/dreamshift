@@ -3,10 +3,11 @@ import UIKit
 import WebKit
 
 // The one connector catalog on the phone (docs/connectors-catalog.md, "The Connectors page"; the web's
-// web/ConnectorCatalog.tsx, Android's ConnectorCatalog.kt): the answer of GET /api/connectors/catalog and of
-// POST /api/connectors/connect, the rules the page groups and labels entries by, and the entries' icons.
-// Nothing here knows a service by its id: every label, group, form field and warning comes from the entry's own
-// source, trust, `auth` and `vars`.
+// web/connectorBrowse.ts and web/ConnectorCatalog.tsx, Android's ConnectorCatalog.kt): the answer of
+// GET /api/connectors/catalog and of POST /api/connectors/connect, the rules the page groups and labels entries by,
+// and the entries' icons. Nothing here knows a service by its id: every label, group and form field comes from the
+// entry's own source, `auth` and `vars`. Sources are neutral data: none is called tested or checked, none gets a
+// warning colour; every entry says where it comes from and the same "No guarantee" line.
 
 /// GET /api/connectors/catalog: one page of the catalog with its counts.
 struct CatalogAnswer: Decodable, Equatable {
@@ -16,7 +17,7 @@ struct CatalogAnswer: Decodable, Equatable {
     var entries: [CatalogEntry]
     /// The cursor of the next page; nil on the last one.
     var next: String?
-    /// The service has no index of the MCP Registry yet (its first fetch still runs).
+    /// The service has no index of the registries yet (its first fetch still runs).
     var indexing: Bool
     /// The kit could not list the built-in and team manifests.
     var warning: String?
@@ -92,8 +93,15 @@ struct CatalogEntry: Decodable, Equatable, Identifiable {
         private enum CodingKeys: String, CodingKey { case kind, keys, provider }
     }
     struct Var: Decodable, Equatable { var name: String; var label: String?; var help: String?; var required: Bool?; var `default`: String? }
+    /// Where it runs, when the server says (the manifest's `server`: an address, or a package run on this side).
+    struct Server: Decodable, Equatable {
+        struct Package: Decodable, Equatable { var type: String?; var name: String? }
+        var transport: String?
+        var url: String?
+        var package: Package?
+    }
 
-    /// What Connect takes: the manifest id (built-in, team), the registry name (registry) or an address.
+    /// What Connect takes: the manifest id (built-in, team), the registry name (github, registry) or an address.
     var id: String
     /// The connector's default name.
     var name: String
@@ -103,9 +111,11 @@ struct CatalogEntry: Decodable, Equatable, Identifiable {
     /// `/connectors/<file>` or `/connector-icons/<hash>.<ext>`, served by the same server.
     var icon: String?
     var category: String
-    /// dreamshift, team, url or registry (then `trust` says vendor, community or proxy).
+    /// dreamshift (set up by Dreamshift), team, github (GitHub's MCP Registry), registry (the official MCP Registry)
+    /// or url (an address the person added); a source the app does not know yet still shows with its own name.
     var source: String
-    var trust: String?
+    /// The service's popularity (GitHub stars), when the source says.
+    var stars: Int?
     var auth: Auth
     var vars: [Var]
     var accounts: Bool
@@ -115,10 +125,11 @@ struct CatalogEntry: Decodable, Equatable, Identifiable {
     var featured: Int?
     var registryName: String?
     var note: String?
+    var server: Server?
 
     init(id: String, name: String, title: String, about: String = "", publisher: Publisher? = nil, icon: String? = nil, category: String = "other",
-         source: String, trust: String? = nil, auth: Auth = Auth(kind: "none"), vars: [Var] = [], accounts: Bool = false, tools: Int? = nil,
-         connected: [String] = [], featured: Int? = nil, registryName: String? = nil, note: String? = nil) {
+         source: String, stars: Int? = nil, auth: Auth = Auth(kind: "none"), vars: [Var] = [], accounts: Bool = false, tools: Int? = nil,
+         connected: [String] = [], featured: Int? = nil, registryName: String? = nil, note: String? = nil, server: Server? = nil) {
         self.id = id
         self.name = name
         self.title = title
@@ -127,7 +138,7 @@ struct CatalogEntry: Decodable, Equatable, Identifiable {
         self.icon = icon
         self.category = category
         self.source = source
-        self.trust = trust
+        self.stars = stars
         self.auth = auth
         self.vars = vars
         self.accounts = accounts
@@ -136,6 +147,7 @@ struct CatalogEntry: Decodable, Equatable, Identifiable {
         self.featured = featured
         self.registryName = registryName
         self.note = note
+        self.server = server
     }
 
     init(from d: Decoder) throws {
@@ -148,8 +160,8 @@ struct CatalogEntry: Decodable, Equatable, Identifiable {
         publisher = try c.decodeIfPresent(Publisher.self, forKey: .publisher)
         icon = try c.decodeIfPresent(String.self, forKey: .icon)
         category = try c.decodeIfPresent(String.self, forKey: .category) ?? "other"
-        source = try c.decodeIfPresent(String.self, forKey: .source) ?? "registry"
-        trust = try c.decodeIfPresent(String.self, forKey: .trust)
+        source = try c.decodeIfPresent(String.self, forKey: .source) ?? "dreamshift"
+        stars = try? c.decodeIfPresent(Int.self, forKey: .stars)
         auth = try c.decodeIfPresent(Auth.self, forKey: .auth) ?? Auth(kind: "none")
         vars = try c.decodeIfPresent([Var].self, forKey: .vars) ?? []
         accounts = try c.decodeIfPresent(Bool.self, forKey: .accounts) ?? false
@@ -158,14 +170,15 @@ struct CatalogEntry: Decodable, Equatable, Identifiable {
         featured = try c.decodeIfPresent(Int.self, forKey: .featured)
         registryName = try c.decodeIfPresent(String.self, forKey: .registryName)
         note = try c.decodeIfPresent(String.self, forKey: .note)
+        server = try? c.decodeIfPresent(Server.self, forKey: .server)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, title, about, publisher, icon, category, source, trust, auth, vars, accounts, tools, connected, featured, registryName, note
+        case id, name, title, about, publisher, icon, category, source, stars, auth, vars, accounts, tools, connected, featured, registryName, note, server
     }
 
-    /// The source as the `source` filter names it: dreamshift, team, url, or a registry entry's trust.
-    var facet: String { CatalogRules.facet(source: source, trust: trust) }
+    /// The source it counts under (a key of `facets.source`).
+    var facet: String { CatalogRules.facet(source: source) }
     var isConnected: Bool { !connected.isEmpty }
 }
 
@@ -215,39 +228,46 @@ enum ConnectOutcome: Equatable {
     case needs(ConnectMissing)
 }
 
-/// The page's rules, the same on every app (web/ConnectorCatalog.tsx, Android ConnectorCatalog.kt).
+/// The page's rules, the same on every app (web/connectorBrowse.ts, Android ConnectorCatalog.kt).
 enum CatalogRules {
-    /// Sources that are neither from the publisher nor tested: their own group behind "Show N more", a warning, "Asks
-    /// you" picked first. Every other source the server counts is a main one.
-    static let outside: Set<String> = ["community", "proxy", "url"]
-    static func isOutside(_ facet: String) -> Bool { outside.contains(facet) }
-    /// The preferred order of the source chips. The chips themselves come from the keys of `facets.source`: a source
-    /// not named here still gets its chip (after these) and its label (`sourceLabel`).
-    static let sources = ["verified", "dreamshift", "team", "vendor", "more", "community", "proxy", "url"]
-    static let kinds = ["oauth", "cimd", "oauth-app", "key", "account", "none"]
+    /// The known sources in the filter's order, each with its words and its one-line note (English source text, tr()
+    /// where shown). The chips come from the keys of `facets.source`: a source not named here still gets its chip
+    /// (after these) and shows with its own name and the plain "No guarantee" line.
+    static let sources = ["dreamshift", "team", "github", "registry", "url"]
+    static let sourceLabels: [String: (label: String, note: String)] = [
+        "dreamshift": ("Set up by Dreamshift", "Set up by Dreamshift: how this server signs in and runs here."), // i18n-ignore: tr() where shown
+        "team": ("Your team", "Added by your team."), // i18n-ignore: tr() where shown
+        "github": ("GitHub's MCP Registry", "From GitHub's MCP Registry. GitHub picks its entries (partners and the community) and sorts them by stars; it does not check them for security."), // i18n-ignore: tr() where shown
+        "registry": ("Official MCP Registry", "From the official MCP Registry. Anyone can publish there; it only checks who owns the name."), // i18n-ignore: tr() where shown
+        "url": ("Your address", "An address you added."), // i18n-ignore: tr() where shown
+    ]
+    /// The line every detail sheet and connect form shows, whatever the source.
+    static let noGuarantee = "No guarantee: Dreamshift does not check connectors. Connect only what you trust." // i18n-ignore: tr() where shown
+    /// Sources whose entries come only with a search (or when picked): after the others, in a group of their own.
+    static let searchOnly: Set<String> = ["registry"]
+    /// Sources set up on this side (by Dreamshift or the team): Connect may go in one tap when nothing is asked.
+    static let setUpHere: Set<String> = ["dreamshift", "team"]
+    /// Sign-in kinds in the filter's order (cimd counts as a sign-in: one chip with oauth).
+    static let kinds = ["oauth", "key", "oauth-app", "account", "none"]
     static let categories = ["work", "tasks", "code", "cloud", "sales", "money", "data", "design", "web", "auto", "other"]
 
-    /// The source as the filter names it: a registry entry's trust, every other entry's own source (as the server
-    /// sends it, so a new source needs no change here).
-    static func facet(source: String, trust: String?) -> String {
-        if source == "registry" { return (trust ?? "").isEmpty ? "community" : trust! }
-        return source.isEmpty ? "dreamshift" : source
-    }
+    /// The source an entry counts under: the server's own word (so a new source needs no change here).
+    static func facet(source: String) -> String { source.isEmpty ? "dreamshift" : source }
 
-    /// The outside sources the "Show N more" button loads: the picked ones among them, or all the server counted when
-    /// no source is picked (none when only main sources are picked).
-    static func outsideSources(_ counts: [String: Int], picked: Set<String>) -> [String] {
-        if !picked.isEmpty { return picked.filter(isOutside).sorted() }
-        return counts.keys.filter { isOutside($0) && (counts[$0] ?? 0) > 0 }.sorted()
+    /// A source's words; an unknown key shows with its own name.
+    static func sourceLabel(_ facet: String) -> String {
+        if let known = sourceLabels[facet] { return known.label }
+        return facet.prefix(1).uppercased() + facet.dropFirst()
     }
-    /// How many outside entries wait behind the button.
-    static func outsideCount(_ counts: [String: Int], picked: Set<String>) -> Int {
-        outsideSources(counts, picked: picked).reduce(0) { $0 + (counts[$1] ?? 0) }
-    }
+    /// Where an entry of this source comes from, in one line ("" for a source the app does not know yet).
+    static func sourceNote(_ facet: String) -> String { sourceLabels[facet]?.note ?? "" }
 
-    /// The results in their groups, in the server's order inside each: connected, then tested and from the publisher,
-    /// then the outside sources. Empty groups are left out.
-    enum Group: String, CaseIterable { case connected, trusted, outside }
+    /// Set up by Dreamshift or the team (not an entry of a registry or an address).
+    static func isSetUpHere(_ e: CatalogEntry) -> Bool { setUpHere.contains(e.facet) }
+
+    /// The results in their groups, in the server's order (by popularity) inside each: connected, then the rest
+    /// ("Popular", "Results" with a search), then the official MCP Registry's entries. Empty groups are left out.
+    enum Group: String, CaseIterable { case connected, main, registry }
     struct Grouped: Identifiable, Equatable {
         var group: Group
         var entries: [CatalogEntry]
@@ -256,34 +276,19 @@ enum CatalogRules {
     static func grouped(_ entries: [CatalogEntry]) -> [Grouped] {
         var by: [Group: [CatalogEntry]] = [:]
         for e in entries {
-            let g: Group = isOutside(e.facet) ? .outside : e.isConnected ? .connected : .trusted
+            let g: Group = e.isConnected ? .connected : searchOnly.contains(e.facet) ? .registry : .main
             by[g, default: []].append(e)
         }
         return Group.allCases.compactMap { g in by[g].map { Grouped(group: g, entries: $0) } }
     }
 
     /// A group's title (English source text: tr() where shown).
-    static func groupTitle(_ g: Group) -> String {
+    static func groupTitle(_ g: Group, searching: Bool) -> String {
         switch g {
         case .connected: return "Connected" // i18n-ignore: tr() where shown
-        case .trusted: return "Tested and from the publisher" // i18n-ignore: tr() where shown
-        case .outside: return "Outside sources" // i18n-ignore: tr() where shown
+        case .main: return searching ? "Results" : "Popular" // i18n-ignore: tr() where shown
+        case .registry: return "Official MCP Registry" // i18n-ignore: tr() where shown
         }
-    }
-
-    /// A source's badge and chip (English source text, tr() where shown). A source the app does not know yet shows
-    /// its own key, words apart.
-    static let sourceLabels: [String: String] = [
-        "verified": "Verified", "dreamshift": "Tested", "team": "Team", "vendor": "From the publisher", "more": "More", // i18n-ignore: tr() where shown
-        "community": "Community", "proxy": "Relay", "url": "Own address", // i18n-ignore: tr() where shown
-    ]
-    static func sourceLabel(_ facet: String) -> String {
-        sourceLabels[facet] ?? facet.replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "_", with: " ").capitalized
-    }
-
-    static func sourceTone(_ facet: String) -> BadgeTone {
-        if facet == "dreamshift" || facet == "verified" { return .ok }
-        return isOutside(facet) ? .warn : .outline
     }
 
     /// A sign-in kind in a few words (English source text).
@@ -318,19 +323,21 @@ enum CatalogRules {
         }
     }
 
+    /// A category's words (the web's CATEGORIES); a new one shows its own key.
     static func categoryLabel(_ c: String) -> String {
         switch c {
-        case "work": return "Work" // i18n-ignore: tr() where shown
-        case "tasks": return "Tasks" // i18n-ignore: tr() where shown
-        case "code": return "Code" // i18n-ignore: tr() where shown
-        case "cloud": return "Cloud" // i18n-ignore: tr() where shown
-        case "sales": return "Sales" // i18n-ignore: tr() where shown
-        case "money": return "Money" // i18n-ignore: tr() where shown
-        case "data": return "Data" // i18n-ignore: tr() where shown
-        case "design": return "Design" // i18n-ignore: tr() where shown
-        case "web": return "Web" // i18n-ignore: tr() where shown
+        case "work": return "Mail, chat and files" // i18n-ignore: tr() where shown
+        case "tasks": return "Projects and docs" // i18n-ignore: tr() where shown
+        case "code": return "Code and dev tools" // i18n-ignore: tr() where shown
+        case "cloud": return "Hosting and databases" // i18n-ignore: tr() where shown
+        case "sales": return "Sales, marketing and support" // i18n-ignore: tr() where shown
+        case "money": return "Payments" // i18n-ignore: tr() where shown
+        case "data": return "Analytics and monitoring" // i18n-ignore: tr() where shown
+        case "design": return "Design, sites and media" // i18n-ignore: tr() where shown
+        case "web": return "Search and web" // i18n-ignore: tr() where shown
         case "auto": return "Automation" // i18n-ignore: tr() where shown
-        default: return "Other" // i18n-ignore: tr() where shown
+        case "other": return "Other" // i18n-ignore: tr() where shown
+        default: return c
         }
     }
 
@@ -346,21 +353,23 @@ enum CatalogRules {
         let rest = counts.keys.filter { !order.contains($0) && ((counts[$0] ?? 0) > 0 || picked.contains($0)) }.sorted()
         return (known + rest).map { Chip(value: $0, count: counts[$0] ?? 0) }
     }
-
-    /// A sign-in kind on its filter chip: the two browser sign-ins apart.
-    static func kindChipLabel(_ kind: String) -> String {
-        kind == "cimd" ? "Sign-in (CIMD)" : kindLabel(kind) // i18n-ignore: tr() where shown
+    /// The sign-in chips: a sign-in through the server's own client document (cimd) counts as a sign-in.
+    static func kindChips(_ counts: [String: Int], picked: Set<String>) -> [Chip] {
+        var c = counts
+        if let n = c.removeValue(forKey: "cimd") { c["oauth", default: 0] += n }
+        return chips(c, order: kinds, picked: picked)
     }
 
-    /// The query of one catalog page.
+    /// The query of one catalog page (a picked "oauth" also asks for cimd).
     static func query(q: String, source: Set<String>, kind: Set<String>, category: Set<String>, cursor: String?) -> String {
         var c = URLComponents()
         c.path = "/api/connectors/catalog"
         var items: [URLQueryItem] = []
         let text = q.trimmingCharacters(in: .whitespacesAndNewlines)
+        let kinds = kind.contains("oauth") ? kind.union(["cimd"]) : kind
         if !text.isEmpty { items.append(URLQueryItem(name: "q", value: text)) }
         if !source.isEmpty { items.append(URLQueryItem(name: "source", value: source.sorted().joined(separator: ","))) }
-        if !kind.isEmpty { items.append(URLQueryItem(name: "kind", value: kind.sorted().joined(separator: ","))) }
+        if !kinds.isEmpty { items.append(URLQueryItem(name: "kind", value: kinds.sorted().joined(separator: ","))) }
         if !category.isEmpty { items.append(URLQueryItem(name: "category", value: category.sorted().joined(separator: ","))) }
         if let cursor, !cursor.isEmpty { items.append(URLQueryItem(name: "cursor", value: cursor)) }
         c.queryItems = items.isEmpty ? nil : items
@@ -369,17 +378,24 @@ enum CatalogRules {
         return c.string ?? "/api/connectors/catalog"
     }
 
-    /// The level a new connector gets unless the person picks another: "Asks you" for an outside source where the
-    /// server has it, else "Fills at once".
+    /// The level a new connector starts at: one not set up here starts at "Asks you" where that exists (a shared
+    /// server); else "Fills at once".
     static func defaultLevel(_ e: CatalogEntry, asksYou: Bool) -> String {
-        outside.contains(e.facet) && asksYou ? "approval" : "free"
+        asksYou && !isSetUpHere(e) ? "approval" : "free"
     }
 
-    /// Where a connector runs, as far as the catalog says: on the publisher's own domain (from the publisher), at the
-    /// address the person gave, else the publisher's domain when it names one.
-    static func whereItRuns(_ e: CatalogEntry) -> String? {
-        if e.facet == "url" { return URL(string: e.id)?.host ?? e.id }
-        if let d = e.publisher?.domain, !d.isEmpty { return d }
+    /// Connect can go at once from the row (no sheet): nothing to fill in, and set up by Dreamshift or the team. An
+    /// entry of a registry or an address opens its sheet first, so its source and "No guarantee" are read before.
+    static func oneTap(_ e: CatalogEntry) -> Bool {
+        e.auth.keys.isEmpty && !e.vars.contains { $0.required != false && ($0.default ?? "").isEmpty } && !e.accounts
+            && e.auth.kind != "account" && e.auth.kind != "oauth-app" && isSetUpHere(e)
+    }
+
+    /// Where it runs, when the entry says: a remote server's host, or a package run on this side (`remote` false).
+    static func whereItRuns(_ e: CatalogEntry) -> (remote: Bool, text: String)? {
+        if let u = e.server?.url, !u.isEmpty { return (true, URL(string: u)?.host ?? u) }
+        if let p = e.server?.package?.name, !p.isEmpty { return (false, "\(e.server?.package?.type ?? "package") \(p)") }
+        if e.facet == "url" { return (true, URL(string: e.id)?.host ?? e.id) }
         return nil
     }
 
@@ -387,11 +403,14 @@ enum CatalogRules {
     static func pasted(_ address: String, _ m: ConnectMissing) -> CatalogEntry {
         let host = URL(string: address)?.host ?? address
         let missing = m.missing ?? .init()
-        return CatalogEntry(id: address, name: m.plan?.name ?? host, title: host, publisher: .init(name: nil, domain: host), category: "other",
-                            source: "url", trust: "url", auth: .init(kind: m.plan?.kind ?? (missing.clientId == true ? "oauth-app" : missing.keys.isEmpty ? "none" : "key"),
-                                                                      keys: missing.keys.map { .init(name: $0, label: nil, help: nil, url: nil) }),
+        return CatalogEntry(id: address, name: m.plan?.name ?? host, title: host, about: address, category: "other",
+                            source: "url", auth: .init(kind: m.plan?.kind ?? (missing.clientId == true ? "oauth-app" : missing.keys.isEmpty ? "none" : "key"),
+                                                       keys: missing.keys.map { .init(name: $0, label: nil, help: nil, url: nil) }),
                             vars: missing.vars.map { .init(name: $0, label: nil, help: nil, required: true, default: nil) })
     }
+
+    /// Stars, short: 950, 1.2K, 34K (the person's locale).
+    static func starsText(_ n: Int) -> String { n.formatted(.number.notation(.compactName).precision(.fractionLength(0...1))) }
 
     /// An https link of a key's help (the service's key page); nil for anything else.
     static func helpLink(_ s: String?) -> URL? {
@@ -399,6 +418,7 @@ enum CatalogRules {
         return u
     }
 }
+
 
 // MARK: - Icons
 
