@@ -929,36 +929,6 @@ struct LoginsPage: Codable, Equatable {
     var secrets: [LoginSecret]
     var broken: [LoginBroken]
     var at: String?
-    /// Connect a service: the most used services of the catalog, each with the connector that has it (nil: not
-    /// connected). Older servers: nil.
-    var catalog: [LoginCatalogItem]?
-}
-struct LoginCatalogItem: Codable, Equatable, Identifiable {
-    var id: String
-    var title: String
-    var about: String
-    var connected: String?
-    /// How it connects (login, none: added at once; key, app, account: a task does it) and what Add gives the kit
-    /// (web/connectorCatalog.ts). Older servers send neither: then a task does it.
-    var how: String?
-    var add: String?
-    /// The web's Connect (web/Logins.tsx `connect`): a browser login or a service without sign-in is added at once.
-    var connectsAtOnce: Bool { (how == "login" || how == "none") && !(add ?? "").isEmpty }
-}
-/// One of the person's connectors as the kit lists it (GET /api/connectors/list): what it still waits for (a key's
-/// name, a program) and whether a browser-login connector is signed in.
-struct KitConnector: Codable, Equatable {
-    var name: String
-    var kind: String?
-    var waitsFor: [String]?
-    var signedIn: Bool?
-}
-/// A hit of the search over every catalog (GET /api/connectors/search): `id` is what Add gives the kit.
-struct KitSearchHit: Codable, Equatable, Identifiable {
-    var id: String
-    var trust: String?
-    var title: String?
-    var description: String?
 }
 struct LoginConnector: Codable, Equatable, Identifiable {
     var name: String
@@ -2076,27 +2046,39 @@ struct API {
         let q = id.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? id
         return try JSONDecoder().decode(R.self, from: await send("/api/connectors/prompt?id=\(q)")).prompt
     }
-    /// The person's connectors as the kit lists them.
-    func kitConnectors() async throws -> [KitConnector] {
-        struct R: Decodable { var connectors: [KitConnector] }
-        return try JSONDecoder().decode(R.self, from: await send("/api/connectors/list", timeout: 60)).connectors
-    }
-    /// Search every catalog (ours, Anthropic's directory, the MCP Registry).
-    func kitSearch(_ q: String) async throws -> [KitSearchHit] {
-        struct R: Decodable { var results: [KitSearchHit] }
-        let e = q.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? q
-        return try JSONDecoder().decode(R.self, from: await send("/api/connectors/search?q=\(e)", timeout: 60)).results
-    }
-    /// Add a connector (a catalog name, a registry name or a URL; `name`: the name it gets). The connectors after it.
-    func kitAdd(_ input: String, name: String? = nil) async throws -> [KitConnector] {
-        struct R: Decodable { var connectors: [KitConnector] }
-        var body: [String: Any] = ["input": input]
-        if let name { body["name"] = name }
-        return try JSONDecoder().decode(R.self, from: await send("/api/connectors/add", method: "POST", body: body, timeout: 180)).connectors
-    }
     /// Remove a connector from the server (its level and sealed sign-in go with it).
     func kitRemove(_ name: String) async throws {
         _ = try await send("/api/connectors/remove", method: "POST", body: ["name": name], timeout: 60)
+    }
+    /// One page of the connector catalog (docs/connectors-catalog.md): `query` from `CatalogRules.query`
+    /// (GET /api/connectors/catalog?q=&source=&kind=&category=&cursor=).
+    func connectorCatalog(_ query: String) async throws -> CatalogAnswer {
+        try JSONDecoder().decode(CatalogAnswer.self, from: await send(query, timeout: 60))
+    }
+    /// Connect a catalog entry (or a pasted address) without an agent: POST /api/connectors/connect with the form's
+    /// values. Added: what comes next (done, or the sign-in). A 400 that names what is missing comes back as `needs`,
+    /// so the form can ask for it; any other failure throws. Keys go in the body only (never a log or an error).
+    func connectCatalog(_ body: [String: Any]) async throws -> ConnectOutcome {
+        let path = "/api/connectors/connect"
+        if API.viewOnly, !direct, !API.decidesHere(path) { throw APIError.viewOnly }
+        let (data, http) = try await perform({
+            guard var r = request(path, method: "POST", body: body) else { return nil }
+            r.timeoutInterval = 180
+            return r
+        }, timeout: 180) { try await API.session.data(for: $0) }
+        if (200 ..< 300).contains(http.statusCode) { return .added(try JSONDecoder().decode(ConnectResult.self, from: data)) }
+        if http.statusCode == 400, let m = try? JSONDecoder().decode(ConnectMissing.self, from: data), m.missing != nil { return .needs(m) }
+        let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String ?? ""
+        ErrorLog.add("POST \(path): \(http.statusCode) \(msg)") // i18n-ignore: log line
+        throw APIError.http(http.statusCode, msg)
+    }
+    /// Where an OAuth app's sign-in comes back to (GET /api/logins/redirect?name=), to give the app; nil where the
+    /// server does not tell the phone.
+    func loginRedirect(_ name: String) async -> String? {
+        struct R: Decodable { var redirect: String? }
+        let q = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? name
+        guard let d = try? await send("/api/logins/redirect?name=\(q)", timeout: 20) else { return nil }
+        return (try? JSONDecoder().decode(R.self, from: d))?.redirect
     }
     func logins() async throws -> LoginsPage { try JSONDecoder().decode(LoginsPage.self, from: await send("/api/logins", timeout: 60)) }
     func loginsBroken() async throws -> Int {
