@@ -924,24 +924,47 @@ export function chatgptPlanName(plan: string | null | undefined): string | undef
   return `ChatGPT ${known[plan] ?? plan.split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}`;
 }
 
-/** The ChatGPT plan each person's Codex last reported (`codexPlan`; the Usage page's subscriptions). */
-const codexPlans = new Map<string, { plan: string | null; at: number }>();
+/** The ChatGPT plan each person's Codex last reported (`codexPlan`; the Usage page's subscriptions). `pending`: the
+ *  lookup running now, shared by everyone who asks meanwhile. */
+const codexPlans = new Map<string, { plan: string | null; at: number; pending?: Promise<string | null> }>();
+/** Codex app-servers started at once for plan lookups (each is a process): the rest wait their turn. */
+const CODEX_PLAN_LOOKUPS = 4;
+let codexPlanRunning = 0;
+const codexPlanQueue: (() => void)[] = [];
+async function codexPlanSlot<T>(work: () => Promise<T>): Promise<T> {
+  // A finished lookup hands its slot straight to the next in line, so a new caller cannot slip in between.
+  if (codexPlanRunning >= CODEX_PLAN_LOOKUPS) await new Promise<void>((go) => codexPlanQueue.push(go));
+  else codexPlanRunning++;
+  try {
+    return await work();
+  } finally {
+    const next = codexPlanQueue.shift();
+    if (next) next();
+    else codexPlanRunning--;
+  }
+}
 
 const planKey = (person: string | null | undefined, account?: string) => (account ? `${person ?? ''}\u0000${account}` : (person ?? ''));
 
 /** The person's ChatGPT plan, as their own Codex sign-in reports it (`account`: another one, accountOf); null without
- *  a ChatGPT sign-in. Cached 6 h. */
+ *  a ChatGPT sign-in. Cached 6 h; a lookup without an answer keeps the last plan and is tried again after an hour (like
+ *  `googleAccountPlan`). At most `CODEX_PLAN_LOOKUPS` run at once. */
 export async function codexPlan(person: string | null | undefined, account?: string): Promise<string | null> {
   const key = planKey(person, account);
   const c = codexPlans.get(key);
   if (c && Date.now() - c.at < 6 * 3_600_000) return c.plan;
+  if (c?.pending) return c.pending;
   const bin = codexCli();
   if (!bin) return null;
-  const raw = await readCodexLimits(bin, person, 6_000, account);
-  if (raw === undefined) return c?.plan ?? null;
-  const plan = codexPlanOf(raw);
-  codexPlans.set(key, { plan, at: Date.now() });
-  return plan;
+  const pending = codexPlanSlot(() => readCodexLimits(bin, person, 6_000, account))
+    .catch(() => undefined)
+    .then((raw) => {
+      const plan = raw === undefined ? (c?.plan ?? null) : codexPlanOf(raw);
+      codexPlans.set(key, { plan, at: raw === undefined ? Date.now() - 5 * 3_600_000 : Date.now() });
+      return plan;
+    });
+  codexPlans.set(key, { plan: c?.plan ?? null, at: c?.at ?? 0, pending });
+  return pending;
 }
 
 /** One app-server startup per signed-in account. Keep partial answers if either request fails. */
