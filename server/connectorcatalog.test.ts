@@ -6,9 +6,15 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { catalogPage, catalogRows, type KitEntry } from './connectorcatalog.ts';
-import { ConnectorIndex, type Manifest } from './connectorindex.ts';
-import { fetchIcon, iconHash, iconPath, privateAddress, resetIcons, serveIcon, type IconDeps, type IconResponse } from './connectoricons.ts';
+import type { KitEntry } from './connectorcatalog.ts';
+import type { Manifest } from './connectorindex.ts';
+import type { IconDeps, IconResponse } from './connectoricons.ts';
+
+// The icon cache lives in the data folder: a folder of this test's own, never the person's.
+process.env.TASKDESK_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'td-catalog-data-'));
+const { catalogPage, catalogRows } = await import('./connectorcatalog.ts');
+const { ConnectorIndex } = await import('./connectorindex.ts');
+const { fetchIcon, iconHash, iconPath, privateAddress, resetIcons, serveIcon } = await import('./connectoricons.ts');
 
 const kit: KitEntry[] = [
   { id: 'linear', title: 'Linear', about: 'Issues', icon: 'linear.svg', category: 'tasks', featured: 2, registryName: 'app.linear/linear', auth: { kind: 'oauth' }, source: 'dreamshift', trust: 'tested', connected: ['linear', 'linear-work'] },
