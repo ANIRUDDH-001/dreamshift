@@ -458,15 +458,15 @@ struct CatalogEntrySheet: View {
         Section {
             if kind == "account" {
                 field(tr("Account address")) {
-                    TextField(tr("Account address"), text: $email)
+                    TextField("name@example.com", text: $email) // i18n-ignore: an example address, like the web's
                         .keyboardType(.emailAddress).textContentType(.emailAddress)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityLabel(tr("Account address"))
                 }
             }
             if entry.accounts {
                 field(tr("Account name"), help: tr("A short name for this account (lower-case letters, digits, dashes), for more than one account of the service")) {
-                    TextField(tr("Account name"), text: $account)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("work", text: $account) // i18n-ignore: an example name, like the web's
+                        .textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityLabel(tr("Account name"))
                 }
             }
             if kind == "oauth-app" {
@@ -491,10 +491,10 @@ struct CatalogEntrySheet: View {
                     }
                 }
                 field(tr("Client id"), missing: needs.clientId == true) {
-                    TextField(tr("Client id"), text: $clientId).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("", text: $clientId).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityLabel(tr("Client id"))
                 }
                 field(tr("Client secret"), help: tr("Leave it empty when the app has none. It goes into your key store and never shows again.")) {
-                    SecureField(tr("Client secret"), text: $clientSecret).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    SecureField("", text: $clientSecret).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityLabel(tr("Client secret"))
                 }
             }
             ForEach(keyFields, id: \.name) { k in
