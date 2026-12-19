@@ -12,7 +12,7 @@ import { setImmediate } from 'node:timers/promises';
 import type { CodexUsageRow } from '../kit/lib/codexusage.mjs';
 import path from 'node:path';
 import { DATA_DIR, getEvents, getTask, listTasks } from './store.ts';
-import { isClaude, priceFor, priceIn, priceList, type ModelPrice, type Price } from './prices.ts';
+import { isClaude, priceFor, priceIn, priceList, type ModelPrice, type Price, type PriceList } from './prices.ts';
 import { wallOf } from '../web/wallclock.ts';
 import { firstJsonObject } from './modeljson.ts';
 
@@ -274,7 +274,17 @@ process.on('exit', () => flushUsage());
 
 // ---- reading ----
 
-const fileCache = new Map<string, { mtime: number; size: number; rows: LedgerRow[] }>();
+/**
+ * Each day file read, by path, least recently used first. `rows`: the parsed rows (kept for at most `ROW_DAYS` days;
+ * the Bots page and the Bot limits read the month so far); `calls`: the day as the AI cost page needs it (CallGroups,
+ * small: kept for `MAX_DAYS`). Both cover the file up to `offset` (the end of its last full line); a file that only
+ * grew (today's, appended every 10 s) reads just the new bytes, after checking that the bytes before them are still
+ * the same (`tail`). Any other change reads it again.
+ */
+type Day = { ino: number; size: number; mtime: number; offset: number; tail: Buffer; rows: LedgerRow[] | null; calls: DayCalls | null };
+const dayFiles = new Map<string, Day>();
+const ROW_DAYS = 40;
+const MAX_DAYS = 400;
 
 function parseRows(text: string): LedgerRow[] {
   const rows: LedgerRow[] = [];
@@ -312,26 +322,92 @@ function* ledgerFiles(from: number, to: number) {
   for (let d = Date.parse(dayOf(from)); d <= to; d += 86_400_000) yield path.join(usageDir(), `${dayOf(d)}.jsonl`);
 }
 
-function ledgerDay(file: string): LedgerRow[] {
+/** Marks a day as just used and lets go of the rows and days used longest ago. */
+function touch(file: string, d: Day) {
+  dayFiles.delete(file);
+  dayFiles.set(file, d);
+  let withRows = 0;
+  for (const x of dayFiles.values()) if (x.rows) withRows++;
+  for (const [f, x] of dayFiles) {
+    if (withRows <= ROW_DAYS && dayFiles.size <= MAX_DAYS) break;
+    if (x === d) continue;
+    if (x.rows) withRows--;
+    if (dayFiles.size > MAX_DAYS || (x.rows && !x.calls)) dayFiles.delete(f);
+    else x.rows = null;
+  }
+}
+
+/** Reads the whole file (up to its last full line). */
+function readDay(file: string, st: fs.Stats): Day {
+  const buf = fs.readFileSync(file);
+  const end = buf.lastIndexOf(10) + 1;
+  return { ino: st.ino, size: buf.length, mtime: st.mtimeMs, offset: end, tail: Buffer.from(buf.subarray(Math.max(0, end - 64), end)), rows: parseRows(buf.toString('utf8', 0, end)), calls: null };
+}
+
+/** Adds what was appended to a day since it was read; false when the file changed otherwise (read it again). */
+function readAppended(file: string, d: Day, st: fs.Stats): boolean {
+  // A day read from its saved calls has no tail to check.
+  if (st.ino !== d.ino || st.size <= d.size || (!d.rows && !d.calls) || (d.offset > 0 && !d.tail.length)) return false;
+  const start = d.offset - d.tail.length;
+  const buf = Buffer.alloc(st.size - start);
+  const fd = fs.openSync(file, 'r');
+  try {
+    if (fs.readSync(fd, buf, 0, buf.length, start) !== buf.length) return false;
+  } finally {
+    fs.closeSync(fd);
+  }
+  if (!buf.subarray(0, d.tail.length).equals(d.tail)) return false;
+  const end = buf.lastIndexOf(10) + 1;
+  if (end > d.tail.length) {
+    const rows = parseRows(buf.toString('utf8', d.tail.length, end));
+    if (d.rows) for (const r of rows) d.rows.push(r);
+    if (d.calls) addRows(d.calls, rows);
+    d.offset = start + end;
+    d.tail = Buffer.from(buf.subarray(Math.max(0, end - 64), end));
+  }
+  d.size = st.size;
+  d.mtime = st.mtimeMs;
+  return true;
+}
+
+/** The day as cached, brought up to date with the file; undefined when it must be read (again), null without a file. */
+function current(file: string): { d?: Day; st?: fs.Stats } | null {
   let st: fs.Stats;
   try {
     st = fs.statSync(file);
   } catch {
-    return [];
+    dayFiles.delete(file);
+    return null;
   }
-  let c = fileCache.get(file);
-  if (!c || c.mtime !== st.mtimeMs || c.size !== st.size) {
-    c = { mtime: st.mtimeMs, size: st.size, rows: parseRows(fs.readFileSync(file, 'utf8')) };
-    fileCache.set(file, c);
+  const d = dayFiles.get(file);
+  if (d && ((d.ino === st.ino && d.size === st.size && d.mtime === st.mtimeMs) || readAppended(file, d, st))) return { d, st };
+  if (d) dayFiles.delete(file);
+  return { st };
+}
+
+function ledgerDay(file: string): LedgerRow[] {
+  const c = current(file);
+  if (!c) return [];
+  let d = c.d;
+  if (!d) d = readDay(file, c.st!);
+  else if (!d.rows) {
+    // The rows were let go; the file is unchanged since its calls were counted.
+    const fresh = readDay(file, c.st!);
+    if (fresh.offset !== d.offset) d = fresh;
+    else {
+      d.rows = fresh.rows;
+      d.tail = fresh.tail;
+    }
   }
-  return c.rows;
+  touch(file, d);
+  return d.rows!;
 }
 
 /** Let other requests through between days on a cold Bots read. The final load still checks
  *  each file for changes and includes usage recorded while we yielded. */
 export async function warmLedger(from: number, to: number) {
   for (const file of ledgerFiles(from, to)) {
-    if (fileCache.has(file)) continue;
+    if (dayFiles.get(file)?.rows) continue;
     await setImmediate();
     ledgerDay(file);
   }
@@ -343,6 +419,235 @@ function storedLedgerRows(from: number, to: number): LedgerRow[] {
     for (const r of ledgerDay(file)) if (r.t >= from && r.t <= to) rows.push(r);
   }
   return rows;
+}
+
+// ---- the calls, grouped (Settings › AI cost) ----
+
+/** Tokens summed over calls; `cw` without the 1-hour writes `c1` (priced apart). */
+type Tokens = { i: number; o: number; cr: number; cw: number; c1: number };
+/**
+ * The calls of one UTC day that the AI cost page cannot tell apart: the same person, chat, provider, payment, account
+ * and model. Their tokens are summed per price tier (`hi`: the calls whose prompt reached the model's long-prompt
+ * threshold), so their list price follows the price list in use without reading the rows again. A day of ~15,000
+ * rows has a few hundred of them.
+ */
+export type CallGroup = {
+  /** The first call's time (its day). */
+  t: number;
+  p?: string;
+  /** The chat: a task id, `s:<session>` (outside Dreamshift) or `k:<kind>` (without a chat). */
+  id: string;
+  /** The provider kind (`providerOfRow`). */
+  kind: string;
+  /** Paid per use (`paidPerUse`). */
+  paid: boolean;
+  a?: string;
+  m: string;
+  /** Calls. */
+  n: number;
+  /** All their tokens (`tokensOf`). */
+  tokens: number;
+  lo: Tokens;
+  hi?: Tokens;
+};
+/** A day's calls: its groups in the order of their first call, its Antigravity turns, the times of its first and last
+ *  row, and each model's long-prompt threshold the tiers were split at (a price list that moves one splits again). */
+type DayCalls = { groups: CallGroup[]; index: Map<string, CallGroup>; agy: AntigravityTurn[]; minT: number; maxT: number; models: Map<string, number | null>; list?: PriceList | null };
+
+const idOf = (r: { task?: string; s?: string; k?: UsageKind }) => r.task ?? (r.s ? `s:${r.s}` : `k:${r.k ?? 'task'}`);
+const zero = (): Tokens => ({ i: 0, o: 0, cr: 0, cw: 0, c1: 0 });
+const keyOf = (g: Pick<CallGroup, 't' | 'p' | 'id' | 'kind' | 'paid' | 'a' | 'm'>) =>
+  `${Math.floor(g.t / 86_400_000)}\u0001${g.p ?? '\u0000'}\u0001${g.id}\u0001${g.kind}\u0001${g.paid ? 1 : 0}\u0001${g.a ?? '\u0000'}\u0001${g.m}`;
+const thresholdOf = (list: PriceList | null, m: string) => priceIn(list, m)?.over?.min ?? null;
+
+function groupOf(r: UsageRow): CallGroup {
+  return { t: r.t, ...(r.p !== undefined && { p: r.p }), id: idOf(r), kind: providerOfRow(r), paid: paidPerUse(r), ...(r.a !== undefined && { a: r.a }), m: r.m, n: 0, tokens: 0, lo: zero() };
+}
+
+function addCall(g: CallGroup, r: UsageRow, threshold: number | null) {
+  const c1 = Math.min(r.c1 ?? 0, r.cw);
+  const t = threshold !== null && r.i + r.cr + r.cw >= threshold ? (g.hi ??= zero()) : g.lo;
+  t.i += r.i;
+  t.o += r.o;
+  t.cr += r.cr;
+  t.cw += r.cw - c1;
+  t.c1 += c1;
+  g.n++;
+  g.tokens += tokensOf(r);
+}
+
+/** One group per row: the split of single calls, as the rows were read before the page read groups. */
+function callOf(r: UsageRow, list: PriceList | null): CallGroup {
+  const g = groupOf(r);
+  addCall(g, r, thresholdOf(list, r.m));
+  return g;
+}
+
+function newCalls(list: PriceList | null): DayCalls {
+  return { groups: [], index: new Map(), agy: [], minT: Infinity, maxT: -Infinity, models: new Map(), list };
+}
+
+function addRows(c: DayCalls, rows: LedgerRow[]) {
+  const list = c.list ?? null;
+  for (const r of rows) {
+    if (r.t < c.minT) c.minT = r.t;
+    if (r.t > c.maxT) c.maxT = r.t;
+    if ('antigravityTokens' in r) {
+      c.agy.push(r);
+      continue;
+    }
+    let threshold = c.models.get(r.m);
+    if (threshold === undefined) c.models.set(r.m, (threshold = thresholdOf(list, r.m)));
+    const fresh = groupOf(r);
+    const key = keyOf(fresh);
+    let g = c.index.get(key);
+    if (!g) {
+      c.index.set(key, (g = fresh));
+      c.groups.push(g);
+    }
+    addCall(g, r, threshold);
+  }
+}
+
+/** Whether a day's tiers were split where the price list in use splits them. */
+function tiersHold(c: DayCalls, list: PriceList | null): boolean {
+  if (c.list === list) return true;
+  for (const [m, threshold] of c.models) if (thresholdOf(list, m) !== threshold) return false;
+  c.list = list;
+  return true;
+}
+
+// Finished days keep their calls next to the ledger (`<usage>/groups/`), so a restart does not parse every row again.
+// Written once the day is over; read only while the day file has the same size and time and the version matches.
+// Bump SAVED_VERSION whenever what a group holds or how rows map to groups changes (groupOf, keyOf, addCall,
+// providerOfRow, paidPerUse): saved groups of another version are read from the rows again.
+const SAVED_VERSION = 1;
+const savedFile = (file: string) => path.join(path.dirname(file), 'groups', path.basename(file, '.jsonl') + '.json');
+type Saved = { v: number; size: number; mtime: number; offset: number; minT: number; maxT: number; models: [string, number | null][]; groups: CallGroup[]; agy: AntigravityTurn[] };
+
+function loadSaved(file: string, st: fs.Stats, list: PriceList | null): Day | null {
+  try {
+    const s = JSON.parse(fs.readFileSync(savedFile(file), 'utf8')) as Saved;
+    if (s.v !== SAVED_VERSION || s.size !== st.size || s.mtime !== st.mtimeMs || !Array.isArray(s.groups) || !Array.isArray(s.agy)) return null;
+    const calls: DayCalls = { groups: s.groups, index: new Map(s.groups.map((g) => [keyOf(g), g])), agy: s.agy, minT: s.minT ?? Infinity, maxT: s.maxT ?? -Infinity, models: new Map(s.models) };
+    if (!tiersHold(calls, list)) return null;
+    return { ino: st.ino, size: st.size, mtime: st.mtimeMs, offset: s.offset, tail: Buffer.alloc(0), rows: null, calls };
+  } catch {
+    return null;
+  }
+}
+
+function save(file: string, d: Day) {
+  const c = d.calls!;
+  if (Date.parse(path.basename(file, '.jsonl')) + 86_400_000 + 3_600_000 > Date.now()) return;
+  const saved: Saved = { v: SAVED_VERSION, size: d.size, mtime: d.mtime, offset: d.offset, minT: c.minT, maxT: c.maxT, models: [...c.models], groups: c.groups, agy: c.agy };
+  const out = savedFile(file);
+  try {
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(`${out}.tmp`, JSON.stringify(saved));
+    fs.renameSync(`${out}.tmp`, out);
+  } catch {
+    /* only a cache */
+  }
+}
+
+/** A day's calls. Rows parsed only for them are not kept (the LRU keeps the rows other readers use), unless `keep`
+ *  says the caller needs them too (a day only partly in the period). */
+function dayCalls(file: string, list: PriceList | null, keep: (c: DayCalls) => boolean = () => false): DayCalls | null {
+  const c = current(file);
+  if (!c) return null;
+  let d = c.d;
+  if (d?.calls && tiersHold(d.calls, list)) {
+    touch(file, d);
+    return d.calls;
+  }
+  if (!d) {
+    const saved = loadSaved(file, c.st!, list);
+    if (saved) {
+      touch(file, saved);
+      return saved.calls;
+    }
+  }
+  const had = !!d?.rows;
+  if (!d?.rows) d = readDay(file, c.st!);
+  d.calls = newCalls(list);
+  addRows(d.calls, d.rows!);
+  if (d.size === c.st!.size) save(file, d);
+  if (!had && !keep(d.calls)) d.rows = null;
+  touch(file, d);
+  return d.calls;
+}
+
+/** The calls from `from` to `to` in one day: its groups when the whole day is in the period, else its rows in it. */
+function callsIn(file: string, from: number, to: number, list: PriceList | null): { groups: CallGroup[]; agy: AntigravityTurn[] } {
+  const whole = (c: DayCalls) => c.minT >= from && c.maxT <= to;
+  const c = dayCalls(file, list, (c) => !whole(c));
+  if (!c) return { groups: [], agy: [] };
+  if (whole(c)) return { groups: c.groups, agy: c.agy };
+  const part = newCalls(list);
+  addRows(part, ledgerDay(file).filter((r) => r.t >= from && r.t <= to));
+  return part;
+}
+
+function callsNow(from: number, to: number, list: PriceList | null) {
+  flushUsage(false);
+  const groups: CallGroup[] = [];
+  const antigravity: AntigravityTurn[] = [];
+  for (const file of ledgerFiles(from, to)) {
+    const c = callsIn(file, from, to, list);
+    for (const g of c.groups) groups.push(g);
+    for (const a of c.agy) antigravity.push(a);
+  }
+  const late = newCalls(list);
+  addRows(late, [...pending.values()].map((x) => x.row).filter((r) => r.t >= from && r.t <= to));
+  for (const g of late.groups) groups.push(g);
+  for (const a of late.agy) antigravity.push(a);
+  return { groups, antigravity };
+}
+
+/**
+ * The calls from `from` to `to` as groups (the AI cost page), with the Antigravity turns. Days not read yet are read
+ * one at a time with a yield in between, so other requests get through on a cold start; the final pass checks each
+ * file again and adds the rows not written yet. The groups are shared: never change them.
+ */
+export async function loadCalls(from: number, to = Date.now()): Promise<{ groups: CallGroup[]; antigravity: AntigravityTurn[] }> {
+  for (const file of ledgerFiles(from, to)) {
+    const d = dayFiles.get(file);
+    if (d?.calls && (d.rows || (d.calls.minT >= from && d.calls.maxT <= to))) continue;
+    await setImmediate();
+    callsIn(file, from, to, priceList());
+  }
+  return callsNow(from, to, priceList());
+}
+
+/** A task's AI use since `from` (the task's detail): list price, tokens and calls. */
+export function taskSpend(taskId: string, from: number, to = Date.now()) {
+  const list = priceList();
+  const out = { cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0 };
+  for (const g of callsNow(from, to, list).groups) {
+    if (g.id !== taskId) continue;
+    out.cost += valueOf(g, priceIn(list, g.m));
+    for (const t of g.hi ? [g.lo, g.hi] : [g.lo]) {
+      out.input += t.i;
+      out.output += t.o;
+      out.cacheRead += t.cr;
+      out.cacheWrite += t.cw + t.c1;
+    }
+    out.calls += g.n;
+  }
+  return out;
+}
+
+/** The list price of a group (the same sum as `costOf` per call). */
+function valueOf(g: CallGroup, mp: ModelPrice | null): number {
+  if (!mp) return 0;
+  const at = (t: Tokens, p: Price) => (t.i * p.i) / 1e6 + (t.o * p.o) / 1e6 + (t.cr * p.cr) / 1e6 + (t.cw * p.cw + t.c1 * p.c1) / 1e6;
+  return g.hi ? at(g.lo, mp) + at(g.hi, mp.over ?? mp) : at(g.lo, mp);
+}
+
+/** Tests: forget every day read. */
+export function forgetLedger() {
+  dayFiles.clear();
 }
 
 // ---- categories ----
@@ -755,8 +1060,8 @@ type CostSplitOptions = {
   title?: (id: string) => string | undefined;
 };
 
-type UsageLocation = { t: number; p?: string; task?: string; s?: string; k?: UsageKind };
-
+/** Where a call or a fee lands: its day, person and chat (`idOf`). */
+type UsageLocation = { t: number; p?: string; id: string };
 /** Each person's tokens, per day and in the period: the same in both breakdowns (tokens are not dollars). */
 type TokenTally = { perDay: Map<string, Record<string, number>>; perPerson: Map<string, number> };
 // Reuse the report's UTC dates across calls, token counts and fee allocations.
@@ -801,7 +1106,7 @@ function breakdown(days: string[], o: CostSplitOptions, tokens: TokenTally) {
       const dayPeople = dailyPeople.get(key)!;
       dayPeople[who] = (dayPeople[who] ?? 0) + cost;
       people.set(who, (people.get(who) ?? 0) + cost);
-      const id = unassignedFee ? unassigned : row.task ?? (row.s ? `s:${row.s}` : `k:${row.k ?? 'task'}`);
+      const id = unassignedFee ? unassigned : row.id;
       const task = tasks.get(id) ?? { cost: 0, person: unassignedFee ? undefined : row.p };
       task.cost += cost;
       tasks.set(id, task);
@@ -833,8 +1138,15 @@ function breakdown(days: string[], o: CostSplitOptions, tokens: TokenTally) {
   };
 }
 
-/** Split API list prices and what was paid across the same report dimensions. */
+/** Split API list prices and what was paid across the same report dimensions, one call at a time (`costSplitOf` on
+ *  each row as a group of its own). */
 export function costSplit(rows: UsageRow[], fees: FeeLike[], o: CostSplitOptions): CostSplit {
+  const list = priceList();
+  return costSplitOf(rows.map((r) => callOf(r, list)), fees, o);
+}
+
+/** Split API list prices and what was paid across the same report dimensions, from the calls in groups (`loadCalls`). */
+export function costSplitOf(calls: CallGroup[], fees: FeeLike[], o: CostSplitOptions): CostSplit {
   const label = o.label ?? ((k: string) => k);
   const subs = new Map<string, number>();
   for (const f of fees) {
@@ -850,50 +1162,45 @@ export function costSplit(rows: UsageRow[], fees: FeeLike[], o: CostSplitOptions
   const tally = tokenTally(days);
   const list = breakdown(days, o, tally.t);
   const actual = breakdown(days, o, tally.t);
-  type PlanUsage = { row: UsageLocation; value: number; tokens: number };
+  type PlanUsage = { at: UsageLocation; value: number; tokens: number; calls: number };
   const usage = new Map<string, PlanUsage[]>();
-  const addUsage = (key: string, row: PlanUsage) => {
+  const addUsage = (key: string, item: PlanUsage) => {
     const group = usage.get(key);
-    if (group) group.push(row);
-    else usage.set(key, [row]);
+    if (group) group.push(item);
+    else usage.set(key, [item]);
   };
-  const groupOf = (kind: string, owner?: string) => JSON.stringify([kind, owner ?? null]);
+  const planOf = (kind: string, owner?: string) => `${kind}\u0000${owner ?? '\u0001'}`;
   const billedAccount = new Map<string, string>();
   for (const fee of fees) {
     if (!fee.id) continue;
     for (const id of fee.ids ?? [fee.id]) billedAccount.set(id, fee.id);
   }
-  // Resolve aliases once per model. The long-context tier still depends on each call.
+  // Resolve aliases once per model. The long-context tier is in each group (`hi`).
   const prices = new Map<string, ModelPrice | null>();
   const listPrices = priceList();
-  function valueOfCall(row: UsageRow) {
-    let model = prices.get(row.m);
-    if (model === undefined) {
-      model = priceIn(listPrices, row.m);
-      prices.set(row.m, model);
-    }
-    if (!model) return 0;
-    const c = costPartsAt(row, priceFor(model, row.i + row.cr + row.cw));
-    return c.input + c.output + c.cacheRead + c.cacheWrite;
-  }
-  for (const row of rows) {
-    const kind = providerOfRow(row);
+  const priceOf = (m: string) => {
+    let model = prices.get(m);
+    if (model === undefined) prices.set(m, (model = priceIn(listPrices, m)));
+    return model;
+  };
+  for (const g of calls) {
+    const kind = g.kind;
     const local = LOCAL_KINDS.has(kind);
-    const cost = local ? 0 : valueOfCall(row);
+    const cost = local ? 0 : valueOf(g, priceOf(g.m));
     const p = getP(kind);
-    p.calls++;
+    p.calls += g.n;
     p.value += cost;
-    list.add(row, kind, cost);
-    tally.add(row.t, row.p ?? 'unknown', tokensOf(row));
+    list.add(g, kind, cost);
+    tally.add(g.t, g.p ?? 'unknown', g.tokens);
     if (local) continue;
-    if (paidPerUse(row)) {
+    if (g.paid) {
       p.perUse += cost;
-      p.paidRows++;
-      actual.add(row, kind, cost);
+      p.paidRows += g.n;
+      actual.add(g, kind, cost);
     } else {
-      p.planRows++;
-      const key = (kind === 'claude' && row.a ? billedAccount.get(row.a) : undefined) ?? groupOf(kind, row.p);
-      addUsage(key, { row, value: cost, tokens: row.i + row.o + row.cr + row.cw });
+      p.planRows += g.n;
+      const key = (kind === 'claude' && g.a ? billedAccount.get(g.a) : undefined) ?? planOf(kind, g.p);
+      addUsage(key, { at: g, value: cost, tokens: g.tokens, calls: g.n });
     }
   }
   for (const row of o.antigravity ?? []) {
@@ -902,24 +1209,25 @@ export function costSplit(rows: UsageRow[], fees: FeeLike[], o: CostSplitOptions
     p.planRows++;
     p.calls++;
     p.value += cost;
-    list.add(row, 'antigravity', cost);
+    const at = { t: row.t, p: row.p, id: idOf(row) };
+    list.add(at, 'antigravity', cost);
     tally.add(row.t, row.p ?? 'unknown', row.antigravityTokens);
     // Keep actual plan fees allocated by measured tokens, independent of list-price estimates.
-    addUsage(groupOf('antigravity', row.p), { row, value: 0, tokens: row.antigravityTokens });
+    addUsage(planOf('antigravity', row.p), { at, value: 0, tokens: row.antigravityTokens, calls: 1 });
   }
   for (const fee of fees) {
     if (!fee.inPeriod) continue;
     const kind = VENDOR_KIND[fee.vendor ?? 'claude'] ?? fee.vendor ?? 'claude';
-    const group = (kind === 'claude' && fee.id ? usage.get(fee.id) : undefined) ?? usage.get(groupOf(kind, fee.owner));
+    const group = (kind === 'claude' && fee.id ? usage.get(fee.id) : undefined) ?? usage.get(planOf(kind, fee.owner));
     if (!group?.length) {
-      for (const day of days) actual.add({ t: Date.parse(day), p: fee.owner }, kind, fee.inPeriod / days.length, true);
+      for (const day of days) actual.add({ t: Date.parse(day), p: fee.owner, id: '' }, kind, fee.inPeriod / days.length, true);
       continue;
     }
     const value = group.reduce((sum, item) => sum + item.value, 0);
     const tokens = value ? 0 : group.reduce((sum, item) => sum + item.tokens, 0);
-    const weight = value || tokens || group.length;
+    const weight = value || tokens || group.reduce((sum, item) => sum + item.calls, 0);
     for (const item of group) {
-      actual.add(item.row, kind, fee.inPeriod * (value ? item.value : tokens ? item.tokens : 1) / weight);
+      actual.add(item.at, kind, fee.inPeriod * (value ? item.value : tokens ? item.tokens : item.calls) / weight);
     }
   }
   for (const k of subs.keys()) getP(k);

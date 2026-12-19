@@ -18,7 +18,7 @@ import { getPerson, isMultiplayer, listPeople } from '../people.ts';
 import { readKeyFor } from '../providers.ts';
 import { userName } from '../settings.ts';
 import { personZone } from '../cronzone.ts';
-import { categoryFor, classifyMissing, costSplit, loadLedgerRows, summarize, titleOf, unsortedTasks } from '../usagelog.ts';
+import { categoryFor, classifyMissing, costSplitOf, loadCalls, loadLedgerRows, summarize, titleOf, unsortedTasks, warmLedger } from '../usagelog.ts';
 
 const KEY = 'OPENROUTER_API_KEY';
 
@@ -210,10 +210,12 @@ export function register(router: Router) {
         deadline.abort();
       }
     }
-    const ledger = loadLedgerRows(from, to).filter((r) => all || (!!ctx.person && r.p === ctx.person));
-    const rows = ledger.filter((r) => 'm' in r);
+    // The calls in groups (usagelog.ts loadCalls): a cold start reads one day at a time and lets other requests through.
+    const mine = (p?: string) => all || (!!ctx.person && p === ctx.person);
+    const loaded = await loadCalls(from, to);
+    const calls = loaded.groups.filter((g) => mine(g.p));
+    const agTurns = loaded.antigravity.filter((r) => mine(r.p));
     const antigravity = { turns: 0, tokens: 0 };
-    const agTurns = ledger.filter((r): r is Extract<typeof r, { antigravityTokens: number }> => 'antigravityTokens' in r);
     for (const r of agTurns) {
       antigravity.turns++;
       antigravity.tokens += r.antigravityTokens;
@@ -224,7 +226,7 @@ export function register(router: Router) {
     const prices = Object.fromEntries(VENDORS.map((v) => [v, planPrices(v)])) as Record<(typeof VENDORS)[number], ReturnType<typeof planPrices>>;
     const picks = loadPicks(DATA_DIR);
     const fees: FeeRow[] = feeRows([...perSubscription(accounts, detected, picks), ...engines], detected, picks, Object.fromEntries(VENDORS.map((v) => [v, prices[v].plans])), span);
-    const split = costSplit(rows, fees, { from, to, antigravity: agTurns, label: (k) => KINDS[k as Kind]?.label ?? k, names, title: titleOf });
+    const split = costSplitOf(calls, fees, { from, to, antigravity: agTurns, label: (k) => KINDS[k as Kind]?.label ?? k, names, title: titleOf });
     const report = {
       ...split,
       from,
@@ -242,12 +244,15 @@ export function register(router: Router) {
       const perUse = split.providers.reduce((sum, p) => sum + p.perUse, 0);
       return jsonGz(req, res, 200, {
         ...report,
-        total: { cost: split.work, perUse, subscriptions, paid: subscriptions + perUse, calls: rows.length },
+        total: { cost: split.work, perUse, subscriptions, paid: subscriptions + perUse, calls: calls.reduce((n, g) => n + g.n, 0) },
         // Old apps: wait for the plans and say "Updating subscription costs…". plansLoading: the vendors not known yet.
         plansPending: loading.length > 0,
         plansLoading: loading,
       });
     }
+    // The full report (old clients) still reads every row.
+    await warmLedger(from, to);
+    const rows = loadLedgerRows(from, to).filter((r): r is Extract<typeof r, { m: string }> => 'm' in r && mine(r.p));
     void classifyMissing(unsortedTasks(rows), classifierKey(ctx.person));
     const zones = new Map<string, string | null>();
     const categories = new Map<string, ReturnType<typeof categoryFor>>();

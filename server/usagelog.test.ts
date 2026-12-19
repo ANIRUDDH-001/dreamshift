@@ -405,3 +405,116 @@ test('cold Bots usage yields between days and picks up changes during the read',
 test('the classifier answer: a brace in prose around the JSON still reads it', () => {
   assert.deepEqual(u.parseCategories('Grouped by {kind}:\n{"aaaaaaaa": "coding"}', ['aaaaaaaa']), { aaaaaaaa: 'coding' });
 });
+
+// Settings › AI cost reads the calls in groups per day (loadCalls) instead of every row: the same split to 1e-9.
+const close = (a: unknown, b: unknown, at = ''): void => {
+  if (typeof a === 'number' && typeof b === 'number') {
+    assert.ok(Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b)), `${at}: ${a} vs ${b}`);
+  } else if (a && b && typeof a === 'object' && typeof b === 'object') {
+    assert.deepEqual(Object.keys(a).sort(), Object.keys(b).sort(), at);
+    for (const k of Object.keys(a)) close((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${at}.${k}`);
+  } else assert.equal(a, b, at);
+};
+
+test('the calls in groups split exactly like every row on its own (generated ledger, whole and partial days)', async () => {
+  const { setPriceList, parseOpenRouter } = await import('./prices.ts');
+  setPriceList(parseOpenRouter({ data: [
+    { id: 'vendor/model', pricing: { prompt: '0.000002', completion: '0.000008', input_cache_read: '0.0000002', input_cache_write: '0.0000025', overrides: [{ min_prompt_tokens: 200_000, prompt: '0.000004', completion: '0.000016' }] } },
+    { id: 'openai/gpt-x', pricing: { prompt: '0.0000015', completion: '0.000006' } },
+  ] }));
+  try {
+    const first = Date.parse('2025-05-01T00:00:00Z');
+    let seed = 7;
+    const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) % n);
+    const people = ['alice', 'bob', undefined];
+    const kinds = [
+      { m: 'claude-opus-5-5', a: 'acct-1' }, { m: 'claude-opus-5-5', a: 'acct-2' }, { m: 'claude-sonnet-5' },
+      { m: 'vendor/model', v: 'openrouter' }, { m: 'gpt-x', v: 'codex' }, { m: 'gpt-x', v: 'codex', metered: true as const },
+      { m: 'llama-4', v: 'ollama' }, { m: 'vendor/model', v: 'anthropic' }, { m: 'mystery-model', v: 'custom' },
+    ];
+    const lines = new Map<string, string[]>();
+    for (let n = 0; n < 3000; n++) {
+      const t = first + rnd(4 * 86_400_000);
+      const big = rnd(5) === 0;
+      const cw = rnd(50_000);
+      const row = rnd(25) === 0
+        ? { t, p: people[rnd(3)], task: `t${rnd(6)}`, antigravityTokens: 1 + rnd(9000) }
+        : { t, p: people[rnd(3)], ...(rnd(4) ? { task: `t${rnd(6)}` } : rnd(2) ? { s: `sess${rnd(3)}` } : {}), k: (['task', 'workflow', 'taskdesk'] as const)[rnd(3)], ...kinds[rnd(kinds.length)], i: rnd(big ? 300_000 : 20_000), o: rnd(8000), cr: rnd(big ? 150_000 : 60_000), cw, ...(rnd(3) ? {} : { c1: rnd(cw + 5000) }) };
+      const day = new Date(t).toISOString().slice(0, 10);
+      lines.set(day, [...(lines.get(day) ?? []), JSON.stringify(row)]);
+    }
+    fs.mkdirSync(u.usageDir(), { recursive: true });
+    for (const [day, l] of lines) fs.writeFileSync(path.join(u.usageDir(), `${day}.jsonl`), l.join('\n') + '\n');
+    const fees = [
+      { id: 'acct-1', vendor: 'claude', owner: 'alice', inPeriod: 50 },
+      { vendor: 'claude', owner: 'bob', inPeriod: 30 },
+      { vendor: 'openai', owner: 'alice', inPeriod: 12 },
+      { vendor: 'google', owner: 'bob', inPeriod: 9 },
+      { vendor: 'openai', owner: 'nobody', inPeriod: 4 },
+    ];
+    for (const [from, to] of [[first, first + 4 * 86_400_000 - 1], [first + 30_000_000, first + 3 * 86_400_000 + 5_000_000]]) {
+      for (const pass of ['cold', 'warm', 'saved']) {
+        if (pass !== 'warm') u.forgetLedger();
+        const ledger = u.loadLedgerRows(from, to);
+        const rows = ledger.filter((r): r is import('./usagelog.ts').UsageRow => 'm' in r);
+        const antigravity = ledger.filter((r): r is import('./usagelog.ts').AntigravityTurn => 'antigravityTokens' in r);
+        u.forgetLedger();
+        if (pass === 'warm') await u.loadCalls(from, to);
+        const calls = await u.loadCalls(from, to);
+        assert.ok(calls.groups.length < rows.length / 2, 'calls of the same chat, model and day share a group');
+        assert.equal(calls.groups.reduce((n, g) => n + g.n, 0), rows.length);
+        const o = { from, to, label: (k: string) => k.toUpperCase(), title: (id: string) => (id === 't1' ? 'One' : undefined) };
+        close(u.costSplitOf(calls.groups, fees, { ...o, antigravity: calls.antigravity }), u.costSplit(rows, fees, { ...o, antigravity }), `${pass} ${from}`);
+      }
+    }
+    // A finished day keeps its groups on disk; they count only while the day file is the same.
+    assert.ok(fs.existsSync(path.join(u.usageDir(), 'groups', '2025-05-01.json')));
+  } finally {
+    setPriceList(null);
+  }
+});
+
+test('a day file read again: only appended bytes, a truncated or rewritten file from the start, saved groups checked', async () => {
+  const day = Date.parse('2025-06-01T00:00:00Z');
+  const file = path.join(u.usageDir(), '2025-06-01.jsonl');
+  const row = (t: number, o = 1) => JSON.stringify({ t, task: 'tail', k: 'task', m: 'test', i: 1, o, cr: 0, cw: 0 }) + '\n';
+  const outputs = () => u.loadRows(day, day + 86_400_000 - 1).map((r) => r.o);
+  const calls = async () => (await u.loadCalls(day, day + 86_400_000 - 1)).groups.reduce((n, g) => n + g.n, 0);
+  fs.mkdirSync(u.usageDir(), { recursive: true });
+  fs.writeFileSync(file, row(day) + row(day + 1));
+  u.forgetLedger();
+  assert.deepEqual(outputs(), [1, 1]);
+  assert.equal(await calls(), 2);
+  // Appended, with a torn last line: the full lines count, the torn one once it is whole.
+  fs.appendFileSync(file, row(day + 2, 2) + row(day + 3, 3).slice(0, 10));
+  assert.deepEqual(outputs(), [1, 1, 2]);
+  assert.equal(await calls(), 3);
+  fs.appendFileSync(file, row(day + 3, 3).slice(10));
+  assert.deepEqual(outputs(), [1, 1, 2, 3]);
+  assert.equal(await calls(), 4);
+  // Rewritten and longer (an import): read again from the start.
+  fs.writeFileSync(file, row(day, 9) + row(day + 1, 8) + row(day + 2, 7) + row(day + 3, 6) + row(day + 4, 5));
+  assert.deepEqual(outputs(), [9, 8, 7, 6, 5]);
+  assert.equal(await calls(), 5);
+  // Truncated.
+  fs.writeFileSync(file, row(day, 4));
+  assert.deepEqual(outputs(), [4]);
+  assert.equal(await calls(), 1);
+  // After a restart the saved groups stand in for the file while it is the same...
+  const saved = path.join(u.usageDir(), 'groups', '2025-06-01.json');
+  assert.ok(fs.existsSync(saved));
+  const edit = (change: (s: { v: number; groups: { n: number }[] }) => void) => {
+    const s = JSON.parse(fs.readFileSync(saved, 'utf8'));
+    change(s);
+    fs.writeFileSync(saved, JSON.stringify(s));
+    u.forgetLedger();
+  };
+  edit((s) => { s.groups[0].n = 7; });
+  assert.equal(await calls(), 7, 'read from the saved groups, not the rows');
+  // ...a changed file, or groups of another version, are read from the rows again.
+  fs.appendFileSync(file, row(day + 5));
+  u.forgetLedger();
+  assert.equal(await calls(), 2);
+  edit((s) => { s.v = -1; s.groups[0].n = 7; });
+  assert.equal(await calls(), 2);
+});
