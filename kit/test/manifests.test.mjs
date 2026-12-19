@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { AUTH_KINDS, CATEGORIES, EXACT_VERSION, builtinManifests, builtinRuns, catalogEntries, connectorFrom, currentEntry, fromRegistry, teamManifests, validateManifest } from '../lib/manifest.mjs'
+import { AUTH_KINDS, CATEGORIES, categoryOf, EXACT_VERSION, builtinManifests, builtinRuns, catalogEntries, connectorFrom, currentEntry, fromRegistry, teamManifests, validateManifest } from '../lib/manifest.mjs'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'td-manifests-'))
 
@@ -147,4 +147,16 @@ test('catalogEntries: built-ins with the names they are connected as', () => {
   assert.deepEqual(linear.connected.sort(), ['linear', 'linear-work'])
   assert.ok(entries.every(e => !('file' in e)))
   assert.deepEqual(entries.find(e => e.id === 'slack').connected, [])
+})
+
+test('fromRegistry: a readable title and a category for entries that name neither', () => {
+  const notion = fromRegistry({ name: 'com.notion/mcp', description: "Notion's official MCP server: search, read, and update your Notion workspace", version: '1.0.0', remotes: [{ type: 'streamable-http', url: 'https://mcp.notion.com/mcp' }] })
+  assert.equal(notion.title, 'Notion')
+  assert.equal(notion.category, 'work')
+  assert.equal(fromRegistry({ name: 'io.github.someone/figma-mcp-server', version: '1.0.0', remotes: [{ type: 'streamable-http', url: 'https://figma.example.com/mcp' }] }).title, 'Figma')
+  assert.equal(categoryOf('Stripe payments and invoices'), 'money')
+  assert.equal(categoryOf('Query your Postgres database'), 'data')
+  assert.equal(categoryOf('Deploy to Vercel'), 'cloud')
+  assert.equal(categoryOf('Something unrelated'), 'other')
+  for (const c of ['money', 'data', 'cloud', 'work', 'other']) assert.ok(CATEGORIES.includes(c))
 })

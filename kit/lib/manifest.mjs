@@ -414,6 +414,38 @@ export function registryId(registryName, title = '') {
   return slug(owner || registryName.split('/').pop() || registryName).slice(0, 80).replace(/-+$/, '') || 'connector'
 }
 
+/**
+ * A readable title for a registry entry without one: its name part without "mcp"/"server" words, in title case
+ * (com.example/figma-mcp-server → "Figma"); when nothing is left (com.notion/mcp), the publisher (→ "Notion").
+ */
+function titleOf(registryName) {
+  const part = registryName.split('/')[1] ?? ''
+  const words = slug(part).split('-').filter(w => w && !['mcp', 'server', 'remote'].includes(w))
+  const base = words.length ? words : [registryId(registryName)]
+  return base.join(' ').replace(/\b[a-z]/g, c => c.toUpperCase())
+}
+
+/**
+ * A registry entry's category from words in its title, name and description; the first that fits wins, else
+ * "other". Only a guess for the catalog's filter: a built-in or team manifest names its own.
+ */
+const CATEGORY_WORDS = [
+  ['money', /\b(payments?|invoices?|invoicing|accounting|bank(ing)?|stripe|paypal|finance|financial|expenses?|billing|crypto|wallet|ledger)\b/],
+  ['sales', /\b(crm|sales|leads?|hubspot|salesforce|pipedrive|marketing|email campaigns?|newsletter|ads|advertising|seo)\b/],
+  ['code', /\b(github|gitlab|bitbucket|git|code|coding|repository|repositories|pull requests?|ci|cd|devops|sentry|debug(ging)?|ide|npm|pypi|compiler|lint)\b/],
+  ['cloud', /\b(aws|azure|gcp|google cloud|cloudflare|vercel|netlify|kubernetes|k8s|docker|terraform|serverless|hosting|deploy(ments?)?|infrastructure|dns)\b/],
+  ['data', /\b(database|sql|postgres(ql)?|mysql|mongodb|redis|supabase|bigquery|snowflake|analytics|data warehouse|spreadsheets?|csv|metrics|vector)\b/],
+  ['tasks', /\b(tasks?|todos?|issues?|tickets?|projects?|jira|linear|asana|trello|clickup|kanban|sprints?)\b/],
+  ['design', /\b(design|figma|canva|images?|photos?|video|graphics|ui|ux|diagrams?|illustrations?)\b/],
+  ['web', /\b(browser|web search|search engine|scrap(e|ing|er)|crawl(er|ing)?|websites?|urls?|news|weather|maps?)\b/],
+  ['auto', /\b(automation|workflows?|zapier|n8n|make\.com|ifttt|integrations?|webhooks?)\b/],
+  ['work', /\b(email|mail|calendar|meetings?|notes?|docs?|documents?|notion|slack|teams|chat|messages?|drive|files?|wiki|knowledge)\b/],
+]
+export function categoryOf(text) {
+  const t = String(text).toLowerCase().replace(/[-_/.]+/g, ' ')
+  return CATEGORY_WORDS.find(([, re]) => re.test(t))?.[0] ?? 'other'
+}
+
 /** UPPER_CASE for a key or var name: "api-host" → API_HOST. */
 const up = s => {
   const x = String(s).toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '')
@@ -434,7 +466,7 @@ export function fromRegistry(serverJson, meta) {
   const server = serverJson?.server && !serverJson.name ? serverJson.server : serverJson
   if (!isObj(server) || typeof server.name !== 'string') throw new Error('fromRegistry: not a server.json')
   const name = server.name
-  const title = server.title || name.split('/')[1] || name
+  const title = server.title || titleOf(name)
   const id = registryId(name, server.title ?? '')
   const keys = new Map()
   const vars = new Map()
@@ -549,7 +581,7 @@ export function fromRegistry(serverJson, meta) {
     about: String(server.description ?? '').slice(0, 300),
     publisher,
     ...(icon ? { icon } : {}),
-    category: 'other',
+    category: categoryOf(`${title} ${name.split('/')[1] ?? ''} ${server.description ?? ''}`),
     registryName: name,
     server: s,
     auth: keys.size ? { kind: 'key', keys: [...keys.values()] } : { kind: s.url ? 'oauth' : 'none' },
