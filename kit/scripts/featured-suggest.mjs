@@ -1,12 +1,14 @@
 #!/usr/bin/env node
-// Suggests kit/featured.json (docs/connectors-catalog.md "Featured"): the most used MCP servers worldwide, strictly by
-// the catalog's own rule (lib/popularity.mjs: GitHub stars and package downloads, or the service's reach in the
-// Majestic Million, one reach per domain), over GitHub's MCP Registry and our setups. The featured list is its top 10
-// as it is, developer tools included, never a pick because we use it; left out only what Dreamshift cannot add
-// (unsupported) and a server a setup replaces (the setup stands for it). Needs the network; not a test.
+// Prints the ranking kit/featured.json is made from (docs/connectors-catalog.md "Featured"): the entries with real MCP
+// usage (lib/popularity.mjs `featuredEligible`: at least 100 stars or 10,000 downloads a month of their own repository
+// or package, or a remote vendor server without either that GitHub's MCP Registry lists), ranked by the service's
+// reach (its domain's rank in the Majestic Million, one reach per domain), ties by usage. Over GitHub's MCP Registry
+// and our setups; a server a setup replaces is that setup, one Dreamshift cannot run is left out. Write its top 15 into
+// kit/featured.json in this order: the service shows the first 10 that can run for the person. Needs the network.
+// Registry names here are GitHub's; check that each item is the official name (the catalog matches by repository too).
 //   node kit/scripts/featured-suggest.mjs [--top 40] [--no-pypi]
 import { builtinManifests, sameServer } from '../lib/manifest.mjs'
-import { oneReachPerDomain, packageKey, popularityOf, rankOf, repoKey, trustedDomain } from '../lib/popularity.mjs'
+import { byReach, featuredEligible, oneReachPerDomain, packageKey, popularityOf, rankOf, repoKey, trustedDomain } from '../lib/popularity.mjs'
 import { domainRanks, downloads, githubList, repoStars } from './registries.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -33,21 +35,23 @@ const rows = []
 for (const g of gh) {
   const d = Math.max(0, ...g.packages.map(k => dl.get(k) ?? 0)) || null
   const r = rankOf(trustedDomain({ source: 'github', registryName: g.name }), x => ranks.get(x))
-  rows.push({ item: g.name, title: g.displayName ?? g.name, prefer: 1, parts: popularityOf({ stars: g.stars, downloads: d, domain: r?.domain, rank: r?.rank }) })
+  const own = !!(g.manifest.repository || g.manifest.server?.package)
+  rows.push({ item: g.name, title: g.displayName ?? g.name, prefer: 1, github: true, remote: !!g.manifest.server?.url, own, parts: popularityOf({ stars: g.stars, downloads: d, domain: r?.domain, rank: r?.rank }) })
 }
 for (const m of setups) {
   const repo = repoKey(m.repository)
   const stars = replacedBy.get(m.id)?.stars ?? (repo ? (byRepo.get(repo)?.stars ?? (await repoStars(repo))) : null)
   const k = packageKey(m.server.package)
   const r = rankOf(trustedDomain(m), x => ranks.get(x))
-  rows.push({ item: m.id, title: `${m.title} (setup)`, prefer: 2, parts: popularityOf({ stars, downloads: k ? dl.get(k) : null, domain: r?.domain, rank: r?.rank }) })
+  rows.push({ item: m.id, title: `${m.title} (setup)`, prefer: 2, github: false, remote: !!m.server?.url, own: !!(repo || k), parts: popularityOf({ stars, downloads: k ? dl.get(k) : null, domain: r?.domain, rank: r?.rank }) })
 }
-oneReachPerDomain(rows).forEach((parts, i) => Object.assign(rows[i], parts))
+oneReachPerDomain(rows).forEach((parts, i) => Object.assign(rows[i], { parts }, parts))
 console.error(`GitHub's list: ${list.length} servers, ${(list.bytes / 1e6).toFixed(1)} MB; ${ranks.size} domain ranks`)
 const featured = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'featured.json'), 'utf8')).featured
-rows.sort((a, b) => b.popularity - a.popularity || b.usage - a.usage || a.item.localeCompare(b.item))
+const ranked = rows.filter(r => r.reach > 0 && featuredEligible(r)).sort((a, b) => byReach(a, b) || a.item.localeCompare(b.item))
 console.log(`${'#'.padStart(3)}  ${'item'.padEnd(46)} pop    usage  reach  stars   downloads/mo  domain#rank`)
-rows.slice(0, top).forEach((r, i) =>
+ranked.slice(0, top).forEach((r, i) =>
   console.log(`${String(i + 1).padStart(3)}${featured.includes(r.item) ? '*' : ' '} ${r.item.padEnd(46)} ${r.popularity.toFixed(3)}  ${r.usage.toFixed(3)}  ${r.reach.toFixed(3)}  ${String(r.stars ?? '-').padStart(6)}  ${String(r.downloads ?? '-').padStart(12)}  ${r.domain ? `${r.domain}#${r.rank}` : ''}`),
 )
 console.log('\n* already in kit/featured.json')
+console.log(JSON.stringify(ranked.slice(0, 15).map(r => r.item)))

@@ -53,7 +53,8 @@ files, never from a registry entry:
 
 Other `_meta` fields: `auth` (`{ "kind": "oauth-app", "help", "url" }` or `{ "kind": "account", "provider": "google" |
 "microsoft" | "github" }`), `accounts` (several accounts, `{ "env": NAME }` pins the address), `thisMachine` (our setups
-only: drives this computer, never moves to a gateway; the command and its arguments), `requires`, `note`, and for
+only: drives this computer, never moves to a gateway; the command and its arguments), `platforms` (with `thisMachine`:
+the computers it runs on, `darwin`, `linux`, `win32`; without it every one), `requires`, `note`, and for
 `why: "more-power"` the registry entry it beats, `beats` (or `null`).
 
 An `{UPPER_SNAKE}` variable of our setups and team files is the key's name in the vault as it is (a registry entry's
@@ -138,11 +139,23 @@ The Majestic Million is published by Majestic-12 Ltd under
 
 ## Featured
 
-`kit/featured.json` is an ordered list of registry names and setup ids. The rule (also in the file): the 10 most used
-MCP servers worldwide, strictly by the catalog's popularity (after one reach per domain), developer tools included;
-never a pick because we use it ourselves. Left out only what Dreamshift cannot add (`unsupported`) and a server a setup
-replaces (the setup stands in its place). `node kit/scripts/featured-suggest.mjs` prints the top by the same rule. The catalog sends featured entries in that order; a registry name a setup replaces is that setup, an item
-that is not there (yet) is skipped. `kit/test/featured.test.mjs` refuses repeats and malformed items.
+`kit/featured.json` is an ordered list of registry names and setup ids, ranked by the service's reach. The rule (also
+in the file):
+
+- **Eligible**: entries with real MCP usage, at least 100 GitHub stars or 10,000 downloads a month of their own
+  repository or package (a setup through its own repository or package, `FEATURED_FLOOR` in `kit/lib/popularity.mjs`).
+  A remote vendor server with neither of its own qualifies when GitHub's MCP Registry lists it.
+- **Order**: the reach of the service behind it (its domain's rank in the Majestic Million, one reach per domain, see
+  Popularity), ties by usage. Never a pick because we use it ourselves; a server a setup replaces is that setup.
+- **Length**: the file holds the top 15. The service shows the first 10 (`FEATURED_SIZE`) that can run for the person:
+  an `unsupported` entry, or a `thisMachine` setup whose `platforms` leave out the computer the person's connectors run
+  on (the service's own: a Mac, Windows or Linux computer, or the server), is skipped and the next one comes up. The
+  phones' "Connect a service" list does the same.
+
+`node kit/scripts/featured-suggest.mjs` prints this ranking from the live data. The catalog sends featured entries in
+the file's order; a registry name a setup replaces is that setup, an item that is not there (yet) is skipped.
+`kit/test/featured.test.mjs` refuses repeats and malformed items. Only `featured` follows this rule: the main list keeps
+its order by popularity.
 
 ## The catalog API
 

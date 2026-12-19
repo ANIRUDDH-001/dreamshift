@@ -46,6 +46,8 @@ export type Manifest = {
   vars?: { name: string; label?: string; help?: string; required?: boolean; default?: string | null }[];
   accounts?: boolean;
   thisMachine?: boolean;
+  /** A thisMachine setup's computers (Node's process.platform names); without it, every one. */
+  platforms?: string[];
   tools?: unknown;
   note?: string;
   /** Our setups: why the setup exists (kit/connectors/README.md). */

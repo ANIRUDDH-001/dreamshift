@@ -11,3 +11,6 @@ export function sameServer(a: { server?: Manifest['server'] } | null | undefined
 export function titleOf(registryName: string): string;
 /** Each setup's local command line, [command, ...args] (server/computerimport.ts). */
 export function builtinRuns(opts?: { dir?: string }): string[][];
+export const PLATFORMS: string[];
+/** Whether a manifest can run where the person's connectors run: never `unsupported`, a `thisMachine` setup only on its `platforms`. */
+export function runsOn(m: { unsupported?: unknown; thisMachine?: boolean; platforms?: string[] } | null | undefined, platform?: string): boolean;

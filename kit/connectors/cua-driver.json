@@ -15,6 +15,9 @@
       "reason": "Drives native Mac apps through CuaDriver.app on this computer; never moves to a gateway",
       "category": "other",
       "serviceDomain": "trycua.com",
+      "platforms": [
+        "darwin"
+      ],
       "thisMachine": {
         "command": "cua-driver",
         "args": [

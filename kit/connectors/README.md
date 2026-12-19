@@ -7,7 +7,8 @@ ranked up for being ours: it takes the popularity of its server and service like
 
 What the standard cannot say goes under `_meta["dev.dreamshift/connector"]`: `category`, `auth` (`oauth-app` with step
 `help` and `url`, or `account` with its `provider`), `keys` (label, key page `url`, `shared`), `accounts`,
-`thisMachine`, `requires`, `note`, `serviceDomain`, and why the setup exists.
+`thisMachine`, `platforms` (the computers a `thisMachine` setup runs on: `darwin`, `linux`, `win32`), `requires`, `note`,
+`serviceDomain`, and why the setup exists.
 
 ## Checklist for adding or keeping a setup
 

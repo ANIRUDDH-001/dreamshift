@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { validate } from './fixtures/jsonschema.mjs'
-import { AUTH_KINDS, BUILTIN_ICONS, CATEGORIES, META, NAMESPACE, SCHEMA, WHY, builtinManifests, builtinRuns, catalogEntries, categoryOf, checkServerJson, connectorFrom, currentEntry, EXACT_VERSION, fromRegistry, sameServer, teamManifests } from '../lib/manifest.mjs'
+import { AUTH_KINDS, BUILTIN_ICONS, CATEGORIES, META, NAMESPACE, SCHEMA, WHY, builtinManifests, builtinRuns, catalogEntries, categoryOf, checkServerJson, connectorFrom, currentEntry, EXACT_VERSION, fromRegistry, runsOn, sameServer, teamManifests } from '../lib/manifest.mjs'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'td-manifests-'))
 const DIR = path.resolve(import.meta.dirname, '..', 'connectors')
@@ -80,6 +80,23 @@ test('key names people already stored stay the same', () => {
   const cua = connectorFrom(builtinManifests().find(m => m.id === 'cua-driver'))
   assert.deepEqual([cua.c.command, cua.c.args, cua.c.thisMachine], ['cua-driver', ['mcp'], true])
   assert.ok(cua.c.launchArgs.start.includes('--no-overlay'))
+})
+
+test('platforms: a thisMachine setup names the computers it runs on; runsOn leaves out the others and unsupported entries', () => {
+  const cua = builtinManifests().find(m => m.id === 'cua-driver')
+  assert.deepEqual(cua.platforms, ['darwin'])
+  assert.deepEqual([runsOn(cua, 'darwin'), runsOn(cua, 'linux'), runsOn(cua, 'win32')], [true, false, false])
+  const chrome = builtinManifests().find(m => m.id === 'chrome-devtools')
+  assert.ok(chrome.thisMachine && !chrome.platforms && runsOn(chrome, 'linux'), 'no platforms: every computer')
+  assert.equal(runsOn({ unsupported: 'oci' }, 'linux'), false)
+  assert.equal(runsOn({ platforms: ['darwin'] }, 'linux'), true, 'platforms count only with thisMachine')
+  const j = JSON.parse(fs.readFileSync(path.join(DIR, 'cua-driver.json'), 'utf8'))
+  const bad = platforms => ({ ...j, _meta: { [META]: { ...j._meta[META], platforms } } })
+  assert.match(checkServerJson(bad(['macos']), { origin: 'builtin', file: 'cua-driver.json' }).join(' '), /_meta\.platforms: some of darwin, linux, win32/)
+  assert.match(checkServerJson(bad([]), { origin: 'builtin', file: 'cua-driver.json' }).join(' '), /_meta\.platforms/)
+  const slack = JSON.parse(fs.readFileSync(path.join(DIR, 'slack.json'), 'utf8'))
+  slack._meta[META].platforms = ['darwin']
+  assert.match(checkServerJson(slack, { origin: 'builtin', file: 'slack.json' }).join(' '), /_meta\.platforms: only Dreamshift setups that run on this computer/)
 })
 
 test('a registry entry keeps prefixed key names; ours and a team file use UPPER_SNAKE names as they are', () => {

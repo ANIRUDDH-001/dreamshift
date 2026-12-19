@@ -170,3 +170,21 @@ export function oneReachPerDomain(items) {
     return { ...it.parts, reach: 0, popularity: it.parts.usage }
   })
 }
+
+/** Featured (kit/featured.json): real MCP usage is at least this many stars or monthly downloads. */
+export const FEATURED_FLOOR = { stars: 100, downloads: 10_000 }
+/** How many entries Featured shows. */
+export const FEATURED_SIZE = 10
+
+/**
+ * Whether an entry can be featured: real MCP usage, its own repository's stars or its package's monthly downloads at
+ * the floor (a setup through its own repository or package); or a remote vendor server with neither of its own that
+ * GitHub's MCP Registry lists. `entry`: { parts, github (GitHub lists it), remote, own (a repository or package of its own) }.
+ */
+export function featuredEligible({ parts, github = false, remote = false, own = true }) {
+  if ((parts.stars ?? 0) >= FEATURED_FLOOR.stars || (parts.downloads ?? 0) >= FEATURED_FLOOR.downloads) return true
+  return github && remote && !own
+}
+
+/** Featured's order: the service's reach (one reach per domain), ties by usage. */
+export const byReach = (a, b) => b.parts.reach - a.parts.reach || b.parts.usage - a.parts.usage

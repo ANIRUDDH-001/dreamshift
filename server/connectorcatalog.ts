@@ -16,13 +16,14 @@
 // registry name a team file names) is left out, and so are entries Dreamshift cannot run (`unsupported`).
 // Facets count the entries that match `q` and the other two filters (a picked source still shows the counts of the
 // others); `facets.source` always has dreamshift, team, github and registry. `featured`: kit/featured.json in its
-// order, each item a setup id or a registry name (one a setup replaces is that setup); an item that is not there is
-// skipped.
+// order, each item a setup id or a registry name (one a setup replaces is that setup), the first 10 that are there and
+// can run for this person (a setup for another computer, `platforms`, is skipped and the next one comes up).
 import { score } from '../web/search.ts';
 import { iconPath } from './connectoricons.ts';
 import type { Manifest } from './connectorindex.ts';
 import { bareUrl, type GithubEntry } from './connectorgithub.ts';
-import { hostOf, oneReachPerDomain, packageKey, popularityOf, rankOf, repoKey, trustedDomain, type Parts, type PopularityLookup } from './connectorpopularity.ts';
+import { runsOn } from '../kit/lib/manifest.mjs';
+import { FEATURED_SIZE, hostOf, oneReachPerDomain, packageKey, popularityOf, rankOf, repoKey, trustedDomain, type Parts, type PopularityLookup } from './connectorpopularity.ts';
 
 export const PAGE_SIZE = 50;
 export const SOURCES = ['dreamshift', 'team', 'github', 'registry'] as const;
@@ -74,10 +75,28 @@ export type CatalogAnswer = {
   indexing: boolean;
 };
 
-export type Row = { e: CatalogEntry; kind: string; category: string; fields: string[]; parts: Parts; outside: boolean; pkg: string | null };
+export type Row = {
+  e: CatalogEntry;
+  kind: string;
+  category: string;
+  fields: string[];
+  parts: Parts;
+  outside: boolean;
+  pkg: string | null;
+  /** It can run for this person (kit/lib/manifest.mjs `runsOn`): Featured leaves it out otherwise. */
+  here: boolean;
+};
 /** The rows of every entry, built once per input (the route keeps them while nothing changed). */
 export type Catalog = { rows: Row[]; find: (item: string) => Row | undefined };
-export type CatalogInputs = { kit: KitEntry[]; registry: Manifest[]; mine?: MyConnector[]; github?: GithubEntry[]; pop?: PopularityLookup | null };
+export type CatalogInputs = {
+  kit: KitEntry[];
+  registry: Manifest[];
+  mine?: MyConnector[];
+  github?: GithubEntry[];
+  pop?: PopularityLookup | null;
+  /** Where the person's connectors run (Node's process.platform; the service's own computer). */
+  platform?: string;
+};
 
 const list = (v: string | undefined) =>
   (v ?? '')
@@ -163,7 +182,7 @@ const keysOf = (m: Manifest) => {
 };
 
 /** Every row of the catalog. */
-export function catalogRows({ kit, registry, mine = [], github = [], pop = null }: CatalogInputs): Catalog {
+export function catalogRows({ kit, registry, mine = [], github = [], pop = null, platform = process.platform }: CatalogInputs): Catalog {
   const gh = githubMaps(github);
   const rows: Row[] = [];
   const byItem = new Map<string, Row>();
@@ -176,7 +195,16 @@ export function catalogRows({ kit, registry, mine = [], github = [], pop = null 
   };
   const rowOf = (m: Manifest, source: CatalogEntry['source'], connected: string[], g: GithubEntry | undefined, parts: Parts): Row => {
     const e = entryOf(m, source, connected, g, parts);
-    return { e, kind: e.auth.kind, category: e.category, fields: [e.title, e.name, e.id, e.publisher?.name ?? '', e.publisher?.domain ?? '', e.about], parts, outside: source === 'registry', pkg: packageKey(m.server?.package) };
+    return {
+      e,
+      kind: e.auth.kind,
+      category: e.category,
+      fields: [e.title, e.name, e.id, e.publisher?.name ?? '', e.publisher?.domain ?? '', e.about],
+      parts,
+      outside: source === 'registry',
+      pkg: packageKey(m.server?.package),
+      here: runsOn(m, platform),
+    };
   };
 
   // Setups and team entries first: what they replace in the registry is left out there.
@@ -350,10 +378,12 @@ export function catalogPage(c: Catalog, query: CatalogQuery, indexing: boolean, 
           .map((item) => c.find(item))
           .filter((r): r is Row => {
             // An item a source filter leaves out is left out here too; registry-only items stay (they were picked).
-            if (!r || seen.has(r) || (sources.length && !sources.includes(r.e.source)) || !kindOk(r) || !categoryOk(r)) return false;
+            // One that cannot run for this person (a setup for another computer) is left out: the next one comes up.
+            if (!r || !r.here || seen.has(r) || (sources.length && !sources.includes(r.e.source)) || !kindOk(r) || !categoryOk(r)) return false;
             seen.add(r);
             return true;
           })
+          .slice(0, FEATURED_SIZE)
           .map((r) => r.e)
       : [];
   return {

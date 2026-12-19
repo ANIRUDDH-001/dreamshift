@@ -6,7 +6,8 @@
 // setups runs as well (same address or package) is that setup. An item the index does not have yet is left out.
 import fs from 'node:fs';
 import path from 'node:path';
-import { builtinManifests, sameServer } from '../kit/lib/manifest.mjs';
+import { builtinManifests, runsOn, sameServer } from '../kit/lib/manifest.mjs';
+import { FEATURED_SIZE } from '../kit/lib/popularity.mjs';
 import { connectorIndex, type Manifest } from './connectorindex.ts';
 import { ROOT } from './routes/router.ts';
 
@@ -16,6 +17,10 @@ export type How = 'login' | 'key' | 'app' | 'account' | 'none';
 export type Pick = { id: string; title: string; about: string; how: How; add: string };
 
 let featuredItems: string[] | null = null;
+/** Tests: another featured list (null reads kit/featured.json again). */
+export function setFeatured(items: string[] | null) {
+  featuredItems = items;
+}
 /** kit/featured.json's items, read once (a broken file is no featured row, never an error). */
 export function featured(): string[] {
   if (featuredItems) return featuredItems;
@@ -53,23 +58,34 @@ export function setupPicks(): Pick[] {
   return builtinManifests().map((m) => pickOf(m, m.id));
 }
 
-/** A featured item, a setup's id or a registry name as a pick (a registry entry a setup runs as well is the setup). */
-export function pickFor(item: string): Pick | null {
+/** The manifest behind a featured item, a setup's id or a registry name (a registry entry a setup runs as well is the
+ *  setup), and what `add` takes for it. */
+function manifestFor(item: string): { m: Manifest; add: string } | null {
   const setups = builtinManifests();
   const own = setups.find((m) => m.id === item);
-  if (own) return pickOf(own, own.id);
+  if (own) return { m: own, add: own.id };
   const entry = connectorIndex().get(item);
   if (!entry || entry.unsupported) return null;
   const same = setups.find((m) => sameServer(m, entry));
-  return same ? pickOf(same, same.id) : pickOf(entry, item);
+  return same ? { m: same, add: same.id } : { m: entry, add: item };
 }
 
-/** kit/featured.json's items as picks, in its order, each once. */
-export function featuredPicks(): Pick[] {
+/** A featured item, a setup's id or a registry name as a pick. */
+export function pickFor(item: string): Pick | null {
+  const f = manifestFor(item);
+  return f ? pickOf(f.m, f.add) : null;
+}
+
+/** kit/featured.json's items as picks, in its order, each once: the first 10 that can run where the person's
+ *  connectors run (`platform`; a setup for another computer is skipped and the next one comes up). */
+export function featuredPicks(platform: string = process.platform): Pick[] {
   const out: Pick[] = [];
   for (const item of featured()) {
-    const p = pickFor(item);
-    if (p && !out.some((x) => x.add === p.add)) out.push(p);
+    if (out.length >= FEATURED_SIZE) break;
+    const f = manifestFor(item);
+    if (!f || !runsOn(f.m, platform)) continue;
+    const p = pickOf(f.m, f.add);
+    if (!out.some((x) => x.add === p.add)) out.push(p);
   }
   return out;
 }

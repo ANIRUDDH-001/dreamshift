@@ -9,7 +9,8 @@ const KIT = path.resolve(import.meta.dirname, '..')
 
 test('featured.json: a list of setup ids and registry names, no duplicates, no setup that is not there', () => {
   const j = JSON.parse(fs.readFileSync(path.join(KIT, 'featured.json'), 'utf8'))
-  assert.match(j.$comment, /most used/)
+  assert.match(j.$comment, /real MCP usage/)
+  assert.match(j.$comment, /reach/)
   assert.ok(Array.isArray(j.featured) && j.featured.length >= 5 && j.featured.length <= 20)
   assert.equal(new Set(j.featured).size, j.featured.length, 'duplicates')
   const setups = fs.readdirSync(path.join(KIT, 'connectors')).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5))

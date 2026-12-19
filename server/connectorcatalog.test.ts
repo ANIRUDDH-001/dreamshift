@@ -249,6 +249,19 @@ test('popularity: usage from stars or downloads, reach from a trusted domain; th
   assert.equal(trustedDomain({ source: 'team', websiteUrl: 'https://crm.example.com/x' }), 'crm.example.com');
 });
 
+test('featured: the first 10 items that can run here; a setup for another computer is skipped and the next one comes up', () => {
+  const setup = (id: string, o: Partial<KitEntry> = {}): KitEntry => ({ id, title: id, registryName: `dev.dreamshift/${id}`, source: 'dreamshift', auth: { kind: 'none' }, ...o });
+  const many = Array.from({ length: 11 }, (_, i) => setup(`s${i + 1}`));
+  const macOnly = setup('mac-only', { thisMachine: true, platforms: ['darwin'], server: { transport: 'stdio', command: 'mac-only' } });
+  const items = ['mac-only', ...many.map((m) => m.id), 'com.example/docker-only'];
+  const on = (platform: string) => catalogPage(catalogRows({ kit: [macOnly, ...many], registry: [reg('com.example/docker-only', { unsupported: 'oci' })], platform }), {}, false, items).featured.map((e) => e.id);
+  assert.deepEqual(on('linux'), ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10']);
+  assert.deepEqual(on('darwin'), ['mac-only', 's1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9']);
+  // The main list keeps it (only featured leaves it out).
+  const c = catalogRows({ kit: [macOnly, ...many], registry: [], platform: 'linux' });
+  assert.ok(catalogPage(c, {}, false, items).entries.some((e) => e.id === 'mac-only'));
+});
+
 test('one reach per domain: only the most used entry of a service keeps it, a setup on a tie; the others rank by usage', () => {
   const google = kit[1];
   const zeta: KitEntry = { id: 'zeta-setup', title: 'Zeta setup', about: 'z', category: 'data', registryName: 'dev.dreamshift/zeta', serviceDomain: 'zeta.com', server: { transport: 'http', url: 'https://mcp.zeta.example/mcp' }, auth: { kind: 'oauth' }, source: 'dreamshift' };
@@ -435,8 +448,9 @@ test('kit/featured.json resolves: every item is a setup or a registry name, no r
     kit: setups.map((id) => ({ id, title: id, registryName: `dev.dreamshift/${id}`, source: 'dreamshift', auth: { kind: 'none' } })),
     registry: items.filter((x) => x.includes('/')).map((x) => reg(x)),
   });
+  for (const item of items) assert.ok(c.find(item), `${item} resolves`);
   const p = catalogPage(c, {}, false, items);
-  assert.equal(p.featured.length, items.length);
+  assert.equal(p.featured.length, Math.min(items.length, 10));
 });
 
 // --- The index ---------------------------------------------------------------------------------------------------

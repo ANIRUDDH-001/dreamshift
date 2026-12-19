@@ -7,7 +7,7 @@
 //   registry    an MCP Registry entry (registry.modelcontextprotocol.io, a team registry)
 // What the standard cannot say lives under _meta["dev.dreamshift/connector"] (META), read only for our setups and team
 // files, never for a registry entry: category, auth (oauth-app, account + provider, step help), key labels and key
-// pages, accounts, thisMachine, requires, note, serviceDomain, and for our setups why/reason/beats.
+// pages, accounts, thisMachine, platforms, requires, note, serviceDomain, and for our setups why/reason/beats.
 import fs from 'node:fs'
 import path from 'node:path'
 import { CONFIG_DIR, KIT, readJson, slug } from './util.mjs'
@@ -32,7 +32,9 @@ const ID = /^[a-z0-9][a-z0-9-]{0,79}$/
 const UPPER = /^[A-Z][A-Z0-9_]*$/
 /** {NAME}s that are no key or value: filled in by the kit itself (lib/util.mjs fill). Only in our setups. */
 const BUILTIN_PLACEHOLDERS = ['HOME', 'TASKDESK_KIT_HOME']
-const META_FIELDS = ['category', 'auth', 'keys', 'accounts', 'thisMachine', 'requires', 'note', 'serviceDomain', 'why', 'reason', 'beats']
+const META_FIELDS = ['category', 'auth', 'keys', 'accounts', 'thisMachine', 'platforms', 'requires', 'note', 'serviceDomain', 'why', 'reason', 'beats']
+/** The computers a `thisMachine` setup runs on (Node's `process.platform`); without the field, every one. */
+export const PLATFORMS = ['darwin', 'linux', 'win32']
 
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x)
 const strings = x => Array.isArray(x) && x.every(s => typeof s === 'string')
@@ -98,6 +100,10 @@ export function checkServerJson(j, { origin = 'team', file } = {}) {
         else if (t !== true && !(isObj(t) && typeof t.command === 'string' && /^[A-Za-z0-9._-]+$/.test(t.command) && (t.args === undefined || strings(t.args)) && (t.env === undefined || (isObj(t.env) && Object.values(t.env).every(v => typeof v === 'string'))) && (t.launchArgs === undefined || (isObj(t.launchArgs) && Object.values(t.launchArgs).every(strings)))))
           no('_meta.thisMachine: true, or { command, args, env, launchArgs } for a program on this computer')
         if (isObj(t) && (j.remotes?.length || j.packages?.length)) no('_meta.thisMachine.command: only for a server.json without remotes and packages')
+      }
+      if (meta.platforms !== undefined) {
+        if (origin !== 'builtin' || meta.thisMachine === undefined) no('_meta.platforms: only Dreamshift setups that run on this computer (thisMachine)')
+        else if (!strings(meta.platforms) || !meta.platforms.length || !meta.platforms.every(x => PLATFORMS.includes(x))) no(`_meta.platforms: some of ${PLATFORMS.join(', ')}`)
       }
       if (meta.requires !== undefined && !strings(meta.requires)) no('_meta.requires: a list of commands')
       if (meta.note !== undefined && typeof meta.note !== 'string') no('_meta.note: text')
@@ -613,6 +619,7 @@ export function fromRegistry(serverJson, opts = {}) {
     ...(meta.accounts ? { accounts: true } : {}),
     ...(isObj(meta.accounts) && UPPER.test(meta.accounts.env ?? '') ? { account: { env: meta.accounts.env } } : {}),
     ...(thisMachine ? { thisMachine: true } : {}),
+    ...(thisMachine && strings(meta.platforms) && meta.platforms.length ? { platforms: meta.platforms.filter(x => PLATFORMS.includes(x)) } : {}),
     ...(strings(meta.requires) && meta.requires.length ? { requires: [...meta.requires] } : {}),
     ...(typeof meta.note === 'string' ? { note: meta.note } : {}),
     ...(origin === 'builtin' && WHY.includes(meta.why) ? { setup: { why: meta.why, reason: String(meta.reason ?? ''), ...(meta.why === 'more-power' ? { beats: meta.beats ?? null } : {}) } } : {}),
@@ -638,4 +645,11 @@ export function sameServer(a, b) {
   const pa = a?.server?.package
   const pb = b?.server?.package
   return !!pa?.name && !!pb?.name && pa.type === pb.type && pa.name === pb.name
+}
+
+/** Whether a manifest can run for a person whose connectors run on `platform` (Node's `process.platform`): never an
+ *  `unsupported` one, and a `thisMachine` setup only on the platforms it names. */
+export function runsOn(m, platform = process.platform) {
+  if (!m || m.unsupported) return false
+  return !m.thisMachine || !Array.isArray(m.platforms) || !m.platforms.length || m.platforms.includes(platform)
 }
