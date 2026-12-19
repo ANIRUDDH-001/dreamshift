@@ -140,7 +140,7 @@ import { vaultAction } from "./PasswordVaults.tsx";
 import { LiveAccesses, endLive, useLiveAccesses } from "./LiveAccess.tsx";
 import { liveLine, liveName } from "./liveaccess.ts";
 import { SETUP_ITEMS_EVENT, progress, setupBoxShown, showSetup } from "./setupItems.ts";
-import { connectPrompt, type BriefEntry } from "./connectorCatalog.ts";
+import type { BriefEntry } from "./connectorBrowse.ts";
 import { NEW_TODO, TODOS_EVENT, YourTodos } from "./Todos.tsx";
 import { DONE_WINDOWS, GROUPINGS, ORDER_FIELDS, TODOS_DISPLAY, TODOS_GROUP, TODOS_ORDER, TODOS_WHO, WHO } from "./issues.ts";
 import { FolderPick, SideSort } from "./SideSort.tsx";
@@ -170,6 +170,7 @@ import { builderPrompt } from "./botdir.ts";
 import { emptyNav, visit as navVisit, step as navStep, canBack as navCanBack, canForward as navCanForward, type NavStack } from "./navstack.ts";
 import { parseRoute, routeHash, sameRoute, settingsSection, type Route } from "./route.ts";
 import { catalogEntries, hitWhere, searchSettings, settingsRows } from "./settingssearch.ts";
+import { useCatalogPage } from "./catalogstore.ts";
 import { PRIVACY_URL, webSettingsSections } from "./settingstree.ts";
 import { BrowserNotify, WebPushKinds, WebPushRow, LinkWhere, NameField, ProfilePictureField, Settings, SetAdvanced, SetGroup, SetRow, SetSwitch, SetTitle, SubpageRow, type SettingsId, type SettingsSection } from "./Settings.tsx";
 import { closePageForTerm, reopenPageForTerm } from "./termsettings.ts";
@@ -471,6 +472,8 @@ export function App() {
     return TABS.some((t) => t.id === v) ? (v as View) : "input";
   });
   const [palette, setPalette] = useState(false);
+  // ⌘K finds the catalog's services as settings rows ("linear"), read once the palette opens (catalogstore.ts).
+  const catalogServices = useCatalogPage(palette).entries;
   const [settingJump, setSettingJump] = useState<{ find: string; at: number } | null>(null);
   const [remind, setRemind] = useState(false);
   const [account, setAccount] = useState<AccountInfo | null>(null);
@@ -7298,9 +7301,11 @@ export function App() {
   );
   // A task that connects one service for the person (a key, an own OAuth app, an account, a failed sign-in, or every
   // Connect on a computer on its own); it opens at once.
+  // The brief is the server's (server/connectprompt.ts), the same as the phone apps'.
   const connectByAgent = (e: BriefEntry, failed?: string) => {
     return api
-      .create({ prompt: connectPrompt(e, { shared: mp, failed }), cwd: "~", model: "" })
+      .connectPrompt(e.id, failed)
+      .then(({ prompt }) => api.create({ prompt, cwd: "~", model: "" }))
       .then((t) => {
         leaveForTask();
         setTasks((l) => (l.some((x) => x.id === t.id) ? l : [t, ...l]));
@@ -8368,7 +8373,7 @@ export function App() {
       ] as Omit<LauncherItem, "label" | "icon">[]).map((it) => ({ ...it, label: tr(TOOL_LOOK[it.id].label), icon: TOOL_LOOK[it.id].icon }));
   const searchCtx = { server, mp, electron: inElectron };
   // ⌘K finds settings rows too (web/settingssearch.ts): typed only, below the commands.
-  const settingRows = settingsRows(settingsSections, searchCtx, catalogEntries(mp));
+  const settingRows = settingsRows(settingsSections, searchCtx, catalogEntries(mp, catalogServices));
   const settingCommands = (q: string): PaletteCommand[] =>
     searchSettings(q, settingRows, 8).map((h) => ({ id: `setting:${h.key}`, label: h.isSection ? `${h.label} settings` : h.label, group: "Settings", hint: h.isSection ? "" : hitWhere(h) }));
   // ⌘K finds a task by its pull request: a PR number, "repo#123" or the PR's link (web/prs.ts, Task.prs).

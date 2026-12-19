@@ -14,6 +14,7 @@ import {
   groupResults,
   isAddress,
   kindQuery,
+  looksOf,
   NO_GUARANTEE,
   SOURCE_LABELS,
   missingOf,
@@ -118,10 +119,14 @@ test("a 400 names what is missing; a pasted address becomes an entry of its own"
   assert.equal(isAddress("http://mcp.example.com"), false);
 });
 
-test("the agent brief and where it runs come from the entry", () => {
-  assert.deepEqual(briefOf(item({ id: "io.example/maps", name: "maps", auth: { kind: "oauth-app", keys: [] } })), { id: "maps", title: "Maps", add: "io.example/maps", how: "app" });
-  assert.equal(briefOf(item({ auth: { kind: "cimd", keys: [] } })).how, "login");
+test("the agent brief, where it runs and the connected rows' looks come from the entry", () => {
+  assert.deepEqual(briefOf(item({ id: "io.example/maps", name: "maps" })), { id: "io.example/maps", title: "Maps" });
   assert.equal(whereItRuns(item()), null);
-  assert.deepEqual(whereItRuns(item({ server: { url: "https://mcp.example.com/sse" } })), { remote: true, text: "mcp.example.com" });
-  assert.deepEqual(whereItRuns(item({ server: { package: { type: "npm", name: "@example/mcp" } } })), { remote: false, text: "npm @example/mcp" });
+  assert.deepEqual(whereItRuns(item({ runs: { where: "remote", host: "mcp.example.com" } })), { remote: true, text: "mcp.example.com" });
+  assert.deepEqual(whereItRuns(item({ runs: { where: "local", package: "npm @example/mcp@1.2.3" } })), { remote: false, text: "npm @example/mcp@1.2.3" });
+  const looks = looksOf([item({ id: "io.example/maps", name: "maps", icon: "/i.png", connected: ["maps-work"] }), item({ id: "notes", name: "notes", title: "Notes" }), item({ id: "x/maps", name: "maps", title: "Other maps" })]);
+  assert.deepEqual(looks.get("maps-work"), { title: "Maps", icon: "/i.png" });
+  assert.equal(looks.get("notes")?.title, "Notes");
+  assert.equal(looks.get("maps")?.title, "Maps");
+  assert.equal(looks.get("nope"), undefined);
 });

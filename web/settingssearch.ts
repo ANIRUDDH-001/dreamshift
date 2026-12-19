@@ -4,7 +4,7 @@
 // fixed label of a SetRow / SetSwitch / SetGroup / SetTitle in web/ is in the index, so a new row cannot be left out.
 // Pure: App gives the sections shown here and what this app is (server, several people, desktop app).
 import { fold, hitParts, terms } from "./search.ts";
-import { CATALOG } from "./connectorCatalog.ts";
+import type { CatalogItem } from "./connectorBrowse.ts";
 import type { SettingsId } from "./Settings.tsx";
 import { t } from "./i18n.ts";
 import { SIDE_ROW_NAME, SIDE_ROWS, SIDEBAR_GROUP_ROWS } from "./sidehide.ts";
@@ -408,9 +408,13 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "webhooks", label: "Secret token", group: "Create webhook", words: "generate create token key", find: "Active webhooks" }, // i18n-ignore
 ];
 
-/** The connectors one click adds (Connectors page): "slack" finds Slack. */
-export function catalogEntries(mp: boolean): SettingsEntry[] {
-  return CATALOG.map((c) => ({ section: mp ? "logins" : "connectors", label: c.title, group: "Connect a service", words: `${c.about} ${c.id} connector`, find: c.title }));
+/** The catalog's services (its first page, catalogstore.ts: the connected and the most used): "slack" finds Slack on
+ *  the Connectors page. Each title once. */
+export function catalogEntries(mp: boolean, entries: Pick<CatalogItem, "title" | "about" | "name">[] = []): SettingsEntry[] {
+  const seen = new Set<string>();
+  return entries
+    .filter((c) => !seen.has(c.title) && (seen.add(c.title), true))
+    .map((c) => ({ section: mp ? "logins" : "connectors", label: c.title, group: "Connect a service", words: `${c.about} ${c.name} connector`, find: c.title }));
 }
 
 const wordsOf = (s: string) => fold(s).split(/[^\p{L}\p{N}.+]+/u).filter(Boolean);

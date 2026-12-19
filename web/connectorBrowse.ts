@@ -3,11 +3,9 @@
 // the connect form asks for. Everything here reads the entry's manifest data (source, auth, vars, accounts);
 // nothing names a service. The page is web/ConnectorCatalog.tsx; the iPhone and Android apps follow the same rules.
 
-import type { BriefEntry } from "./connectorCatalog.ts";
-
 /** One entry of the catalog, as the server answers it (server/connectorcatalog.ts `CatalogEntry`). */
 export type CatalogItem = {
-  /** What Connect takes: the manifest id (built-in, team) or the registry name (registry). */
+  /** What Connect takes: a setup's or team file's id, or the registry name. */
   id: string;
   /** The connector's default name. */
   name: string;
@@ -16,20 +14,29 @@ export type CatalogItem = {
   publisher: { name?: string; domain?: string } | null;
   icon: string | null;
   category: string;
-  /** dreamshift (set up by Dreamshift) | team | github (GitHub's MCP Registry) | registry (the official MCP Registry) | url */
+  /** dreamshift (set up by Dreamshift) | team | github (GitHub's MCP Registry) | registry (the official MCP Registry);
+   *  the page's own "url" for a pasted address. */
   source: string;
-  auth: { kind: string; keys: CatalogKey[]; provider?: string };
+  /** The repository's GitHub stars, when known. */
+  stars?: number | null;
+  /** Monthly downloads of its package, when known. */
+  downloads?: number | null;
+  /** 0…1, how widely it is used (the server orders by it). */
+  popularity?: number;
+  org?: boolean;
+  pushedAt?: string;
+  /** Where it runs: a remote server's host, or a package run on this side ("npm x@1.2.3"). */
+  runs?: { where: "remote"; host: string } | { where: "local"; package: string } | null;
+  websiteUrl?: string;
+  repository?: string;
+  auth: { kind: string; keys: CatalogKey[]; provider?: string; help?: string; url?: string };
   vars: CatalogVar[];
   accounts: boolean;
   tools: number | null;
   connected: string[];
-  featured?: number;
-  /** The service's popularity (GitHub stars), when the source says. */
-  stars?: number;
   registryName?: string;
-  note?: string;
-  /** Where it runs, when the server says (the manifest's `server`: an address or a package). */
-  server?: { transport?: string; url?: string; package?: { type?: string; name?: string } };
+  /** Our setups: why the setup exists. */
+  setup?: { why: string };
 };
 export type CatalogKey = { name: string; label?: string; help?: string; url?: string; shared?: boolean };
 export type CatalogVar = { name: string; label?: string; help?: string; required?: boolean; default?: string | null };
@@ -226,21 +233,25 @@ export function entryOfPlan(input: string, data: unknown): CatalogItem {
 export const isAddress = (s: string) => /^https:\/\/[^\s]+$/i.test(s.trim());
 
 /** Where it runs, when the entry says: a remote server's host, or a package run on this side. */
-export function whereItRuns(e: CatalogItem): { remote: boolean; text: string } | null {
-  const s = e.server;
-  if (s?.url) {
-    try {
-      return { remote: true, text: new URL(s.url).host };
-    } catch {
-      return { remote: true, text: s.url };
-    }
-  }
-  if (s?.package?.name) return { remote: false, text: `${s.package.type ?? "package"} ${s.package.name}` };
+export function whereItRuns(e: Pick<CatalogItem, "runs">): { remote: boolean; text: string } | null {
+  const r = e.runs;
+  if (r?.where === "remote" && r.host) return { remote: true, text: r.host };
+  if (r?.where === "local" && r.package) return { remote: false, text: r.package };
   return null;
 }
 
-/** The agent brief's entry ("Do it for me", web/connectorCatalog.ts `connectPrompt`), from the manifest. */
-export function briefOf(e: CatalogItem): BriefEntry {
-  const how: BriefEntry["how"] = e.auth.kind === "key" ? "key" : e.auth.kind === "oauth-app" ? "app" : e.auth.kind === "account" ? "account" : e.auth.kind === "none" ? "none" : "login";
-  return { id: e.name, title: e.title, add: e.id, how };
+/** What "Do it for me" hands on: `id` is what GET /api/connectors/prompt takes (the catalog's id), `title` names it
+ *  in a message. The server writes the brief (server/connectprompt.ts). */
+export type BriefEntry = { id: string; title: string };
+export const briefOf = (e: Pick<CatalogItem, "id" | "title">): BriefEntry => ({ id: e.id, title: e.title });
+
+/** A connected connector's look: its service's title and icon. */
+export type Look = { title: string; icon: string | null };
+/** Titles and icons by connector name, from catalog entries: every name in an entry's `connected` (google-work), then
+ *  an entry's default name where no connected one took it. */
+export function looksOf(entries: CatalogItem[]): Map<string, Look> {
+  const m = new Map<string, Look>();
+  for (const e of entries) for (const n of e.connected) if (!m.has(n)) m.set(n, { title: e.title, icon: e.icon });
+  for (const e of entries) if (!m.has(e.name)) m.set(e.name, { title: e.title, icon: e.icon });
+  return m;
 }

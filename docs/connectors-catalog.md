@@ -2,7 +2,7 @@
 
 Status: spec for 0.6.1. One format, one catalog and one connect flow per sign-in kind, on the web, the desktop app,
 the iPhone and Android alike. It replaces `kit/recipes.json`, Dreamshift's own manifest format and the hand-written
-list in `web/connectorCatalog.ts`.
+list the web had (`web/connectorCatalog.ts`, deleted).
 
 ## Goals
 
@@ -94,10 +94,10 @@ does not let apps register; the steps for an own OAuth app), `this-computer` (dr
 someone made from one keeps its `recipe` and goes on working (`kit/test/dropped-setups.test.mjs`).
 `node kit/scripts/setups-drift.mjs` checks both registries for each setup and prints keep, review or drop candidate.
 
-Sources are data and neutral in the apps: the filter's chips and the badges come from the keys of `facets.source`, and
-one map (web `connectorBrowse.ts` `SOURCE_LABELS`; the phones the same) gives the known ones a neutral label and a
-one-line note: `dreamshift` "Set up by Dreamshift", `team` "Your team", `github` "GitHub's MCP Registry", `registry`
-"Official MCP Registry", `url` "Your address"; an unknown key shows with its own name. Nothing is called tested,
+Sources are data and neutral in the apps: the filter's Source menu comes from the keys of `facets.source`, and one map
+(web `connectorBrowse.ts` `SOURCE_LABELS`; the phones the same) gives the known ones a neutral label and a one-line
+note: `dreamshift` "Set up by Dreamshift", `team` "Your team", `github` "GitHub's MCP Registry", `registry` "Official
+MCP Registry", the page's own `url` (a pasted address) "Your address"; an unknown key shows with its own name. Nothing is called tested,
 verified or checked, and no source gets a warning colour. Every detail sheet and connect form shows where the entry
 comes from and the same line: "No guarantee: Dreamshift does not check connectors. Connect only what you trust."
 
@@ -269,7 +269,9 @@ built the same way for every service).
 
 One layout on every app, calm like the Settings lists (one idea per row, nothing said twice, quiet secondary text):
 
-- **Yours**: the connected connectors with their state (as today). The catalog below never repeats them as a group.
+- **Yours**: the connected connectors with their state (as today), each with its service's title and icon from the
+  catalog (the first page's `connected` names; a name the catalog does not know keeps its name and first letter). The
+  catalog below never repeats them as a group.
 - **Featured**: the label "Featured", one quiet line "Picked by Dreamshift from the most used MCP servers worldwide.",
   then tiles (icon and name only, no state line) in one row that scrolls sideways and snaps to a tile. Entries that
   are already connected are left out; with none left, the block is not shown. Hidden while a search or filter is on.
@@ -287,11 +289,13 @@ One layout on every app, calm like the Settings lists (one idea per row, nothing
   asks nothing; any other opens its sheet first, and on a shared server it starts at "Asks you".
 - **Paste an address or a manifest**: adds by URL or manifest file.
 - **Detail sheet**, top to bottom: icon, name, publisher (name · domain) under it; `about`; a definition list Source,
-  Runs (when known), Sign-in (the kind's sentence, "A key you make at the service"), Stars ("8.7K on GitHub", when
+  Runs (from `runs`: the remote host, or the package run on this side, "On this side: npm x@1.2.3"), Sign-in (the kind's sentence, "A key you make at the service"), Stars ("8.7K on GitHub", when
   present), Category, and Publisher only when the header has none; the connect form; then one quiet note block (meta
-  size, muted): the entry's own note if any, how its source picks entries (no line when the label says it all), and
+  size, muted): how its source picks entries (no line when the label says it all), and
   "No guarantee: Dreamshift does not check connectors. Connect only what you trust."; then Close, "Do it for me"
   (quiet) and Connect (the one primary button).
+- **Do it for me** starts a chat with the server's brief (`GET /api/connectors/prompt?id=<the entry's id>`, the same
+  as the phone apps').
 - **Connect form**: fields only from `auth` and `vars`. A key's label is its own label, else "API key" when it is the
   only key, else its name made readable; the placeholder is "Paste the key"; the env name never shows (also not in
   "Still needed: …"). Then "For agents" with the level.

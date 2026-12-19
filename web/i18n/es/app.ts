@@ -841,4 +841,7 @@ export const ES_APP: Record<string, string> = {
   "Account & billing": "Cuenta y facturación",
   "Manage billing, backups and security": "Gestiona la facturación, las copias de seguridad y la seguridad",
   "New Folder": "Nueva carpeta",
+  // Connectors: ⌘K "Connect a service…" (App.tsx).
+  "Connect a service…": "Conectar un servicio…",
+  "Search the whole catalog: Dreamshift's setups, your team's and the MCP registries": "Buscar en todo el catálogo: las configuraciones de Dreamshift, las de tu equipo y los registros MCP",
 };

@@ -1381,6 +1381,9 @@ const rawApi = {
   kitAdd: (input: string, name?: string) => call<{ ok: boolean; output: string; connectors: KitConnector[] }>('POST', '/api/connectors/add', { input, ...(name ? { name } : {}) }),
   /** The one connector catalog (docs/connectors-catalog.md): `url` from connectorBrowse.ts `catalogUrl`. */
   connectorCatalog: (url: string) => call<import('./connectorBrowse.ts').CatalogAnswer>('GET', url),
+  /** The brief of the task that connects one service (server/connectprompt.ts); `id` is the catalog's id. */
+  connectPrompt: (id: string, failed?: string) =>
+    call<{ prompt: string }>('GET', `/api/connectors/prompt?id=${encodeURIComponent(id)}${failed ? `&failed=${encodeURIComponent(failed.slice(0, 500))}` : ''}`),
   /** Connect a catalog entry or a pasted address without an agent (POST /api/connectors/connect); a 400 (ApiError) names
    *  what is missing in its `data.missing`. */
   connectConnector: (body: Record<string, unknown>) => call<ConnectAnswer>('POST', '/api/connectors/connect', body),
@@ -1478,7 +1481,9 @@ export type KitConnector = {
 };
 /** POST /api/connectors/connect: added; `signin` with the sign-in's start (a link, a device sign-in, the kit's command, or why it could not start). */
 export type ConnectAnswer = { name: string; next: 'done' | 'signin'; url?: string; loopback?: boolean; device?: 'microsoft' | 'github'; command?: string; error?: string };
-export type KitSearchHit = { id: string; trust: string; how: string; title: string; description: string };
+/** `taskdesk search`'s hit (server/kit.ts `parseSearch`): where it comes from (dreamshift, team, github, registry) and
+ *  how it signs in (setup, local, key, login). */
+export type KitSearchHit = { id: string; source: string; how: string; title: string; description: string };
 export type KitKeys = { backend: string; names: string[] };
 export type LoginState = 'ok' | 'error' | 'expired' | 'needs-login';
 export type LoginConnector = { name: string; kind: string; state: LoginState; error?: string; errorAt?: string; expiresAt?: string; refreshedAt?: string; canLogin: boolean; group?: LoginGroup; keys?: string[]; email?: string; maxAgeDays?: number; provider?: string; /** "Sign in again on the server" goes with a code (a Microsoft account) */ codeLogin?: boolean; level?: ConnectorLevel; levels?: ConnectorLevel[]; /** why a level is not offered (no device for “Asks you”) */ levelWhy?: string; /** its sign-in is sealed to your devices (server/connseal.ts) */ sealed?: boolean; /** back to “Fills at once” waits for your approval on a device */ unsealing?: boolean };

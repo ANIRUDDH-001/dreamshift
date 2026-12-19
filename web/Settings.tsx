@@ -15,6 +15,7 @@ import { ensureWebPush, stopWebPush, webPushPossible } from "./webpush.ts";
 import { NOTIFY_KINDS, withKind } from "./notifykinds.ts";
 import { I } from "./icons.tsx";
 import { Embedded, keyAway } from "./surface.tsx";
+import { useCatalogPage } from "./catalogstore.ts";
 import { catalogEntries, findRow, hitWhere, searchSettings, settingsRows, type SearchCtx } from "./settingssearch.ts";
 import { Badge, Button, InfoTip, Segmented, Switch, Kbd, shortNote, SearchField, SearchEmpty, Highlight } from "./ui.tsx";
 import { IconButton } from "./ui/parts.tsx";
@@ -245,7 +246,9 @@ export function Settings({
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const [target, setTarget] = useState<{ find: string; at: number } | null>(null);
-  const rows = useMemo(() => settingsRows(sections, ctx, catalogEntries(ctx.mp)), [sections, ctx.server, ctx.mp, ctx.electron]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The catalog's services are found too ("linear"), read once the search has text (catalogstore.ts).
+  const services = useCatalogPage(!!q.trim()).entries;
+  const rows = useMemo(() => settingsRows(sections, ctx, catalogEntries(ctx.mp, services)), [sections, ctx.server, ctx.mp, ctx.electron, services]); // eslint-disable-line react-hooks/exhaustive-deps
   const hits = useMemo(() => searchSettings(q, rows), [q, rows]);
   useEffect(() => setActive(0), [q]);
   useEffect(() => {

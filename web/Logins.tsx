@@ -18,7 +18,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import type { ReactNode } from 'react';
 import { LiveAccesses } from './LiveAccess.tsx';
 import { ConnectorCatalog, ConnectorLogo, type RowNote } from './ConnectorCatalog.tsx';
-import { CATALOG, entryOf, type BriefEntry } from './connectorCatalog.ts';
+import type { BriefEntry } from './connectorBrowse.ts';
+import { useCatalogPage } from './catalogstore.ts';
 import { isTyping, inOverlay } from './typing.ts';
 import { Notice, Dot, Badge, Button, IconButton, Kbd, Segmented, SkeletonRows } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
@@ -93,11 +94,6 @@ const keyName = (id: string) => id.replace(/^taskdesk\//, '');
 /** The person's one GitHub connector, signed in with the GitHub App (kit/lib/github.mjs `CONNECTOR_NAME`). */
 const GITHUB = 'github';
 const isGithub = (c: Pick<LoginConnector, 'name' | 'kind'>) => c.name === GITHUB && c.kind === 'login';
-/** A row's name: the catalog's title (HubSpot, not hubspot); an account whose sign-in is on the phone by its
- *  provider (Google Workspace, Microsoft 365), like the open Google and Microsoft connectors. */
-const PROVIDER_ENTRY: Record<string, string> = { google: 'google', microsoft: 'ms365' };
-const entryFor = (c: Pick<LoginConnector, 'name' | 'provider'>) => CATALOG.find((e) => e.id === (c.provider ? PROVIDER_ENTRY[c.provider] : c.name)) ?? entryOf(c.name);
-const titleOf = (c: Pick<LoginConnector, 'name' | 'provider'>) => CATALOG.find((e) => e.id === (c.provider ? PROVIDER_ENTRY[c.provider] : c.name))?.title ?? c.name;
 /** A key a connector needs that is not stored yet: Replace stores it under that name. */
 const missingSecret = (id: string): LoginSecret => {
   const i = id.indexOf('/');
@@ -231,6 +227,9 @@ export function Logins({
   onGithubSignIn?: () => void;
 }) {
   const tr = useT();
+  // A row's name: its service's title in the catalog (HubSpot, not hubspot), else the connector's name.
+  const looks = useCatalogPage().looks;
+  const titleOf = (c: Pick<LoginConnector, 'name'>) => looks.get(c.name)?.title ?? c.name;
   const [data, setData] = useState<LoginsPage | null>(null);
   const [error, setError] = useState('');
   const [note, setNote] = useState(notice ?? null);
@@ -428,7 +427,7 @@ export function Logins({
       const entry = signingIn.current.get(name);
       signingIn.current.delete(name);
       const text = ok ? tr('{name} is connected. Your chats get it from their next turn.', { name: entry?.title ?? name }) : tr('The sign-in did not finish: {why}.', { why: err || tr('no answer') });
-      if (entry) setRowNote({ entry: entry.id, ok: !!ok, text, ...(ok ? {} : { agent: agentFor({ id: name, title: entry.title, add: entry.id, how: 'login' }, text) }) });
+      if (entry) setRowNote({ entry: entry.id, ok: !!ok, text, ...(ok ? {} : { agent: agentFor({ id: entry.id, title: entry.title }, text) }) });
       setCatalogV((v) => v + 1);
       if (!ok) setRowError({ name, text: err || tr('The sign-in did not finish.') });
       setNote({ ok: !!ok, text: ok ? tr('{name}: signed in. Your chats use it from their next turn.', { name }) : `${name}: ${err || tr('the sign-in did not finish.')}` });
@@ -633,7 +632,7 @@ export function Logins({
       <div className="mrow" key={c.name} data-connector={c.name} onMouseEnter={() => (pointed.current = c.name)} onMouseLeave={() => pointed.current === c.name && (pointed.current = null)} onFocus={() => (pointed.current = c.name)}>
         <div className="mrow-main logins-row">
           <Dot tone={level === 'never' ? 'muted' : bad ? 'bad' : 'ok'} />
-          <ConnectorLogo name={c.name} entry={entryFor(c)} />
+          <ConnectorLogo name={c.name} />
           <span className={`logins-who ${bad && sub ? 'two' : ''}`}>
             <span className="logins-namerow">
               <span className="mrow-name" title={c.name}>{titleOf(c)}</span>

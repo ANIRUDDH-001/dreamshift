@@ -1,15 +1,14 @@
-// The connector catalog on the Connectors page (docs/connectors-catalog.md, "The Connectors page"; design option 2,
-// "list with filters"): Featured tiles, a search over the whole catalog (/) with its total, filters by source, sign-in
-// kind and category with their counts (a column when the page is wide, chips when it is narrow), the results grouped
-// (connected, popular or the search's results, then the official MCP Registry's), a detail sheet per entry (where it
-// comes from and "No guarantee", the same for every source) and one connect form
-// built from the entry's manifest (keys, values, account, an OAuth app's id and secret, the level), with "Do it for
-// me" (the agent brief) beside Connect. Data: GET /api/connectors/catalog; Connect: POST /api/connectors/connect.
+// The connector catalog on the Connectors page (docs/connectors-catalog.md, "The Connectors page"): Featured tiles, a
+// search over the whole catalog (/), one filter row (category chips, Source and Sign-in menus, with their counts), the
+// results grouped (popular or the search's results, then the official MCP Registry's), a detail sheet per entry (where
+// it comes from and "No guarantee", the same for every source) and one connect form built from the entry's manifest
+// (keys, values, account, an OAuth app's id and secret, the level), with "Do it for me" (the server's brief, GET
+// /api/connectors/prompt) beside Connect. Data: GET /api/connectors/catalog; Connect: POST /api/connectors/connect.
 // The page (Logins.tsx on a shared server, Connectors.tsx on a computer for one person) follows a sign-in and keeps
 // the notes under the rows. Pure rules: web/connectorBrowse.ts. Nothing here names a service.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { api, ApiError, type ConnectAnswer } from "./api.ts";
-import { entryOf, logoOf, type BriefEntry, type CatalogEntry } from "./connectorCatalog.ts";
+import { takeCatalogPage, useCatalogPage } from "./catalogstore.ts";
 import {
   NO_FILTERS,
   appendPage,
@@ -34,6 +33,7 @@ import {
   startLevel,
   toggleFilter,
   whereItRuns,
+  type BriefEntry,
   type CatalogAnswer,
   type CatalogItem,
   type Filters,
@@ -69,10 +69,11 @@ function Logo({ src, title, big = false }: { src: string | null; title: string; 
   );
 }
 
-/** The logo of a connected connector by its name; a connector with no known service gets its first letter on grey. */
-export function ConnectorLogo({ name, entry }: { name: string; entry?: CatalogEntry | null }) {
-  const e = entry === undefined ? entryOf(name) : entry;
-  return <Logo src={e ? logoOf(e) : null} title={e?.title ?? name} />;
+/** The logo of a connected connector by its name (the catalog's icon of its service, catalogstore.ts); a connector
+ *  the catalog does not know gets its first letter on grey. */
+export function ConnectorLogo({ name, title }: { name: string; title?: string }) {
+  const look = useCatalogPage().looks.get(name);
+  return <Logo src={look?.icon ?? null} title={look?.title ?? title ?? name} />;
 }
 
 /** The icon of each category's chip (the same as the list had before; a category without one shows its name only). */
@@ -197,7 +198,9 @@ export function ConnectorCatalog({
   }, [q]);
   // One list: the server mixes every source by popularity; the official MCP Registry's entries come only with a search
   // (or when that source is picked), after the others.
-  const list = useCatalogList((c) => catalogUrl(query, kindQuery(filters), c), version, () => {});
+  // The plain first page is also the connected rows' titles and icons, Settings search's and ⌘K's (catalogstore.ts).
+  const plain = !query.trim() && !filtersOn(filters);
+  const list = useCatalogList((c) => catalogUrl(query, kindQuery(filters), c), version, (a) => plain && takeCatalogPage(a.entries));
   const page = list.page;
   const facets = page?.facets ?? null;
   const loading = list.loading;
@@ -472,11 +475,10 @@ function Stars({ n }: { n: number }) {
 }
 
 /** Where the entry comes from, and the same "No guarantee" line for every source (sheet and connect form). */
-function SourceNote({ note, extra }: { note: string; extra?: string }) {
+function SourceNote({ note }: { note: string }) {
   const tr = useT();
   return (
     <Notice inline tone="neutral" className="cc-source-note">
-      {extra && <span>{extra}</span>}
       {note && <span>{tr(note)}</span>}
       <span>{tr(NO_GUARANTEE)}</span>
     </Notice>
@@ -732,7 +734,7 @@ function CatalogSheet({
             )}
           </div>
         )}
-        <SourceNote note={src.note} extra={e.note} />
+        <SourceNote note={src.note} />
         {error && (
           <div className="cc-error">
             <Notice inline tone="danger">{error}</Notice>

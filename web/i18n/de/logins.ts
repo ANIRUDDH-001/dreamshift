@@ -821,7 +821,6 @@ export const DE_LOGINS: Record<string, string> = {
   'The MCP Registry is still loading on this server: the list grows by itself.': 'Die MCP Registry lädt auf diesem Server noch: Die Liste wächst von selbst.',
   'Filters': 'Filter',
   'Category': 'Kategorie',
-  'Clear filters': 'Filter zurücksetzen',
   'connectors': 'Konnektoren',
   'No connector matches these filters.': 'Kein Konnektor passt zu diesen Filtern.',
   'Do it for me': 'Mach das für mich',

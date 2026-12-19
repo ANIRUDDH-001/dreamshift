@@ -7,7 +7,7 @@ import { here } from './mode.ts';
 import { isMultiplayer } from './team.ts';
 import { CloseButton, Surface, keyAway } from './surface.tsx';
 import { ConnectorCatalog, type RowNote } from './ConnectorCatalog.tsx';
-import type { BriefEntry } from './connectorCatalog.ts';
+import type { BriefEntry } from './connectorBrowse.ts';
 import { Notice, Chip, Button, IconButton, Kbd, Skeleton, SkeletonRows, Dot } from "./ui.tsx";
 import { useGithubLogin } from "./GithubSettings.tsx";
 import { Input } from "./components/ui/input.tsx";
@@ -246,7 +246,7 @@ export function Connectors({
               popup?.close();
               // GitHub signs in with its own device code; every other sign-in is the kit's command on this computer.
               if (a.device === "github" && onGithubSignIn) return onGithubSignIn();
-              const brief: BriefEntry = { id: name, title: entry.title, add: entry.id, how: "login" };
+              const brief: BriefEntry = { id: entry.id, title: entry.title };
               setNote({
                 entry: entry.id,
                 ok: true,
