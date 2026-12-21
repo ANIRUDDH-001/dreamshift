@@ -24,9 +24,13 @@ later change.
   `nextTryAt` (offline: reads again by itself after 4, 8, 15, then every 30 s, `retryDelay`) and `recoveredAt`.
 - States: "Reconnecting…" (after 1 s, so a quick reconnect never blinks), "Server not reachable · next try 8 s · Retry",
   "No internet · Retry" (at once from the path, no timeout; the app is view only at once and reads nothing until a path
-  is back), "Updating your server…" / "Dreamshift is restarting…", "Back online" for 2 s after an outage. A bar with
-  little room takes the short text (`short`), then without "next try". A tap opens a sheet: the reason, "Chats are
-  from …" (the list's time) and Retry now.
+  is back), "Updating your server…" / "Dreamshift is restarting…", "Back online" for 2 s after an outage that lasted
+  at least the 1 s before anything shows (a blip at the start says nothing). The capsule takes only the room the bar
+  leaves: the width less the title (measured) and the bar's other buttons (`ConnCapsule.room`, Android's
+  `ConnCapsule(buttons, title)`); short of room Retry moves into the sheet, then the short text (`short`), then the
+  icon alone, never a cut word, and the title never goes (iPhone: where not even the icon fits, the short text is the
+  title's subtitle, `ConnSubtitle`). A tap opens a sheet: the reason, "Chats are from …" (the list's time) and
+  Retry now.
 - After the app comes to the front it is not online before the server answered, but sends still wait for the
   connection (not refused as view only), so the outbox (`MessageOutbox`, `TextOutbox`, `VoiceOutbox`) works as before.
 - No alert for being offline: only a refusal (403) shows "Not allowed" (iPhone `Store.failed`); a call that failed

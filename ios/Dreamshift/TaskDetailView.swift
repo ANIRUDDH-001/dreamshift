@@ -329,6 +329,13 @@ struct TaskChat: View {
     }
 
     private var own: Bool { store.canOwn(task) }
+    /// The chat's width, for the connection capsule's room in the bar.
+    @State private var chatWidth: CGFloat = 390
+    /// The bar's buttons after the capsule: Later, Archive, the globe, the setup ring (about two buttons wide) and ⋯.
+    private var chatBarButtons: Int {
+        (own && task != nil ? 1 : 0) + (canArchive && task != nil ? 1 : 0) + (store.hasBrowser && browserBeside == nil ? 1 : 0)
+            + (setupOpen != nil ? 2 : 0) + 1
+    }
     private var canArchive: Bool { store.canArchive(task) }
 
     /// Multiplayer: who answered each question card, when it was someone else ("Answered by Alice").
@@ -786,6 +793,8 @@ struct TaskChat: View {
         }
         // The visible chat: this height less the reply box (the keyboard makes it smaller). Into ChatLayout, not state.
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { h in layout.viewHeight = h; updateCardInSight() }
+        // Its width: the connection capsule takes only the room the bar's buttons leave (ConnStatus.swift).
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { chatWidth = $0 }
         .navigationTitle(task?.title ?? tr("Chat"))
         .navigationBarTitleDisplayMode(.inline)
         // The topic bar's background covers the bar's area; no second material of the bar's own on top.
@@ -800,7 +809,9 @@ struct TaskChat: View {
                 ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
             }
             // The connection capsule (ConnStatus.swift): only while something is off, left of the bar's buttons.
-            if store.connShown { ConnToolbarItem(maxText: 130, retryInBar: false) }
+            if store.connShown {
+                ConnToolbarItem(room: ConnCapsule.room(width: chatWidth, buttons: chatBarButtons, lead: 44 + 12), retryInBar: false)
+            }
             // Later and Archive: small buttons in the top bar (the bottom holds only the reply box and the mic).
             if own, let t = task {
                 ToolbarItem(placement: .topBarTrailing) { laterButton(t) }

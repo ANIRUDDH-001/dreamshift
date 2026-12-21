@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import SwiftUI
+import UIKit
 
 /// The connection capsule in the top bar (the list's and an open chat's): one small pill that shows only while
 /// something is off. The same rule as web/connstatus.ts and Android's ConnStatus.kt; all three run every case of
@@ -107,8 +108,9 @@ final class NetPath: ObservableObject {
 /// The capsule itself, in the top bar of the list and of an open chat. Shows only while something is off; a tap opens
 /// a small sheet with the reason, the time of the saved list and Retry now.
 struct ConnCapsule: View {
-    /// The most the text may take in the bar: the list's bar has room, an open chat's title needs its own.
-    var maxText: CGFloat = 200
+    /// The room the bar has left for it (`ConnCapsule.room`): it picks the whole text, the short one or the icon alone
+    /// by measuring, never a cut word (a toolbar item gets odd size offers, so no ViewThatFits here).
+    var room: CGFloat = 200
     /// Retry in the bar itself (the list); a chat's bar has less room, there it is in the sheet.
     var retryInBar = true
     @EnvironmentObject var store: Store
@@ -146,31 +148,58 @@ struct ConnCapsule: View {
 
     private func pill(_ s: ConnStatus.Status) -> some View {
         let color = Self.color(s.tone)
+        let fit = Self.fit(s, room: room, retryInBar: retryInBar)
         return HStack(spacing: 5) {
             if s.spinner { ProgressView().controlSize(.mini).tint(color) }
             else { Image(systemName: Self.icon(s.kind)).font(.caption2.weight(.bold)) }
-            // The whole text where the bar has room, else the short one (German and French run long).
-            ViewThatFits(in: .horizontal) {
-                Text(Self.line(tr(s.text), s)).lineLimit(1)
-                Text(tr(s.short) + (s.seconds.map { " · \($0) s" } ?? "")).lineLimit(1)
-                Text(tr(s.short)).lineLimit(1)
+            if let text = fit.text {
+                Text(text).lineLimit(1).fixedSize().font(.caption.weight(.semibold)).monospacedDigit()
             }
-            .frame(maxWidth: maxText)
-            .font(.caption.weight(.semibold))
-            .monospacedDigit()
-            if s.retry, retryInBar {
+            if fit.retry {
                 Text("·").foregroundStyle(color.opacity(0.6))
                 // Its own tap (a child's gesture wins over the capsule's): tries at once, no sheet.
-                Text(tr("Retry")).font(.caption.weight(.bold)).lineLimit(1)
+                Text(tr("Retry")).font(.caption.weight(.bold)).lineLimit(1).fixedSize()
                     .contentShape(Rectangle())
                     .onTapGesture { store.retryNow() }
             }
         }
         .foregroundStyle(color)
-        .padding(.horizontal, 9).padding(.vertical, 4)
+        .padding(.horizontal, fit.text == nil ? 7 : 9).padding(.vertical, 4)
         .background(color.opacity(0.14), in: Capsule())
-        .fixedSize(horizontal: false, vertical: true)
+        .fixedSize()
     }
+
+    /// What the capsule shows in `room`: the first text that fits (with Retry where it fits too), else the icon alone.
+    struct Fit: Equatable { var text: String?; var retry: Bool }
+    static let iconOnly: CGFloat = 7 * 2 + 14
+    private static let chrome: CGFloat = 9 * 2 + 14 + 5
+
+    static func fit(_ s: ConnStatus.Status, room: CGFloat, retryInBar: Bool) -> Fit {
+        var texts: [String] = []
+        for t in [line(tr(s.text), s), tr(s.short) + (s.seconds.map { " · \($0) s" } ?? ""), tr(s.short)] where !texts.contains(t) { texts.append(t) }
+        let retry = retryInBar && s.retry ? 5 + width("·") + 5 + width(tr("Retry"), weight: .bold) : 0
+        if retry > 0, let t = texts.first(where: { chrome + width($0) + retry <= room }) { return Fit(text: t, retry: true) }
+        if let t = texts.first(where: { chrome + width($0) <= room }) { return Fit(text: t, retry: false) }
+        return Fit(text: nil, retry: false)
+    }
+
+    /// The width `text` takes in the capsule's font (caption, semibold; digits as wide as SwiftUI's monospacedDigit
+    /// gives them is close enough at this size).
+    static func width(_ text: String, weight: UIFont.Weight = .semibold) -> CGFloat {
+        let size = UIFont.preferredFont(forTextStyle: .caption1).pointSize
+        return ceil((text as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: size, weight: weight)]).width) + 1
+    }
+
+    /// The room a top bar leaves the capsule: the bar's width less its margins, what stands before it (`lead`: a back
+    /// button; `title`: the inline large title, measured) and the group of `buttons` after it (about 52 points each
+    /// on iOS 26's glass, measured in the screenshots).
+    static func room(width: CGFloat, buttons: Int, title: String? = nil, lead: CGFloat = 0) -> CGFloat {
+        let titleWidth = title.map { ceil(($0 as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 34, weight: .bold)]).width) + 12 } ?? 0
+        return width - 32 - lead - titleWidth - (52 * CGFloat(buttons) + 8) - 12
+    }
+
+    /// Whether the capsule fits the bar at all; where it does not, the list says it as the title's subtitle.
+    static func fits(room: CGFloat) -> Bool { room >= iconOnly }
 
     /// "Server not reachable · next try 8 s".
     static func line(_ text: String, _ s: ConnStatus.Status) -> String {
@@ -193,6 +222,21 @@ struct ConnCapsule: View {
         case .noInternet: "wifi.slash"
         case .back: "checkmark"
         default: "exclamationmark.triangle"
+        }
+    }
+}
+
+/// Where the list's bar has no room for even the icon (a narrow phone with every button, a long title): the status as
+/// the title's subtitle instead (iOS 26), so the title never goes.
+struct ConnSubtitle: ViewModifier {
+    let shown: Bool
+    @EnvironmentObject var store: Store
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *), shown {
+            content.navigationSubtitle(tr(store.connStatus().short))
+        } else {
+            content
         }
     }
 }
@@ -235,15 +279,15 @@ struct ConnDetails: View {
 /// The capsule as a top bar item of its own: on iOS 26 without the bar's shared glass, so it stands apart from the
 /// group of buttons next to it instead of joining their pill.
 struct ConnToolbarItem: ToolbarContent {
-    var maxText: CGFloat = 200
+    var room: CGFloat = 200
     var retryInBar = true
 
     var body: some ToolbarContent {
         if #available(iOS 26, *) {
-            ToolbarItem(placement: .topBarTrailing) { ConnCapsule(maxText: maxText, retryInBar: retryInBar) }
+            ToolbarItem(placement: .topBarTrailing) { ConnCapsule(room: room, retryInBar: retryInBar) }
                 .sharedBackgroundVisibility(.hidden)
         } else {
-            ToolbarItem(placement: .topBarTrailing) { ConnCapsule(maxText: maxText, retryInBar: retryInBar) }
+            ToolbarItem(placement: .topBarTrailing) { ConnCapsule(room: room, retryInBar: retryInBar) }
         }
     }
 }

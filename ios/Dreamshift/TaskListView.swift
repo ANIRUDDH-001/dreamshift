@@ -803,6 +803,16 @@ struct TaskListView: View {
     /// "Updating…" waited a second: the update is slow enough to say so.
     @State private var slowUpdate = false
 
+    /// The list's width, for the connection capsule's room in the bar.
+    @State private var barWidth: CGFloat = 390
+    /// The room the bar leaves the capsule: the title (inline large on the list; a tile page has its back button and a
+    /// centred title), the filter, the globe, New chat and the ⋯ the tab adds.
+    private var connRoom: CGFloat {
+        let buttons = (!onTilePage && ListFilterMenu.shown(store) ? 1 : 0) + (store.hasBrowser && !onTilePage ? 1 : 0) + 2
+        let lead: CGFloat = onTilePage ? 96 : store.servers.count > 1 ? 120 : 0
+        return ConnCapsule.room(width: barWidth, buttons: buttons, title: store.servers.count > 1 && !onTilePage ? nil : pageTitle(section), lead: lead)
+    }
+
     /// What the status bar says (nil: nothing); one value, so the bar fades between them instead of jumping.
     /// Offline is not here: the connection capsule in the top bar says it (ConnStatus.swift), with the list's time in
     /// its sheet.
@@ -1315,6 +1325,9 @@ struct TaskListView: View {
             .refreshable { store.projectsDue(); await store.refresh() }
             .navigationTitle(pageTitle(section))
             .mainTabTitle(inline: onTilePage)
+            // The bar's width: the connection capsule takes only the room its buttons and the title leave (ConnStatus.swift).
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { barWidth = $0 }
+            .modifier(ConnSubtitle(shown: store.connShown && !ConnCapsule.fits(room: connRoom)))
             // A tile page swaps the list in place (no push), so iOS's own swipe from the left edge has nothing to pop.
             .edgeSwipeBack(enabled: onTilePage) { backToChats() }
             .toolbar {
@@ -1328,7 +1341,7 @@ struct TaskListView: View {
                     ToolbarItem(placement: .topBarLeading) { serverSwitcher }
                 }
                 // The connection capsule (ConnStatus.swift): only while something is off, left of the bar's buttons.
-                if store.connShown { ConnToolbarItem() }
+                if store.connShown && ConnCapsule.fits(room: connRoom) { ConnToolbarItem(room: connRoom) }
                 if !onTilePage && ListFilterMenu.shown(store) {
                     // Whose chats show and how they sort, like the desktop sidebar's filter (web/SideSort.tsx).
                     ToolbarItem(placement: .topBarTrailing) { ListFilterMenu(onNewProject: { creatingProject = true }) }
