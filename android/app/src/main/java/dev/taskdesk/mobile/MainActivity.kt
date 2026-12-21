@@ -1400,6 +1400,11 @@ class MainActivity : ComponentActivity() {
         // `--ez demoRestart true` (CI screenshots): the task list while the server updates itself.
         if (intent?.getBooleanExtra("demoRestart", false) == true) RestartNotice.demo = true
         if (intent?.getBooleanExtra("demo", false) == true && store.pairing.value == null) store.tryDemo()
+        // Demo only (store screenshots of AutoFill's pick screen without the autofill framework):
+        // `--es demoFill accounts.google.com [--ez demoFillCode true]`, only while the demo is the current pairing.
+        intent?.getStringExtra("demoFill")?.takeIf { it.isNotBlank() && store.pairing.value?.isDemo == true }?.let { d ->
+            startActivity(dev.taskdesk.mobile.autofill.FillActivity.demo(this, d, intent.getBooleanExtra("demoFillCode", false)))
+        }
         // A connector's sign-in page is done (server googlesignin.ts / oauthcallback: taskdesk://logins?connectorLogin=…&ok=1
         // or &error=…): bringing the app back closed the in-app tab; the Connectors page says how it went.
         // A share link (`taskdesk://netshare/<id>`, the older `taskdesk://share/<id>`): the page in the preview.

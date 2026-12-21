@@ -403,7 +403,7 @@ final class Store: ObservableObject {
         // The vaults AutoFill shows are the old server's: they go until the new server's come in (saves made from them
         // wait for their own server, PwShared.queue, and the app sends them).
         if !p.isDemo { PwShared.switchPage(to: p.id) }
-        if !p.isDemo, let api { Task { await PwShared.sendSaves(api) } }
+        if !p.isDemo, let api { Task { await PwShared.refreshQuietly(api, force: true) } }
         // The push stream reads the new server (LiveStream.swift).
         if timer != nil { stream.restart(api) }
         // The first real server is the moment to ask for notifications (once; iOS keeps the answer), then register.
@@ -658,6 +658,7 @@ final class Store: ObservableObject {
     func backgroundRefresh() async -> Bool {
         guard let p = pairing, !p.isDemo else { return false }
         let ok = await refresh()
+        if let api { await PwShared.refreshQuietly(api) }
         if UIApplication.shared.applicationState == .background { MeshNet.stop() }
         return ok
     }
@@ -676,7 +677,7 @@ final class Store: ObservableObject {
 
     /// After the app opens: try again fast until the list is in, so an old list never stays (the timer polls every 4 s).
     private func refreshAfterOpen() async {
-        if let api { Task { await PwShared.sendSaves(api) } }
+        if let api { Task { await PwShared.refreshQuietly(api) } }
         for wait in [0.0, 1, 2, 3] {
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             guard updating else { return } // a poll got the list already

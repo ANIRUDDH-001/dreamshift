@@ -177,7 +177,34 @@ struct OwnVaultsSection: View {
     var body: some View {
         Section {
             if let page = s.page {
-                if page.vaults.isEmpty { Text(tr("No vault yet")).foregroundStyle(.secondary) }
+                if page.vaults.isEmpty {
+                    Text(tr("No vault yet")).foregroundStyle(.secondary)
+                } else {
+                    let allCount = page.vaults.reduce(0) { $0 + $1.items.filter { !$0.archived }.count }
+                    let favCount = page.vaults.reduce(0) { $0 + $1.items.filter { !$0.archived && $0.favorite == true }.count }
+                    NavigationLink { PwAllItemsView(s: s).environmentObject(store) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "square.grid.2x2.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Color.accentColor).frame(width: 28, height: 28).background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(tr(SettingsTree.Passwords.allItems)).font(.subheadline.weight(.medium))
+                                Text(tr("{n} vaults", ["n": page.vaults.count])).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text("\(allCount)").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                    }
+                    NavigationLink { PwAllItemsView(s: s, favoritesOnly: true).environmentObject(store) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "star.fill").font(.subheadline.weight(.semibold)).foregroundStyle(.orange).frame(width: 28, height: 28).background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(tr(SettingsTree.Passwords.favorites)).font(.subheadline.weight(.medium))
+                                Text(tr("Shown first in AutoFill")).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text("\(favCount)").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                    }
+                }
                 ForEach(page.vaults) { v in
                     NavigationLink { PwVaultView(s: s, slug: v.slug) } label: { vaultRow(v) }
                 }
@@ -185,7 +212,7 @@ struct OwnVaultsSection: View {
                     if s.unlocked {
                         Button(tr("Lock")) { s.lock() }
                     } else {
-                        Button { Task { await s.unlock() } } label: { Label(tr("Open with {biometry}", ["biometry": Biometry.name]), systemImage: "faceid") }
+                        Button { Task { await s.unlock() } } label: { Label(tr("Open with {biometry}", ["biometry": Biometry.name]), systemImage: Biometry.name == "Touch ID" ? "touchid" : "faceid") }
                     }
                 }
             } else if let e = s.error {
@@ -203,27 +230,23 @@ struct OwnVaultsSection: View {
         .sheet(isPresented: $making) { NewVaultSheet(done: { Task { await reload() } }).environmentObject(store) }
     }
 
-    /// A vault's row (web PasswordVaults.tsx `VaultList`): its name (and what broke in its sync, red) on the left; on the
-    /// right its counts with their icons (logins, cards, passkeys, notes), its sync and its level, their words on a
-    /// long press. The row opens the vault.
+    /// Clean Option 3 vault row: icon + name + level/sync subtitle + clean total count (no cramped fixed-width columns).
     private func vaultRow(_ v: PwVault) -> some View {
         let items = v.items.filter { !$0.archived }
-        func count(_ k: String) -> Int { items.filter { $0.kind == k }.count }
-        let from = v.from.flatMap { f in overview?.connected?.first { $0.slug == f.vault }?.name ?? f.vault } ?? ""
-        return HStack(spacing: 4) {
-            IconColWho(name: v.name, sub: v.from?.error, bad: true)
-            HStack(spacing: 0) {
-                NumCell(n: count("login"), symbol: "key", tip: count("login") == 1 ? tr("1 login") : tr("{n} logins", ["n": count("login")]), width: 30)
-                NumCell(n: count("card"), symbol: "creditcard", tip: count("card") == 1 ? tr("1 card") : tr("{n} cards", ["n": count("card")]), width: 28)
-                NumCell(n: count("passkey"), symbol: "person.badge.key", tip: count("passkey") == 1 ? tr("1 passkey") : tr("{n} passkeys", ["n": count("passkey")]), width: 28)
-                NumCell(n: count("note"), symbol: "note.text", tip: count("note") == 1 ? tr("1 note") : tr("{n} notes", ["n": count("note")]), width: 28)
-                if v.from?.sync == true {
-                    let failed = v.from?.error != nil
-                    IconCell(symbol: failed ? "exclamationmark.triangle" : "arrow.clockwise",
-                             tip: failed ? tr("Kept in sync with {name} · the last copy failed", ["name": from]) : tr("Kept in sync with {name}", ["name": from]), tone: failed ? .bad : .plain, width: 22)
-                } else { IconCell(symbol: nil, width: 22) }
-                IconCell(symbol: PwLevel.icon(v.level), tip: "\(PwLevel.name(v.level)) · \(PwLevel.detail(v.level))", width: 22)
+        let sub = v.from?.error ?? PwLevel.name(v.level)
+        let bad = v.from?.error != nil
+        return HStack(spacing: 12) {
+            Image(systemName: PwLevel.icon(v.level))
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(bad ? .red : .secondary)
+                .frame(width: 28, height: 28)
+                .background((bad ? Color.red : Color.secondary).opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(v.name).font(.subheadline.weight(.medium)).lineLimit(1)
+                Text(sub).font(.caption).foregroundStyle(bad ? .red : .secondary).lineLimit(1)
             }
+            Spacer()
+            Text("\(items.count)").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
         }
     }
 }

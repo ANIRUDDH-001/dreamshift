@@ -47,6 +47,15 @@ export const UNDO_TABLE: Record<string, Entry> = {
     what: () => t("Changed the Automatic mode"),
     inverse: (api, a) => (a[2] ? () => api.setRouteMode(...([a[0], a[2], a[1]] as never[])) : null),
   },
+  // AutoFill in Chrome (Settings › Passwords and keys, the item view): the undo turns the switch back.
+  setAutoSignIn: {
+    what: () => t("Sign in automatically after filling"),
+    inverse: (api, a) => () => api.setAutoSignIn(...([!a[0]] as never[])),
+  },
+  setNoAutoSignIn: {
+    what: () => t("Sign in automatically after filling"),
+    inverse: (api, a) => () => api.setNoAutoSignIn(...([a[0], !a[1]] as never[])),
+  },
   setFavorites: {
     what: () => t("Changed the favorite models"),
     inverse: (api, a) => (Array.isArray(a[1]) ? () => api.setFavorites(...([a[1], a[0]] as never[])) : null),

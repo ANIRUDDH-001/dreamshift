@@ -31,8 +31,12 @@ import SwiftUI
         }
     }
 
+    /// The demo's sample vaults (Demo.pwVaults): they open with the demo's in-memory key, never a real one.
+    private var demo = false
+
     func load(_ api: API?) async {
         guard let api else { return }
+        demo = api.pairing.isDemo
         await PwShared.sendSaves(api)
         do {
             page = try JSONDecoder().decode(PwPage.self, from: await api.send("/api/vault/passwords", timeout: 15))
@@ -44,6 +48,12 @@ import SwiftUI
 
     /// One Face ID, every vault this phone holds a keep copy for.
     func unlock() async {
+        if demo, let page {
+            opened = Dictionary(uniqueKeysWithValues: page.vaults.map { ($0.slug, (token: "", key: Demo.pwKey)) })
+            plain = [:]
+            error = nil
+            return
+        }
         guard let page, let blob = LoginsKey.secureEnclaveBlob() else { error = PwCrypto.Failure.noKey.localizedDescription; return }
         let ctx = LAContext()
         ctx.touchIDAuthenticationAllowableReuseDuration = 10
@@ -92,7 +102,7 @@ import SwiftUI
     /// (PwShared.users), so a list tells accounts of one site apart (several Google logins) while the vaults are shut.
     func user(_ v: PwVault, _ it: PwItem) -> String? {
         if let u = value(v, it, "username"), !u.isEmpty { return u }
-        return cachedUsers["\(v.slug)/\(it.id)"].flatMap { $0.isEmpty ? nil : $0 }
+        return PwShared.knownUser(it, vault: v.slug, users: cachedUsers)
     }
     private lazy var cachedUsers = PwShared.users()
 
@@ -100,24 +110,27 @@ import SwiftUI
     private func publishAutoFill() {
         guard let page else { return }
         var entries: [PwShared.Entry] = []
+        let usedMap = PwShared.lastUsed()
         for v in page.vaults where opened[v.slug] != nil {
             for it in v.items where !it.archived && it.kind == "login" && (it.fields["password"] != nil || it.fields["otp"] != nil) {
                 let user = value(v, it, "username") ?? ""
-                for h in it.hosts { entries.append(.init(host: h, user: user, record: "\(v.slug)/\(it.id)", title: it.title, password: it.fields["password"] != nil, code: it.fields["otp"] != nil)) }
+                let r = PwShared.rank(for: it, vault: v.slug, localUsed: usedMap)
+                for h in it.hosts {
+                    let matchingUrls = it.urls.filter { PwShared.hostOf($0) == PwShared.hostOf(h) }
+                    if !matchingUrls.isEmpty && !matchingUrls.contains(where: { it.urlRules?[$0] != "never" }) { continue }
+                    entries.append(.init(host: h, user: user, record: "\(v.slug)/\(it.id)", title: PwShared.displayTitle(it), vaultName: v.name, password: it.fields["password"] != nil, code: it.fields["otp"] != nil, rank: r))
+                }
             }
             for it in v.items where !it.archived && it.kind == "passkey" {
                 guard let pk = value(v, it, "passkey").flatMap({ try? PwPasskey.parse($0) }) else { continue }
-                entries.append(.init(host: pk.rpId, user: pk.userName, record: "\(v.slug)/\(it.id)", title: it.title, password: false, code: false, passkey: pk))
+                entries.append(.init(host: pk.rpId, user: pk.userName, record: "\(v.slug)/\(it.id)", title: PwShared.displayTitle(it), vaultName: v.name, password: false, code: false, passkey: pk, rank: PwShared.rank(for: it, vault: v.slug, localUsed: usedMap)))
             }
         }
         PwShared.publish(entries)
-        // Every login's username, also those iOS does not offer (no password or code yet), for the lists.
-        var u = PwShared.users()
-        for v in page.vaults where opened[v.slug] != nil {
-            for it in v.items where !it.archived { if let n = value(v, it, "username"), !n.isEmpty { u["\(v.slug)/\(it.id)"] = n } }
-        }
-        PwShared.setUsers(u)
-        cachedUsers = u
+        // Every login's username, also those iOS does not offer (no password or code yet), for the lists: the helper
+        // the AutoFill extension uses after its own Face ID too (published just above, so not again).
+        PwShared.rememberUsers(page: page, keys: opened.mapValues { $0.key }, all: true, publish: false)
+        cachedUsers = PwShared.users()
     }
 
     /// Saves a new item (login, card or note) or a change (a passkey's title, notes and folder only, never its key or
@@ -226,6 +239,16 @@ import SwiftUI
         guard let api else { return }
         do {
             _ = try await api.send("/api/vault/passwords/delete", method: "POST", body: ["vault": v.slug, "id": item.id])
+            await load(api)
+            publishAutoFill()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    /// Toggles an item's favorite star (shown first in Favorites and AutoFill suggestions, like 1Password).
+    func setFavorite(_ api: API?, vault v: PwVault, item: PwItem, favorite: Bool) async {
+        guard let api else { return }
+        do {
+            _ = try await api.send("/api/vault/passwords/favorite", method: "POST", body: ["vault": v.slug, "id": item.id, "favorite": favorite])
             await load(api)
             publishAutoFill()
         } catch { self.error = error.localizedDescription }
@@ -430,25 +453,12 @@ struct PwVaultView: View {
             // Errors of this page (level, delete, Face ID) show here: the list page's error line is out of sight.
             if let e = s.error { Section { Text(e).foregroundStyle(.red).font(.subheadline) } }
             if let v = vault {
-                Section {
-                    Picker(selection: Binding(get: { v.level }, set: { l in Task { await s.setLevel(store.api, vault: v, level: l) } })) {
-                        ForEach(PwLevel.all, id: \.self) { l in Label(PwLevel.name(l), systemImage: PwLevel.icon(l)).tag(l) }
-                    } label: { Text(tr("Agents")) }
-                } footer: { Text(PwLevel.detail(v.level) + (s.unlocked ? "" : " " + tr("Making it less protected needs the vault open."))) }
-                if v.level == "free" && !suggestions.isEmpty {
-                    Section {
-                        Button(tr("Move to a protected vault…")) { splitting = true }
-                    } footer: { Text(suggestions.count == 1 ? tr("1 item looks like banking, shopping or cards.") : tr("{n} items look like banking, shopping or cards.", ["n": suggestions.count])) }
-                }
-                let inArchive = v.items.filter(\.archived).count
-                if inArchive > 0 || archive {
-                    Section {
-                        Button(archive ? tr("Back to the items") : tr("Archive ({n})", ["n": inArchive])) { archive.toggle() }
-                    }
-                }
                 let items = SearchMatch.filter(v.items.filter { $0.archived == archive }, query) { item in
                     [item.title, s.user(v, item), item.folder] + item.hosts.map(Optional.some)
                 }.sorted {
+                    let favA = $0.favorite == true
+                    let favB = $1.favorite == true
+                    if favA != favB { return favA && !favB }
                     let t = $0.title.localizedCaseInsensitiveCompare($1.title)
                     return t != .orderedSame ? t == .orderedAscending : (s.user(v, $0) ?? "").localizedCaseInsensitiveCompare(s.user(v, $1) ?? "") == .orderedAscending
                 }
@@ -458,35 +468,67 @@ struct PwVaultView: View {
                             SearchEmptyView(query: query, things: tr("items")) { query = "" }
                         } else if archive {
                             Text(tr("The archive is empty.")).foregroundStyle(.secondary)
+                        } else {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(tr("No items yet.")).foregroundStyle(.secondary)
+                                if s.unlocked {
+                                    Button { adding = true } label: { Label(tr("Add item"), systemImage: "plus") }
+                                }
+                            }
+                            .padding(.vertical, 4)
                         }
                     }
                     ForEach(items) { it in
-                        Button { if archive { archived = it } else { editing = it } } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(it.title, highlighting: query).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
-                                    if let u = s.user(v, it) { Text(u, highlighting: query).font(.subheadline).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle) }
-                                    Text(PwVaultView.subtitle(it), highlighting: query).font(.caption).foregroundStyle(.secondary)
+                        if archive {
+                            Button { archived = it } label: { itemRow(v, it) }
+                                .swipeActions {
+                                    Button(tr("Delete for good"), role: .destructive) { confirmForGood = it }
+                                    Button(tr("Restore")) { Task { await s.restore(store.api, vault: v, item: it) } }.tint(Palette.swipeQuiet)
                                 }
-                                Spacer()
-                                if it.fields["otp"] != nil { PwCodeChip(s: s, vault: v, item: it) }
+                        } else {
+                            NavigationLink {
+                                PwItemDetailView(s: s, vaultSlug: v.slug, itemId: it.id).environmentObject(store)
+                            } label: {
+                                itemRow(v, it)
                             }
-                        }
-                        .swipeActions {
-                            if archive {
-                                Button(tr("Delete for good"), role: .destructive) { confirmForGood = it }
-                                Button(tr("Restore")) { Task { await s.restore(store.api, vault: v, item: it) } }.tint(Palette.swipeQuiet)
-                            } else {
+                            .swipeActions(edge: .leading) {
+                                Button {
+                                    Task { await s.setFavorite(store.api, vault: v, item: it, favorite: !(it.favorite == true)) }
+                                } label: {
+                                    Label(it.favorite == true ? tr("Unfavorite") : tr("Favorite"), systemImage: it.favorite == true ? "star.slash" : "star.fill")
+                                }
+                                .tint(.orange)
+                            }
+                            .swipeActions {
                                 Button(tr("Delete"), role: .destructive) { Task { await s.delete(store.api, vault: v, item: it) } }
                             }
                         }
                     }
+                } header: {
+                    if archive { Text(tr("Archive")) }
                 }
-                // The vault itself, as on the web's vault page: Rename and Delete vault.
+
+                // Vault settings live cleanly below the passwords (fixes U6).
                 Section {
+                    let inArchive = v.items.filter(\.archived).count
+                    if inArchive > 0 || archive {
+                        Button(archive ? tr("Back to the items") : tr("Archive ({n})", ["n": inArchive])) { archive.toggle() }
+                    }
+                    Picker(selection: Binding(get: { v.level }, set: { l in Task { await s.setLevel(store.api, vault: v, level: l) } })) {
+                        ForEach(PwLevel.all, id: \.self) { l in Label(PwLevel.name(l), systemImage: PwLevel.icon(l)).tag(l) }
+                    } label: { Text(tr("Agents")) }
+                    if v.level == "free" && !suggestions.isEmpty {
+                        Button(tr("Move to a protected vault…")) { splitting = true }
+                    }
                     Button(tr("Rename")) { newName = v.name; renaming = true }
                     Button(tr("Delete vault"), role: .destructive) { confirmDelete = true }
-                } footer: { Text(tr("Agents and your phone keep using it under its id {id}.", ["id": v.slug])) }
+                } header: {
+                    Text(tr("Vault settings"))
+                } footer: {
+                    Text(PwLevel.detail(v.level) + (s.unlocked ? "" : " " + tr("Making it less protected needs the vault open.")))
+                }
+            } else {
+                Section { SkeletonRows(count: 5) }
             }
         }
         .pinnedSearch($query, prompt: tr("Search passwords"))
@@ -538,6 +580,24 @@ struct PwVaultView: View {
         .sheet(item: $editing) { it in if let v = vault { PwItemEditor(s: s, vault: v, item: it).environmentObject(store) } }
         .sheet(isPresented: $adding) { if let v = vault { PwItemEditor(s: s, vault: v, item: nil).environmentObject(store) } }
     }
+
+    private func itemRow(_ v: PwVault, _ it: PwItem) -> some View {
+        HStack(spacing: 12) {
+            PwItemAvatar(item: it, size: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(it.title, highlighting: query).font(.subheadline.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
+                    if it.favorite == true { Image(systemName: "star.fill").font(.caption2).foregroundStyle(.orange) }
+                }
+                if let u = s.user(v, it) {
+                    Text(u, highlighting: query).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                }
+                Text(PwVaultView.subtitle(it), highlighting: query).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+            }
+            Spacer()
+            if it.fields["otp"] != nil { PwCodeChip(s: s, vault: v, item: it) }
+        }
+    }
 }
 
 /// Add item and Edit (the web's item form): a new item is a Login, a Card or a Note. A login has its website, username,
@@ -567,7 +627,7 @@ struct PwItemEditor: View {
     @State private var loaded = false
     @State private var copied = false
 
-    private var canRead: Bool { s.unlocked }
+    private var canRead: Bool { s.opened[vault.slug] != nil }
     /// Secrets are typed and changed only with the vault open (a new item: sealed to the vault's public key, no key needed).
     private var secrets: Bool { canRead || item == nil }
     private var others: [PwVault] { (s.page?.vaults ?? []).filter { $0.slug != vault.slug } }
@@ -874,14 +934,46 @@ extension PwShared {
     /// the Dreamshift network goes through the app's node). Each time the app opens.
     @MainActor static func sendSaves(_ api: API) async {
         let p = api.pairing
-        guard !pending().isEmpty, !p.isDemo else { return }
-        // Only the saves made for this server; the others wait until the app is on theirs again.
-        let sent = await flush(for: p.id) { body in
-            do { _ = try await api.send("/api/vault/passwords/item", method: "POST", body: body, timeout: 15) }
+        guard !p.isDemo else { return }
+        if !pending().isEmpty {
+            // Only the saves made for this server; the others wait until the app is on theirs again.
+            let sent = await flush(for: p.id) { body in
+                do { _ = try await api.send("/api/vault/passwords/item", method: "POST", body: body, timeout: 15) }
+                catch APIError.offline(_), APIError.viewOnly, APIError.mesh(_) { throw PwSave.Offline() }
+            }
+            if sent > 0, let page = try? JSONDecoder().decode(PwPage.self, from: await api.send("/api/vault/passwords", timeout: 15)), p.id == Servers.currentId {
+                save(page, keyBlob: LoginsKey.secureEnclaveBlob(), sid: p.id)
+            }
+        }
+        await sendUses(api)
+    }
+
+    /// The fills AutoFill queued (`PwShared.uses`) go to the server after the saves, so a login saved and filled
+    /// in one go exists there first: POST /api/vault/passwords/used moves its `lastUsedAt` (ranking on every device).
+    @MainActor static func sendUses(_ api: API) async {
+        let p = api.pairing
+        guard !p.isDemo, !uses().isEmpty else { return }
+        await flushUses(for: p.id) { m in
+            var body: [String: Any] = ["vault": m.vault, "id": m.item, "at": m.at]
+            if let s = m.site { body["site"] = s }
+            do { _ = try await api.send("/api/vault/passwords/used", method: "POST", body: body, timeout: 15) }
             catch APIError.offline(_), APIError.viewOnly, APIError.mesh(_) { throw PwSave.Offline() }
         }
-        if sent > 0, let page = try? JSONDecoder().decode(PwPage.self, from: await api.send("/api/vault/passwords", timeout: 15)), p.id == Servers.currentId {
-            save(page, keyBlob: LoginsKey.secureEnclaveBlob(), sid: p.id)
-        }
+    }
+
+    private static var lastQuietSync: Date = .distantPast
+
+    /// Quietly refreshes the AutoFill cache & iOS QuickType suggestions in the background (no Face ID needed).
+    /// Called on app launch, foreground, background refresh, and server switch so AutoFill never stays stale or empty.
+    @MainActor static func refreshQuietly(_ api: API, force: Bool = false) async {
+        let p = api.pairing
+        guard !p.isDemo, LoginsKey.existing() != nil else { return }
+        if !force && Date().timeIntervalSince(lastQuietSync) < 30 { return }
+        lastQuietSync = Date()
+        await sendSaves(api)
+        guard let data = try? await api.send("/api/vault/passwords", timeout: 15),
+              let page = try? JSONDecoder().decode(PwPage.self, from: data),
+              p.id == Servers.currentId else { return }
+        save(page, keyBlob: LoginsKey.secureEnclaveBlob(), sid: p.id)
     }
 }

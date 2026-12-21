@@ -17,6 +17,10 @@
 // a pairing code counts only through the relay port it was made for. A program on an old port that passes the
 // challenge on to the real relay gets nowhere: the relay names its own port, and the proof was made for the other one.
 // An extension before v2 refuses the /v2 address, so it never stores it and never sends its token here.
+//
+// AutoFill (docs/passwords.md "AutoFill in Chrome"): POST /autofill/v1/<op> with the extension's Origin is answered by
+// the app itself (`local`, electron/autofill.cjs), never forwarded. Its session needs the same kind of proof (the bridge
+// token over a nonce and this port, checked by the server), and a value goes out only after the person's yes here.
 const http = require('node:http');
 const net = require('node:net');
 const { HEADER } = require('./mesh.cjs');
@@ -31,14 +35,19 @@ const relayUrl = (port) => `ws://127.0.0.1:${port}/chromebridge/v2`;
 const PORT_HEADER = 'X-Taskdesk-Chrome-Relay-Port';
 /** Where each kind goes on the server. */
 const UPSTREAM = { ws: '/chromebridge?v=2', pair: '/chromebridge/pair' };
+/** AutoFill's calls the app answers itself (autofill.cjs OPS). */
+const AUTOFILL_PATH = /^\/autofill\/v1\/(hello|session|list|fill)$/;
+/** The most an AutoFill call may carry (a page address and a few ids). */
+const AUTOFILL_MAX = 16 * 1024;
 
-/** What the relay lets through (pure): 'ws' (the bridge's WebSocket), 'pair', or null. */
+/** What the relay lets through (pure): 'ws' (the bridge's WebSocket), 'pair', 'autofill' (answered here), or null. */
 function kindOf({ method, url, headers }) {
   if (!EXT_ORIGIN.test(String(headers.origin || ''))) return null;
   // The exact request target only: no query (a token), no absolute form, no other spelling of the path.
   const target = String(url || '');
   if (method === 'GET' && target === '/chromebridge/v2' && String(headers.upgrade || '').toLowerCase() === 'websocket') return 'ws';
   if (method === 'POST' && target === '/chromebridge/v2/pair') return 'pair';
+  if (method === 'POST' && AUTOFILL_PATH.test(target)) return 'autofill';
   return null;
 }
 
@@ -75,7 +84,11 @@ function withRelay(requestHeaders, reqUrl, origin, port) {
  * network access blocks it, and the person cannot tell the two apart.
  */
 function ownReply(origin, status, error) {
-  const body = JSON.stringify({ error });
+  return jsonReply(origin, status, { error });
+}
+/** A JSON answer of the relay itself, with CORS for the extension's origin only (pure). */
+function jsonReply(origin, status, value) {
+  const body = JSON.stringify(value);
   const headers = { 'content-type': 'application/json', 'cache-control': 'no-store', 'content-length': String(Buffer.byteLength(body)) };
   if (EXT_ORIGIN.test(String(origin || ''))) Object.assign(headers, { 'access-control-allow-origin': String(origin), vary: 'Origin' });
   return { status, headers, body };
@@ -89,14 +102,16 @@ const refuse = (socket, status) => socket.end(`HTTP/1.1 ${status}\r\nconnection:
  * The relay. `upstream()` names the proxy now ({port, secret}, or null while the network helper is down: 503).
  * Call listen(port) to start; resolves the port it listens on.
  */
-function createRelay({ upstream, log = () => {} }) {
+function createRelay({ upstream, local = null, log = () => {} }) {
   const own = () => server.address()?.port ?? 0;
   const server = http.createServer((req, res) => {
     const reply = (status, error) => {
       const r = ownReply(req.headers.origin, status, error);
       res.writeHead(r.status, r.headers).end(r.body);
     };
-    if (kindOf(req) !== 'pair') return void res.writeHead(404, { 'content-length': '0' }).end();
+    const kind = kindOf(req);
+    if (kind === 'autofill' && local) return void answerLocal(req, res);
+    if (kind !== 'pair') return void res.writeHead(404, { 'content-length': '0' }).end();
     const up = upstream();
     if (!up) return void reply(503, NO_SERVER);
     const headers = {};
@@ -112,6 +127,42 @@ function createRelay({ upstream, log = () => {} }) {
     });
     req.pipe(fwd);
   });
+  /** An AutoFill call: the body read with a limit, handed to `local(op, body, origin)`, its answer as JSON. */
+  function answerLocal(req, res) {
+    const origin = String(req.headers.origin);
+    const op = AUTOFILL_PATH.exec(req.url)[1];
+    const send = (status, value) => {
+      const r = jsonReply(origin, status, value);
+      if (!res.headersSent) res.writeHead(r.status, r.headers).end(r.body);
+    };
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > AUTOFILL_MAX) {
+        send(413, { error: 'Too large.' });
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on('end', async () => {
+      if (size > AUTOFILL_MAX) return;
+      let body;
+      try {
+        body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
+      } catch {
+        return send(400, { error: 'Bad request.' });
+      }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return send(400, { error: 'Bad request.' });
+      try {
+        const r = await local(op, body, origin);
+        send(r.status, r.body);
+      } catch (e) {
+        log(`autofill: ${e.message}`);
+        send(500, { error: 'The desktop app could not answer.' });
+      }
+    });
+    req.on('error', () => {});
+  }
   const open = new Set();
   server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => {});
@@ -157,4 +208,4 @@ function createRelay({ upstream, log = () => {} }) {
   };
 }
 
-module.exports = { EXT_ORIGIN, RELAY_HEADER, PORT_HEADER, UPSTREAM, relayUrl, kindOf, forwardHeaders, withRelay, ownReply, createRelay };
+module.exports = { EXT_ORIGIN, RELAY_HEADER, PORT_HEADER, UPSTREAM, AUTOFILL_PATH, relayUrl, kindOf, forwardHeaders, withRelay, ownReply, jsonReply, createRelay };

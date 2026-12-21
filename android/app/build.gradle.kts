@@ -77,6 +77,8 @@ android {
     sourceSets["test"].resources.srcDir("../../shared/contracts")
     // When a token refresh is tried again (shared/oauth/tokenretry.cases.json) for ConnMintTest.
     sourceSets["test"].resources.srcDir("../../shared/oauth")
+    // Unified password matching rules (shared/passwords/psl.txt, related-domains.json, pwmatch.cases.json).
+    sourceSets["test"].resources.srcDir("../../shared/passwords")
     // Shared chat canary scenario catalog (scripts/chat-canary.scenarios.json) for ChatScenarioUiTest.
     sourceSets["test"].resources.srcDir("../../scripts")
     // The 1Password SDK for website logins (scripts/onepassword-sdk-android.sh fetches and checks it; not in git).
@@ -92,6 +94,8 @@ android {
 abstract class DemoAssets : DefaultTask() {
     @get:InputFile abstract val picker: RegularFileProperty
     @get:InputFile abstract val source: RegularFileProperty
+    @get:InputFile abstract val psl: RegularFileProperty
+    @get:InputFile abstract val relatedDomains: RegularFileProperty
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
     @TaskAction fun copy() {
         val out = outputDir.get().asFile
@@ -99,11 +103,15 @@ abstract class DemoAssets : DefaultTask() {
         out.mkdirs()
         source.get().asFile.copyTo(out.resolve("demo.json"), overwrite = true)
         picker.get().asFile.copyTo(out.resolve("mobile-pick.js"), overwrite = true)
+        psl.get().asFile.copyTo(out.resolve("psl.txt"), overwrite = true)
+        relatedDomains.get().asFile.copyTo(out.resolve("related-domains.json"), overwrite = true)
     }
 }
 val demoAssets = tasks.register<DemoAssets>("demoAssets") {
     source.set(layout.projectDirectory.file("../../web/demo.json"))
     picker.set(layout.projectDirectory.file("../../web/mobile-pick.js"))
+    psl.set(layout.projectDirectory.file("../../shared/passwords/psl.txt"))
+    relatedDomains.set(layout.projectDirectory.file("../../shared/passwords/related-domains.json"))
 }
 androidComponents {
     onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(demoAssets, DemoAssets::outputDir) }

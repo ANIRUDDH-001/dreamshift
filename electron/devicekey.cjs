@@ -584,6 +584,8 @@ function createDevice({ platform, host, keyStore, presence, pairFile, now = () =
     platform,
     /** This computer holds a key for the person's vaults. */
     hasKey: () => !!keyStore.publicKey(),
+    /** The public half of this computer's key (its boxes' `kid` is keyCode of it), or null. */
+    publicKey: () => keyStore.publicKey(),
     /** For the hello: no Computer guard here (`on` false); `paired` and `phone` tell the phone it is the linked one. */
     guardInfo() {
       const s = readPair();
@@ -695,6 +697,31 @@ function createDevice({ platform, host, keyStore, presence, pairFile, now = () =
         boxes[v.slug] = { keep: seal(phoneKey, t, aadFor('keep', req.person, v.slug)), ...(v.level === 'approval' ? { release: seal(phoneKey, t, aadFor('release', req.person, v.slug)) } : {}) };
       }
       return { ok: true, boxes };
+    },
+    /** AutoFill in Chrome (autofill.cjs): the person's yes here (and Windows Hello where set up), then this computer's
+     *  own `keep` boxes ({slug: box}) open. Resolves {slug: token}, {} when no box was given, or null on a no or when
+     *  the key cannot open them. The tokens stay in the app (it opens one login's fields with them). */
+    async openKeep({ title, info, person, boxes, signal }) {
+      const said = await presence.confirm({ title, info, button: L('Sign in'), signal: signal ?? timed(120_000), need: keyStore.presence() }).catch(() => 'error');
+      if (said !== 'yes') return null;
+      const out = {};
+      if (!Object.keys(boxes || {}).length) return out;
+      let k;
+      try {
+        k = keyStore.privateKey();
+      } catch (e) {
+        log(`autofill: ${e.message}`);
+        return null;
+      }
+      for (const [slug, box] of Object.entries(boxes || {})) {
+        try {
+          out[slug] = open(k.priv, k.publicKey, box, aadFor('keep', person, slug));
+        } catch {
+          log(`autofill: ${slug} does not open with this computer's key`);
+          return null;
+        }
+      }
+      return out;
     },
     /** A request of the server: shown here; `answer` gets the opened tokens or no. */
     ask(m, answer, send) {

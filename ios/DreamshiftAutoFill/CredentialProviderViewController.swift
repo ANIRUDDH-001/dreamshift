@@ -10,6 +10,11 @@ import SwiftUI
 /// passkey provider too (`ProvidesPasskeys`, docs/passwords.md "Passkeys"): a site's new passkey is made and sealed
 /// here (RegisterView), and a sign-in opens the passkey with Face ID and signs here (Passkeys.swift).
 ///
+/// One unlock per sign-in: after a fill with Face ID the same login on the same site fills again without a prompt for
+/// 90 s (PwShared.FillGrant: the email page, the password page, the code page), also straight from the keyboard bar
+/// (`provideCredentialWithoutUserInteraction`). Every Face ID here also keeps the usernames of the vaults it opens
+/// (PwShared.rememberUsers), so the list and the bar name each account; each fill is queued for the server's last use.
+///
 /// A fill never closes the sheet on a failure: the list stays with the reason on top (`FillModel.error`), so a
 /// cancelled Face ID or a vault that does not open here can be seen and tried again. Face ID starts only once the
 /// sheet is on screen (`viewDidAppear`): asked earlier, iOS refuses it and the sheet closed at once.
@@ -53,14 +58,46 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
 
     // MARK: A suggestion above the keyboard
 
+    /// A tap on a suggestion above the keyboard. Within a sign-in's grant (the same login on the same site, 90 s after
+    /// a Face ID fill) the password or code fills at once; otherwise iOS opens the sheet and Face ID asks.
     override func provideCredentialWithoutUserInteraction(for credentialRequest: ASCredentialRequest) {
-        // Every fill needs Face ID.
+        var isCode = false
+        if #available(iOS 18.0, *) { isCode = credentialRequest.type == .oneTimeCode }
+        let identity = credentialRequest.credentialIdentity
+        let site = identity.serviceIdentifier.identifier
+        let parts = (identity.recordIdentifier ?? "").split(separator: "/").map(String.init)
+        guard credentialRequest.type == .password || isCode, parts.count == 2,
+              let page = PwShared.page(), let v = page.vaults.first(where: { $0.slug == parts[0] }), let it = v.items.first(where: { $0.id == parts[1] }),
+              let token = PwShared.grantToken(vault: v.slug, item: it.id, site: site) else {
+            if credentialRequest.type != .passkeyAssertion { PwShared.dropGrant() }
+            return needsUserInteraction()
+        }
+        do {
+            let key = try PwCrypto.key(fromToken: token, person: page.person, vault: v)
+            let open = { (f: String) throws -> String? in try it.fields[f].map { try PwCrypto.open($0, key: key, person: page.person, vault: v.slug, item: it.id, field: f) } }
+            if isCode {
+                guard let otp = try open("otp") else { return needsUserInteraction() }
+                let code = try PwTotp.code(otp)
+                PwShared.recordUse(record: "\(v.slug)/\(it.id)", site: site)
+                if #available(iOS 18.0, *) { extensionContext.completeOneTimeCodeRequest(using: ASOneTimeCodeCredential(code: code), completionHandler: nil) }
+            } else {
+                guard let password = try open("password") else { return needsUserInteraction() }
+                PwShared.recordUse(record: "\(v.slug)/\(it.id)", site: site)
+                extensionContext.completeRequest(withSelectedCredential: ASPasswordCredential(user: try open("username") ?? "", password: password), completionHandler: nil)
+            }
+        } catch {
+            PwShared.dropGrant()
+            needsUserInteraction()
+        }
+    }
+
+    private func needsUserInteraction() {
         extensionContext.cancelRequest(withError: NSError(domain: ASExtensionErrorDomain, code: ASExtensionError.userInteractionRequired.rawValue))
     }
 
     override func prepareInterfaceToProvideCredential(for credentialRequest: ASCredentialRequest) {
         let identity = credentialRequest.credentialIdentity
-        var mode = Mode.password
+        var mode = AutoFillMode.password
         if #available(iOS 18.0, *), credentialRequest.type == .oneTimeCode { mode = .code }
         else if credentialRequest.type == .passkeyAssertion, let r = credentialRequest as? ASPasskeyCredentialRequest, let pk = r.credentialIdentity as? ASPasskeyCredentialIdentity {
             passkeyAsk = PasskeyAsk(rpId: pk.relyingPartyIdentifier, clientDataHash: r.clientDataHash, allowed: [pk.credentialID])
@@ -69,10 +106,15 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
             extensionContext.cancelRequest(withError: NSError(domain: ASExtensionErrorDomain, code: ASExtensionError.credentialIdentityNotFound.rawValue))
             return
         }
-        show(mode, sites: [identity.serviceIdentifier.identifier])
         let parts = (identity.recordIdentifier ?? "").split(separator: "/").map(String.init)
-        guard parts.count == 2 else { return }
-        whenOnScreen { [weak self] in Task { @MainActor in await self?.fill(mode, vault: parts[0], item: parts[1]) } }
+        guard parts.count == 2 else {
+            model.error = tr("That saved login could not be matched. Pick one from the list.")
+            show(mode, sites: [identity.serviceIdentifier.identifier])
+            return
+        }
+        model.quickFill = true
+        show(mode, sites: [identity.serviceIdentifier.identifier])
+        whenOnScreen { [weak self] in Task { @MainActor in await self?.fill(mode, vault: parts[0], item: parts[1], site: identity.serviceIdentifier.identifier) } }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -108,6 +150,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     @MainActor private func register(vault slug: String, rpId: String, user: String, userHandle: Data, clientDataHash: Data) async -> String? {
         guard let page = PwShared.page(), let v = page.vaults.first(where: { $0.slug == slug }) else { return tr("This vault is not on this phone yet. Open Dreamshift once.") }
         let ctx = LAContext()
+        ctx.touchIDAuthenticationAllowableReuseDuration = 10
         do { try await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: tr("Save a passkey for {site} to {vault}", ["site": rpId, "vault": v.name])) } catch { return nil }
         do {
             let pk = PwPasskey.make(rpId: rpId, userName: user, userHandle: userHandle)
@@ -146,6 +189,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     @MainActor private func save(vault slug: String, site: String, title: String, user: String, password: String) async -> String? {
         guard let page = PwShared.page(), let v = page.vaults.first(where: { $0.slug == slug }) else { return tr("This vault is not on this phone yet. Open Dreamshift once.") }
         let ctx = LAContext()
+        ctx.touchIDAuthenticationAllowableReuseDuration = 10
         do { try await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: tr("Save {name} to {vault}", ["name": title.isEmpty ? user : title, "vault": v.name])) } catch { return nil }
         do {
             var existing: PwItem?
@@ -185,9 +229,12 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         host = h
     }
 
-    private func show(_ mode: Mode, sites: [String]) {
-        let v = PickView(model: model, page: PwShared.page(), sites: sites, mode: mode, pick: { [weak self] slug, id in
-            Task { @MainActor in await self?.fill(mode, vault: slug, item: id) }
+    private func show(_ mode: AutoFillMode, sites: [String]) {
+        let page = PwShared.page()
+        let v = PickView(model: model, page: page, sites: sites, mode: mode, codes: mode == .code ? Self.grantedCodes(page, site: sites.first) : [:], pick: { [weak self] slug, id in
+            Task { @MainActor in await self?.fill(mode, vault: slug, item: id, site: sites.first) }
+        }, saveAndFill: { [weak self] slug, title, user, password in
+            await self?.createAndFill(vault: slug, site: sites.first ?? "", title: title, user: user, password: password)
         }, insert: { [weak self] text in
             if #available(iOS 18.0, *) { self?.extensionContext.completeRequest(withTextToInsert: text, completionHandler: nil) }
         }, cancel: { [weak self] in
@@ -196,139 +243,231 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         mount(AnyView(v))
     }
 
+    @MainActor private func createAndFill(vault slug: String, site: String, title: String, user: String, password: String) async -> String? {
+        guard let page = PwShared.page(), let v = page.vaults.first(where: { $0.slug == slug }) else {
+            return tr("This vault is not on this phone yet. Open Dreamshift once.")
+        }
+        let ctx = LAContext()
+        ctx.touchIDAuthenticationAllowableReuseDuration = 10
+        do {
+            try await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: tr("Save & fill {name}", ["name": title.isEmpty ? user : title]))
+        } catch { return nil }
+        do {
+            let body = try PwSave.body(person: page.person, vault: v, title: title, url: PwSave.url(for: site), user: user, password: password)
+            PwShared.addLocally(body, user: user)
+            PwShared.queue(body)
+            if let id = body["id"] as? String { PwShared.recordUse(record: "\(slug)/\(id)", site: site) }
+            extensionContext.completeRequest(withSelectedCredential: ASPasswordCredential(user: user, password: password), completionHandler: nil)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    /// The live code of the login this sign-in unlocked (its grant) for the code list: opened with the grant's token,
+    /// so it shows and fills without a second Face ID. Empty without a grant for this site.
+    private static func grantedCodes(_ page: PwPage?, site: String?) -> [String: PwTotp.Spec] {
+        guard let page, let g = PwShared.grant(for: site), let v = page.vaults.first(where: { $0.slug == g.vault }),
+              let it = v.items.first(where: { $0.id == g.item }), let s = it.fields["otp"],
+              let key = try? PwCrypto.key(fromToken: g.token, person: page.person, vault: v),
+              let otp = try? PwCrypto.open(s, key: key, person: page.person, vault: v.slug, item: it.id, field: "otp"),
+              let spec = try? PwTotp.spec(otp) else { return [:] }
+        return ["\(v.slug)/\(it.id)": spec]
+    }
+
     private func cancel() {
         extensionContext.cancelRequest(withError: NSError(domain: ASExtensionErrorDomain, code: ASExtensionError.userCanceled.rawValue))
     }
 
     // MARK: Filling
 
-    @MainActor private func fill(_ mode: Mode, vault slug: String, item id: String) async {
+    @MainActor private func fill(_ mode: AutoFillMode, vault slug: String, item id: String, site: String? = nil) async {
         guard !model.busy else { return }
         guard let page = PwShared.page(), let blob = PwShared.keyBlob(),
               let v = page.vaults.first(where: { $0.slug == slug }), let it = v.items.first(where: { $0.id == id }) else {
+            model.quickFill = false
             model.error = tr("This login is not on this phone yet. Open Dreamshift › Settings › Passwords and keys › Your vaults once.")
             return
         }
         model.busy = true
         defer { model.busy = false }
+        let rec = "\(v.slug)/\(it.id)"
+        let fillSite = site ?? it.hosts.first
+        // One unlock per sign-in: a password or code of the login this sign-in already unlocked, on the same site, within
+        // its 90 s. Passkeys (their signature says the person was verified) and text to insert always ask.
+        let granted = it.kind == "login" && mode != .text ? PwShared.grantToken(vault: v.slug, item: it.id, site: fillSite) : nil
+        if granted == nil { PwShared.dropGrant() }
         let ctx = LAContext()
-        do {
-            try await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: it.kind == "passkey" ? tr("Sign in to {site}", ["site": it.hosts.first ?? it.title]) : tr("Fill {name}", ["name": it.title]))
-        } catch let e as LAError where [.userCancel, .systemCancel, .appCancel].contains(e.code) {
-            return // the list stays; pick again or Cancel
-        } catch {
-            model.error = error.localizedDescription
-            return
+        let token: String
+        if let granted {
+            token = granted
+        } else {
+            ctx.touchIDAuthenticationAllowableReuseDuration = 10
+            do {
+                try await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: it.kind == "passkey" ? tr("Sign in to {site}", ["site": it.hosts.first ?? it.title]) : tr("Fill {name}", ["name": PwShared.displayTitle(it)]))
+            } catch let e as LAError where [.userCancel, .systemCancel, .appCancel].contains(e.code) {
+                model.quickFill = false
+                return // the list stays; pick again or Cancel
+            } catch {
+                model.quickFill = false
+                model.error = error.localizedDescription
+                return
+            }
+            do { token = try PwCrypto.openKeep(v, person: page.person, blob: blob, context: ctx) } catch {
+                model.quickFill = false
+                model.error = error.localizedDescription
+                return
+            }
         }
         do {
-            let token = try PwCrypto.openKeep(v, person: page.person, blob: blob, context: ctx)
             let key = try PwCrypto.key(fromToken: token, person: page.person, vault: v)
             let open = { (f: String) throws -> String? in try it.fields[f].map { try PwCrypto.open($0, key: key, person: page.person, vault: v.slug, item: it.id, field: f) } }
+            // After a Face ID: the usernames of every vault this unlock opens, for the list and the keyboard bar
+            // (only those not kept yet, so a fill stays quick), and the grant for the next step of this sign-in.
+            // Returns whether it published the keyboard bar again.
+            let afterFaceID: (Bool) -> Bool = { fills in
+                guard granted == nil else { return false }
+                let knownUsers = PwShared.users(), knownPasskeys = PwShared.cachedPasskeys()
+                var keys = PwShared.openKeys(page: page, blob: blob, context: ctx) { other in
+                    other.slug != v.slug && PwShared.lacksUsers(other, users: knownUsers, passkeys: knownPasskeys)
+                }
+                keys[v.slug] = key
+                if fills { PwShared.keepGrant(vault: v.slug, item: it.id, site: fillSite, token: token) }
+                return PwShared.rememberUsers(page: page, keys: keys, all: false)
+            }
             if it.kind == "passkey" {
-                guard let ask = passkeyAsk, let raw = try open("passkey") else { model.error = tr("This site did not ask for a passkey."); return }
+                guard let ask = passkeyAsk, let raw = try open("passkey") else { model.quickFill = false; model.error = tr("This site did not ask for a passkey."); return }
                 let pk = try PwPasskey.parse(raw)
                 let a = try PwWebAuthn.assert(pk, rpId: ask.rpId, clientDataHash: ask.clientDataHash, allowed: ask.allowed)
+                PwShared.recordUse(record: rec, site: site ?? ask.rpId)
+                _ = afterFaceID(false)
                 extensionContext.completeAssertionRequest(using: ASPasskeyAssertionCredential(userHandle: pk.userHandleData, relyingParty: pk.rpId, signature: a.signature, clientDataHash: ask.clientDataHash, authenticatorData: a.authenticatorData, credentialID: pk.credentialIdData), completionHandler: nil)
                 return
             }
             switch mode {
             case .password, .passkey:
-                guard let password = try open("password") else { model.error = tr("“{name}” has no password.", ["name": it.title]); return }
-                extensionContext.completeRequest(withSelectedCredential: ASPasswordCredential(user: try open("username") ?? "", password: password), completionHandler: nil)
+                guard let password = try open("password") else { model.quickFill = false; model.error = tr("“{name}” has no password.", ["name": PwShared.displayTitle(it)]); return }
+                // 1Password parity: copy current TOTP code to local-only clipboard (expires in 90s) when autofilling a login with 2FA.
+                if let otp = try? open("otp"), let code = try? PwTotp.code(otp), !code.isEmpty {
+                    UIPasteboard.general.setItems([[UIPasteboard.typeAutomatic: code]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(90)])
+                }
+                let user = try open("username") ?? ""
+                let noted = PwShared.noteUser(record: rec, user: user)
+                PwShared.recordUse(record: rec, site: fillSite)
+                if !afterFaceID(true) && noted { PwShared.publishFromPage(page) }
+                extensionContext.completeRequest(withSelectedCredential: ASPasswordCredential(user: user, password: password), completionHandler: nil)
             case .code:
-                guard let otp = try open("otp") else { model.error = tr("“{name}” has no one-time code.", ["name": it.title]); return }
+                guard let otp = try open("otp") else { model.quickFill = false; model.error = tr("“{name}” has no one-time code.", ["name": PwShared.displayTitle(it)]); return }
                 let code = try PwTotp.code(otp)
+                PwShared.recordUse(record: rec, site: fillSite)
+                _ = afterFaceID(true)
                 if #available(iOS 18.0, *) { extensionContext.completeOneTimeCodeRequest(using: ASOneTimeCodeCredential(code: code), completionHandler: nil) }
             case .text:
                 var choices: [FillModel.Choice] = []
                 if let u = try open("username"), !u.isEmpty { choices.append(.init(label: tr("Username"), text: u, shown: u)) }
                 if let p = try open("password"), !p.isEmpty { choices.append(.init(label: tr("Password"), text: p, shown: String(repeating: "•", count: min(p.count, 12)))) }
                 if let o = try open("otp"), let c = try? PwTotp.code(o) { choices.append(.init(label: tr("One-time code"), text: c, shown: c)) }
-                if choices.isEmpty { model.error = tr("“{name}” has nothing to insert.", ["name": it.title]) } else { model.error = nil; model.choices = (it.title, choices) }
+                _ = afterFaceID(false)
+                if choices.isEmpty { model.error = tr("“{name}” has nothing to insert.", ["name": PwShared.displayTitle(it)]) } else { model.error = nil; model.choices = (PwShared.displayTitle(it), choices) }
             case .configure:
                 break
             }
         } catch {
+            if granted != nil { PwShared.dropGrant() }
+            model.quickFill = false
             model.error = error.localizedDescription
         }
     }
 }
 
-enum Mode { case password, passkey, code, text, configure }
-
 @MainActor final class FillModel: ObservableObject {
     struct Choice: Identifiable { var label: String; var text: String; var shown: String; var id: String { label } }
     @Published var error: String?
     @Published var busy = false
+    @Published var quickFill = false
     @Published var choices: (title: String, list: [Choice])?
 }
 
-/// The list iOS shows: the logins for the site first, then a search over all of them.
+/// The sheet iOS shows: the list (AutoFillList, shared with the app's demo) with Cancel, "+" New login, the question
+/// before a login of another site fills, and the choice of what to insert (text mode).
 struct PickView: View {
     @ObservedObject var model: FillModel
     let page: PwPage?
     let sites: [String]
-    let mode: Mode
+    let mode: AutoFillMode
+    /// Live codes the list may show (code mode: the login this sign-in unlocked, PwShared.grant).
+    var codes: [String: PwTotp.Spec] = [:]
     let pick: (String, String) -> Void
+    let saveAndFill: (String, String, String, String) async -> String?
     let insert: (String) -> Void
     let cancel: () -> Void
-    @State private var query = ""
-    /// Usernames the app saw when it last opened the vaults (sealed in the page itself, so not readable here).
+    @State private var creating = false
+    @State private var mismatchRow: AutoFillRow?
+    /// Usernames and last-used timestamps kept from the app and previous fills.
     private let users = PwShared.users()
+    private let used = PwShared.lastUsed()
+    private let usedSites = PwShared.lastUsedSites()
 
-    private struct Row: Identifiable { var vault: PwVault; var item: PwItem; var user: String?; var id: String { "\(vault.slug)/\(item.id)" } }
-
-    private var rows: [Row] {
-        (page?.vaults ?? []).flatMap { v in
-            v.items.filter { it in
-                switch mode {
-                case .password: return it.kind == "login" && it.fields["password"] != nil
-                case .passkey: return (it.kind == "login" && it.fields["password"] != nil) || (it.kind == "passkey" && sites.first.map { s in it.hosts.contains { $0.lowercased() == s.lowercased() } } == true)
-                case .code: return it.kind == "login" && it.fields["otp"] != nil
-                case .text: return it.kind == "login"
-                default: return true
-                }
-            }.map { Row(vault: v, item: $0, user: users["\(v.slug)/\($0.id)"].flatMap { $0.isEmpty ? nil : $0 }) }
-        }
-    }
+    private var primarySiteKey: String? { sites.first.map { PwShared.hostOf($0) }.flatMap { $0.isEmpty ? nil : $0 } }
 
     var body: some View {
         NavigationStack {
             Group {
-                if let c = model.choices { choose(c.title, c.list) } else { list }
+                if model.quickFill {
+                    VStack(spacing: 12) {
+                        ShimmerMark()
+                        Text(tr("Unlocking…")).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let c = model.choices {
+                    choose(c.title, c.list)
+                } else {
+                    AutoFillList(page: page, sites: sites, mode: mode, users: users, used: used, usedSites: usedSites, codes: codes, error: model.error, busy: model.busy) { r in
+                        if r.score == 0 && !sites.isEmpty && (mode == .password || mode == .passkey) && r.item.kind == "login" {
+                            mismatchRow = r
+                        } else {
+                            pick(r.vault.slug, r.item.id)
+                        }
+                    }
+                }
             }
             .navigationTitle(mode == .code ? tr("Verification code") : "Dreamshift")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(mode == .configure ? tr("Done") : tr("Cancel"), action: cancel) }
-                if model.busy { ToolbarItem(placement: .confirmationAction) { ShimmerMark() } }
-            }
-        }
-    }
-
-    private var list: some View {
-        List {
-            if let e = model.error { Section { Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
-            if mode == .configure {
-                Section { Text(tr("Dreamshift fills your passwords and verification codes. Open Dreamshift › Settings › Passwords and keys › Your vaults once with Face ID so iOS knows your logins.")) }
-            } else if page == nil {
-                Section { Text(tr("Open Dreamshift › Settings › Passwords and keys › Your vaults once, then try again.")).foregroundStyle(.secondary) }
-            } else if rows.isEmpty {
-                Section { Text(mode == .code ? tr("No login in your vaults has a one-time code yet. Add one in Dreamshift › Settings › Passwords and keys › Your vaults.") : tr("No logins on this phone yet. Open Dreamshift › Settings › Passwords and keys › Your vaults once.")).foregroundStyle(.secondary) }
-            } else {
-                let fit = rows.filter { r in sites.contains { PwShared.fits(r.item.hosts, $0) } }
-                if !fit.isEmpty, query.isEmpty {
-                    Section(tr("For this site")) { ForEach(fit.sorted(by: inOrder)) { row($0) } }
-                }
-                let all = rows.filter { query.isEmpty || $0.item.title.localizedCaseInsensitiveContains(query) || ($0.user?.localizedCaseInsensitiveContains(query) ?? false) || $0.item.hosts.contains { $0.localizedCaseInsensitiveContains(query) } }
-                Section {
-                    ForEach(all.sorted(by: inOrder)) { row($0) }
-                } header: { Text(query.isEmpty ? tr("All logins") : tr("Found")) } footer: {
-                    if rows.contains(where: { $0.user == nil }) { Text(tr("Open Dreamshift › Settings › Passwords and keys › Your vaults once with Face ID to show every username here.")) }
+                if model.busy && !model.quickFill {
+                    ToolbarItem(placement: .confirmationAction) { ShimmerMark() }
+                } else if !model.quickFill && (mode == .password || mode == .passkey) && (page?.vaults.isEmpty == false) {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button { creating = true } label: { Image(systemName: "plus") }
+                            .accessibilityLabel(tr("New login"))
+                    }
                 }
             }
+            .sheet(isPresented: $creating) {
+                CreateAndFillView(page: page, site: sites.first ?? "", saveAndFill: saveAndFill, cancel: { creating = false })
+            }
+            .confirmationDialog(
+                mismatchRow.map { tr("Fill “{name}” on {site}?", ["name": $0.title, "site": primarySiteKey ?? ""]) } ?? "",
+                isPresented: Binding(get: { mismatchRow != nil }, set: { if !$0 { mismatchRow = nil } }),
+                titleVisibility: .visible
+            ) {
+                if let r = mismatchRow, let site = sites.first {
+                    Button(tr("Always Allow")) {
+                        PwShared.linkSite(vault: r.vault.slug, itemId: r.item.id, site: site)
+                        mismatchRow = nil
+                        pick(r.vault.slug, r.item.id)
+                    }
+                    Button(tr("Allow Once")) {
+                        mismatchRow = nil
+                        pick(r.vault.slug, r.item.id)
+                    }
+                }
+                Button(tr("Cancel"), role: .cancel) { mismatchRow = nil }
+            } message: {
+                Text(tr("Always Allow links this site to the login so it appears above the keyboard next time."))
+            }
         }
-        .searchable(text: $query)
     }
 
     private func choose(_ title: String, _ list: [FillModel.Choice]) -> some View {
@@ -342,30 +481,6 @@ struct PickView: View {
             }
             Section { Button(tr("Back to the list")) { model.choices = nil } }
         }
-    }
-
-    private func row(_ r: Row) -> some View {
-        Button { pick(r.vault.slug, r.item.id) } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(r.item.title).foregroundStyle(.primary)
-                if let user = r.user { Text(user).font(.subheadline).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle) }
-                Text(place(r)).font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .disabled(model.busy)
-    }
-
-    /// By title, then by username (several accounts of one site).
-    private func inOrder(_ a: Row, _ b: Row) -> Bool {
-        let t = a.item.title.localizedCaseInsensitiveCompare(b.item.title)
-        return t != .orderedSame ? t == .orderedAscending : (a.user ?? "").localizedCaseInsensitiveCompare(b.user ?? "") == .orderedAscending
-    }
-
-    /// Site and vault, without the site again when the title already is it.
-    private func place(_ r: Row) -> String {
-        let host = r.item.hosts.first ?? ""
-        let site = host.isEmpty || host.caseInsensitiveCompare(r.item.title) == .orderedSame ? r.vault.name : "\(host) · \(r.vault.name)"
-        return r.item.kind == "passkey" ? "Passkey · \(site)" : site // i18n-ignore
     }
 }
 
@@ -481,6 +596,73 @@ struct RegisterView: View {
                         busy = true
                         Task { error = await save(vault); busy = false }
                     }.disabled(vault.isEmpty).busy(busy)
+                }
+            }
+        }
+    }
+}
+
+/// "+ New login" inside the AutoFill sheet (1Password parity): enter username + generate or type password -> "Save & Fill".
+struct CreateAndFillView: View {
+    let page: PwPage?
+    let site: String
+    let saveAndFill: (String, String, String, String) async -> String?
+    let cancel: () -> Void
+    @State private var title: String
+    @State private var user = ""
+    @State private var password: String
+    @State private var vault: String
+    @State private var show = true
+    @State private var busy = false
+    @State private var error: String?
+
+    init(page: PwPage?, site: String, saveAndFill: @escaping (String, String, String, String) async -> String?, cancel: @escaping () -> Void) {
+        self.page = page
+        self.site = site
+        self.saveAndFill = saveAndFill
+        self.cancel = cancel
+        _title = State(initialValue: PwShared.hostOf(site))
+        _password = State(initialValue: PwSave.generatePassword())
+        _vault = State(initialValue: page.flatMap { PwSave.suggested($0, site: site)?.slug } ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let page, !page.vaults.isEmpty {
+                    Section {
+                        if !site.isEmpty { LabeledContent(tr("Website"), value: PwShared.hostOf(site)) }
+                        TextField(tr("Title"), text: $title)
+                        TextField(tr("Username"), text: $user).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        HStack {
+                            if show {
+                                TextField(tr("Password"), text: $password).font(.body.monospaced()).textInputAutocapitalization(.never).autocorrectionDisabled()
+                            } else {
+                                SecureField(tr("Password"), text: $password).font(.body.monospaced())
+                            }
+                            Button { password = PwSave.generatePassword() } label: { Image(systemName: "arrow.clockwise") }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel(tr("Create a new password"))
+                            Button(show ? tr("Hide") : tr("Show")) { show.toggle() }.buttonStyle(.borderless)
+                        }
+                    }
+                    Section {
+                        Picker(tr("Vault"), selection: $vault) { ForEach(page.vaults) { Text($0.name).tag($0.slug) } }
+                    }
+                    if let error { Section { Text(error).foregroundStyle(.red) } }
+                } else {
+                    Section { Text(tr("Open Dreamshift › Settings › Passwords and keys › Your vaults once, then try again.")).foregroundStyle(.secondary) }
+                }
+            }
+            .navigationTitle(tr("New login"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel"), action: cancel) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("Save & Fill")) {
+                        busy = true
+                        Task { error = await saveAndFill(vault, title, user, password); busy = false }
+                    }.disabled(vault.isEmpty || password.isEmpty).busy(busy)
                 }
             }
         }

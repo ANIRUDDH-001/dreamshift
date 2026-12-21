@@ -11,7 +11,7 @@ import { featuresOf } from '../../web/features.ts';
 import type { Router } from './router.ts';
 import { json, readBody, route } from './router.ts';
 import { KEYMAP, type KeyAction, actionById, changeable, clashes, keysOf, normKeys, reassignKeys, withKeys } from '../../web/keymap.ts';
-import { AGENT_TODOS, agentTodosOf, NAME_RULE, favoritesOf, getSettings, type Settings, languageOf, memoryModeOf, saveSettings, setOwnName, useMacOf, MAC_TASKS } from '../settings.ts';
+import { AGENT_TODOS, agentTodosOf, NAME_RULE, favoritesOf, getSettings, type Settings, languageOf, memoryModeOf, noAutoSignInOf, saveSettings, setOwnName, useMacOf, MAC_TASKS } from '../settings.ts';
 import { broadcast } from '../store.ts';
 import { fallbackOf } from '../fallback.ts';
 import { awakeSettingChanged } from '../awake.ts';
@@ -81,7 +81,7 @@ function savePlacement(body: Record<string, unknown>, ctx: Parameters<typeof ctx
 
 /** Settings › Sessions: the person's own switches the phone apps read and write through one lean route
  *  (GET/POST /api/settings/personal, mobile.ts allows it); the web saves the same keys through POST /api/settings. */
-const PERSONAL_SWITCHES = ['smartOrder', 'bots', 'onlyMine', 'sameTask', 'quietFyi', 'fullContext'] as const;
+const PERSONAL_SWITCHES = ['smartOrder', 'bots', 'onlyMine', 'sameTask', 'quietFyi', 'fullContext', 'autoSignIn'] as const;
 function personalView(person: string | null) {
   const s = getSettings();
   return { smartOrder: s.smartOrder, bots: s.bots, onlyMine: s.onlyMine, sameTask: s.sameTask, quietFyi: s.quietFyi, fullContext: s.fullContext, agentTodos: s.agentTodos, defaultFolder: s.defaultFolder,
@@ -97,7 +97,10 @@ function personalView(person: string | null) {
     memory: s.memory, features: s.features, gitSeen: s.gitSeen, inboxUsed: inboxUsed(person), cuaUsed: cuaUsed(person),
     // Settings › App › Agents may use the clipboard: read here, changed only through POST /api/settings/clipboard
     // (routes/clipboard.ts), which refuses agents.
-    clipboard: s.clipboard };
+    clipboard: s.clipboard,
+    // Settings › Passwords and keys › AutoFill: Chrome on the person's computer signs in after filling (default on),
+    // except the logins whose item view says "Don't sign in automatically" (their ids).
+    autoSignIn: s.autoSignIn, noAutoSignIn: s.noAutoSignIn };
 }
 
 /** Cua Driver is already there for agents (Settings › Your computer › Computer use shows "On by itself: in use"):
@@ -355,6 +358,19 @@ export function register(router: Router) {
           saveSettings({ doneWindow: doneWindowOf(body.doneWindow) });
           return json(res, 200, personalView(ctx.person));
         }
+        // One login's "Don't sign in automatically" ({noAutoSignIn: {id, off}}): only that id changes, so two devices
+        // that switch two logins at once do not undo each other.
+        if (key === 'noAutoSignIn') {
+          if (byAgent(ctx)) return json(res, 403, { error: 'Only the person changes how their logins sign in.' });
+          const v = body.noAutoSignIn as { id?: unknown; off?: unknown } | null;
+          if (!v || typeof v !== 'object' || typeof v.id !== 'string' || !/^[a-z0-9]{26}$/.test(v.id) || typeof v.off !== 'boolean') return json(res, 400, { error: 'noAutoSignIn must be {"id": "<item id>", "off": true|false}' });
+          const ids = new Set(getSettings().noAutoSignIn);
+          if (v.off) ids.add(v.id);
+          else ids.delete(v.id);
+          saveSettings({ noAutoSignIn: noAutoSignInOf([...ids]) });
+          return json(res, 200, personalView(ctx.person));
+        }
+        if (key === 'autoSignIn' && byAgent(ctx)) return json(res, 403, { error: 'Only the person changes how their logins sign in.' });
         if (key === 'agentTodos') {
           if (byAgent(ctx)) return json(res, 403, { error: 'Only the person changes what agents may do with their to-dos.' });
           if (!AGENT_TODOS.includes(body.agentTodos as never)) return json(res, 400, { error: 'agentTodos must be auto, ask or off' });

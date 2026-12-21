@@ -5769,6 +5769,20 @@ export function App() {
               run: () => (setSettings("passwords"), vaultAction("new")),
             },
             {
+              id: "vault-all",
+              label: tr("All Items"),
+              group: "Dreamshift",
+              hint: tr("Every login, card, passkey and note of your vaults in one list (Settings › Passwords and keys, A there)"),
+              run: () => (setSettings("passwords"), vaultAction("all")),
+            },
+            {
+              id: "vault-favorites",
+              label: tr("Favorite passwords"),
+              group: "Dreamshift",
+              hint: tr("Your pinned passwords, shown first in AutoFill (Settings › Passwords and keys, F there)"),
+              run: () => (setSettings("passwords"), vaultAction("favorites")),
+            },
+            {
               id: "vault-import",
               label: tr("Import passwords"),
               group: "Dreamshift",

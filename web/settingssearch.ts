@@ -271,6 +271,8 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "passwords", label: "Keys##api keys", words: "keys api keys tokens secrets programs connectors scripts", find: "Keys for programs and connectors" }, // i18n-ignore
   { section: "passwords", label: "Your vaults", words: "vault new vault level free approval never access agents", find: "Vaults", only: ["server"] }, // i18n-ignore
   { section: "passwords", label: "Who can use it", group: "Your vaults", words: "access level agents directly ask first never approval free vault", only: ["server"] }, // i18n-ignore
+  { section: "passwords", label: "All Items", group: "Your vaults", words: "all items every login card passkey note across vaults category search", only: ["server"] }, // i18n-ignore
+  { section: "passwords", label: "Favorites", group: "Your vaults", words: "favorites favourites starred pinned star autofill first", only: ["server"] }, // i18n-ignore
   { section: "passwords", label: "New vault", group: "Your vaults", words: "new vault create add vault level", find: "Add", only: ["server"] }, // i18n-ignore
   { section: "passwords", label: "Import", group: "Your vaults", words: "import passwords export file csv 1password bitwarden chrome firefox apple lastpass dashlane keepass proton nordpass keeper enpass roboform add", find: "Add", only: ["server"] }, // i18n-ignore
   { section: "passwords", label: "Connections", words: "connected password managers 1password bitwarden keepassxc sync copy", only: ["server"] }, // i18n-ignore
@@ -279,6 +281,8 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "passwords", label: "Phone", group: "Your devices", words: "phone iphone android face id passwords vaults key", only: ["server"] }, // i18n-ignore
   { section: "passwords", label: "Computers", group: "Your devices", find: "Your devices", words: "computer computers mac windows pc linux set up remove passwords vaults key secure enclave windows hello device", only: ["server"] }, // i18n-ignore
   { section: "passwords", label: "Website logins", group: "Your devices", words: "approve logins touch id 1password", only: ["server"] }, // i18n-ignore
+  { section: "passwords", label: "AutoFill", words: "autofill chrome extension sign in pages logins fill", only: ["server"] }, // i18n-ignore
+  { section: "passwords", label: "Sign in automatically after filling", group: "AutoFill", words: "autofill chrome sign in automatically submit next step email password code two factor fill only", only: ["server"] }, // i18n-ignore
   { section: "passwords", label: "Copy a connected vault in", words: "copy sync connected vault", only: ["server"] }, // i18n-ignore
   { section: "passwords", label: "Connected password managers", words: "1password bitwarden keepassxc connected vaults", only: ["server"] }, // i18n-ignore
   { section: "passwords", label: "Connect a password manager", words: "connect a vault that fills at once 1password bitwarden vaultwarden keepassxc password manager service account token connect free", find: "Connected password managers", only: ["server"] }, // i18n-ignore

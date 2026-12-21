@@ -565,6 +565,7 @@ test('extension disconnect and server switch detach debuggers, clear clients/cla
   const extDir = path.join(import.meta.dirname, '../chrome-extension/extension');
   const tmp = fs.mkdtempSync(path.join('/tmp', 'td-ext-bg-'));
   for (const f of ['background.js', 'shared.js']) fs.copyFileSync(path.join(extDir, f), path.join(tmp, f));
+  fs.cpSync(path.join(extDir, 'autofill'), path.join(tmp, 'autofill'), { recursive: true }); // background.js imports autofill/worker.js
   fs.writeFileSync(path.join(tmp, 'config.js'), 'export const CONFIG = {}\n');
 
   const store: Record<string, unknown> = {
@@ -630,6 +631,7 @@ test('extension disconnect and server switch detach debuggers, clear clients/cla
   };
   const mockChrome = {
     storage: {
+      session: { async get() { return {}; }, async set() {}, async remove() {} }, // AutoFill's (autofill/worker.js)
       local: {
         async get(keys: string[]) {
           const out: Record<string, unknown> = {};
@@ -795,6 +797,7 @@ test('extension stops auto-retrying after 4000 (replaced) and 4001 (unauthorized
   const extDir = path.join(import.meta.dirname, '../chrome-extension/extension');
   const tmp = fs.mkdtempSync(path.join('/tmp', 'td-ext-retry-'));
   for (const f of ['background.js', 'shared.js']) fs.copyFileSync(path.join(extDir, f), path.join(tmp, f));
+  fs.cpSync(path.join(extDir, 'autofill'), path.join(tmp, 'autofill'), { recursive: true }); // background.js imports autofill/worker.js
   fs.writeFileSync(path.join(tmp, 'config.js'), 'export const CONFIG = {}\n');
 
   const store: Record<string, unknown> = {
@@ -854,6 +857,7 @@ test('extension stops auto-retrying after 4000 (replaced) and 4001 (unauthorized
   };
   const mockChrome = {
     storage: {
+      session: { async get() { return {}; }, async set() {}, async remove() {} }, // AutoFill's (autofill/worker.js)
       local: {
         async get(keys: string[]) {
           const out: Record<string, unknown> = {};
@@ -1081,6 +1085,7 @@ test('extension status waits for loadCfg() on service worker wake-up so replace-
   const extDir = path.join(import.meta.dirname, '../chrome-extension/extension');
   const tmp = fs.mkdtempSync(path.join('/tmp', 'td-ext-cold-'));
   for (const f of ['background.js', 'shared.js']) fs.copyFileSync(path.join(extDir, f), path.join(tmp, f));
+  fs.cpSync(path.join(extDir, 'autofill'), path.join(tmp, 'autofill'), { recursive: true }); // background.js imports autofill/worker.js
   fs.writeFileSync(path.join(tmp, 'config.js'), 'export const CONFIG = {}\n');
 
   const saved = {
@@ -1103,6 +1108,7 @@ test('extension status waits for loadCfg() on service worker wake-up so replace-
 
   const mockChrome = {
     storage: {
+      session: { async get() { return {}; }, async set() {}, async remove() {} }, // AutoFill's (autofill/worker.js)
       local: {
         get() {
           return new Promise<Record<string, unknown>>((resolve) => {
@@ -1198,6 +1204,7 @@ test('a client that leaves while the debugger attaches does not leave the tab at
   const extDir = path.join(import.meta.dirname, '../chrome-extension/extension');
   const tmp = fs.mkdtempSync(path.join('/tmp', 'td-ext-life-'));
   for (const f of ['background.js', 'shared.js']) fs.copyFileSync(path.join(extDir, f), path.join(tmp, f));
+  fs.cpSync(path.join(extDir, 'autofill'), path.join(tmp, 'autofill'), { recursive: true }); // background.js imports autofill/worker.js
   fs.writeFileSync(path.join(tmp, 'config.js'), 'export const CONFIG = {}\n');
 
   const store: Record<string, unknown> = {
@@ -1250,6 +1257,7 @@ test('a client that leaves while the debugger attaches does not leave the tab at
 
   const mockChrome = {
     storage: {
+      session: { async get() { return {}; }, async set() {}, async remove() {} }, // AutoFill's (autofill/worker.js)
       local: {
         async get(keys: string[]) {
           const out: Record<string, unknown> = {};

@@ -49,6 +49,8 @@ const { startAtLogin } = require('./startatlogin.cjs');
 const mesh = require('./mesh.cjs');
 const watch = require('./watch.cjs');
 const chromeRelay = require('./chromerelay.cjs');
+const autofillHost = require('./autofill.cjs');
+const { createUserCache } = require('./autofillusers.cjs');
 const oauthListen = require('./oauthcallback.cjs');
 const joinhandover = require('./joinhandover.cjs');
 const setupClaim = require('./setupclaim.cjs');
@@ -1427,7 +1429,11 @@ let relay = null;
 let relayPort = 0;
 async function ensureChromeRelay() {
   if (!MESH || relay || quitting()) return;
-  relay = chromeRelay.createRelay({ upstream: () => (meshNode ? { port: MESH.port, secret: meshNode.secret } : null), log: (l) => console.log('[chrome relay]', l) });
+  relay = chromeRelay.createRelay({
+    upstream: () => (meshNode ? { port: MESH.port, secret: meshNode.secret } : null),
+    local: (op, body, origin) => autofillOf().handle(op, body, origin),
+    log: (l) => console.log('[chrome relay]', l),
+  });
   try {
     const want = MESH.chromePort || 0;
     const port = await mesh.freePort(want);
@@ -1445,6 +1451,76 @@ async function ensureChromeRelay() {
     relay = null;
     relayPort = 0;
   }
+}
+
+// AutoFill in the person's Chrome (autofill.cjs, docs/passwords.md "AutoFill in Chrome"): the relay hands the
+// extension's /autofill/v1 calls to this unlocker. The server gives the sealed logins of the page; this computer opens
+// them after the person's yes: Touch ID through the service's Secure Enclave helper on a Mac (the key the Mac's
+// approvals use), the app's dialog (and Windows Hello where set up) with the device key on Windows and Linux.
+let autofill = null;
+// The protected vaults' usernames AutoFill learned after a yes (autofillusers.cjs): device-only, safeStorage-encrypted,
+// one server, person and key at a time; cleared when the app switches, removes or joins a server.
+let autofillNames = null;
+const autofillUsers = () => (autofillNames ??= createUserCache({ file: path.join(app.getPath('userData'), 'autofill-users.bin'), safeStorage, log: (l) => console.log('[autofill]', l) }));
+const forgetAutofillUsers = () => autofillUsers().clear();
+/** The Mac's logins helper (server/loginsmac.ts loginsHelperPath, loginsKeyFile): the signed bundle, else the one built here. */
+function loginsHelper() {
+  if (process.env.TASKDESK_LOGINS_HELPER) return process.env.TASKDESK_LOGINS_HELPER;
+  const signed = path.join(homeDataDir(), 'bin', 'TaskdeskLogins.app', 'Contents', 'MacOS', 'taskdesk-logins');
+  return fs.existsSync(signed) ? signed : path.join(homeDataDir(), 'bin', 'taskdesk-logins');
+}
+const loginsKeyFile = () => process.env.TASKDESK_LOGINS_KEY_FILE || path.join(homeDataDir(), 'logins-key.json');
+/** Runs the helper once with `input` on stdin; resolves its first JSON line ({ok:false} when it fails or is missing). */
+function runLoginsHelper(args, input) {
+  return new Promise((resolve) => {
+    let out = '';
+    let p;
+    try {
+      p = spawn(loginsHelper(), [...args, '--file', loginsKeyFile()], { stdio: ['pipe', 'pipe', 'ignore'] });
+    } catch {
+      return resolve({ ok: false });
+    }
+    p.stdin.on('error', () => {});
+    p.stdin.end(input);
+    p.stdout.on('data', (d) => (out += d.toString('utf8')));
+    p.on('error', () => resolve({ ok: false }));
+    p.on('close', () => {
+      try {
+        resolve(JSON.parse(out.split('\n')[0]));
+      } catch {
+        resolve({ ok: false });
+      }
+    });
+  });
+}
+function macLoginsKey() {
+  try {
+    return JSON.parse(fs.readFileSync(loginsKeyFile(), 'utf8')).publicKey || null;
+  } catch {
+    return null;
+  }
+}
+function autofillOf() {
+  const where = WIN ? 'windows' : 'linux';
+  autofill ??= autofillHost.createAutofill({
+    api: async (method, p, body) => {
+      const res = await fetch(`${URL}${p}`, {
+        method,
+        headers: { 'x-taskdesk': '1', 'content-type': 'application/json', ...meshHeaders() },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(15_000),
+        redirect: 'error',
+      });
+      return { status: res.status, body: await res.json().catch(() => ({})) };
+    },
+    unlock: MAC ? autofillHost.helperUnlock(runLoginsHelper) : async (a) => (await deviceOf(where)?.openKeep(a)) ?? null,
+    kid: () => autofillHost.kidOf(MAC ? macLoginsKey() : deviceOf(where)?.publicKey()),
+    port: () => relayPort,
+    users: autofillUsers(),
+    server: () => URL,
+    log: (l) => console.log('[autofill]', l),
+  });
+  return autofill;
 }
 
 /**
@@ -1613,6 +1689,7 @@ async function joinServer(code) {
     const cloud = own ? readSetup()?.cloud : undefined;
     // The same network keeps its proxy port (the page's own storage belongs to its address; free again now).
     server.writeMesh(SERVER_FILE, { control: j.control, target: j.target, port: prev || port, cloud });
+    forgetAutofillUsers(); // another server (or this one again with another person): its usernames start empty
     // Joined and kept in server.json: only now it leaves the list of created servers that wait for a join.
     const kept = server.readCloud(SERVER_FILE);
     if (cloud && kept && kept.provider === cloud.provider && String(kept.id) === String(cloud.id)) createdServers.remove(cloud.provider, cloud.id);
@@ -2728,6 +2805,7 @@ function switchServer(id) {
   if (joining) return false;
   if (!server.switchSaved(SERVER_FILE, id, serversOpts())) return false;
   console.log('[servers] switch to', to.host || id);
+  forgetAutofillUsers();
   // A server on the Dreamshift network keeps its node folder per control host (mesh.stateDir): switching back needs no
   // new join code, and nothing logs the node we leave out of its network. The background nodes of the watchers end
   // first (the target's own one holds the folder and port the restarted app takes).
@@ -2757,6 +2835,7 @@ async function removeSavedServer(id) {
     noLink: true,
   });
   if (response !== 0) return false;
+  forgetAutofillUsers();
   await stopWatcher(id);
   if (s.current && MESH) await stopMeshAndWait();
   const r = server.removeSaved(SERVER_FILE, id, serversOpts());

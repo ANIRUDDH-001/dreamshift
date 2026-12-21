@@ -2,4 +2,7 @@
 <resources>
     <color name="bg">#0C0C0E</color>
     <color name="ink">#FAFAFA</color>
+    <!-- AutoFill's suggestion rows (layout/autofill_item.xml): the item tile and the favorite star (ui/Theme.kt pwStarColor). -->
+    <color name="autofill_tile">#24FAFAFA</color>
+    <color name="autofill_star">#FB923C</color>
 </resources>

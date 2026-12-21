@@ -38,8 +38,8 @@ struct FillOtherAppsSection: View {
     private var status: String {
         if !hasKey { return tr("Set up website logins above first: the vaults open with this phone's own key.") }
         switch on {
-        case true?: return tr("On. Apps and Safari suggest your Dreamshift logins, passkeys and codes; each fill asks for {biometry}.", ["biometry": Biometry.name])
-        default: return tr("Apps and Safari can fill logins, passkeys and codes from your Dreamshift vaults. Each fill asks for {biometry}.", ["biometry": Biometry.name])
+        case true?: return tr("On. Apps and Safari suggest your Dreamshift logins, passkeys and codes. One unlock with {biometry} covers one sign-in: the same login on the same site fills again without asking for 90 seconds.", ["biometry": Biometry.name])
+        default: return tr("Apps and Safari can fill logins, passkeys and codes from your Dreamshift vaults. One unlock with {biometry} covers one sign-in: the same login on the same site fills again without asking for 90 seconds.", ["biometry": Biometry.name])
         }
     }
 
@@ -51,7 +51,12 @@ struct FillOtherAppsSection: View {
 
     private func refresh() async {
         hasKey = LoginsKey.existing() != nil
-        on = await FillOtherApps.isOn()
+        let enabled = await FillOtherApps.isOn()
+        on = enabled
+        // If AutoFill was just turned on after vaults were already synced, publish identities immediately (R2).
+        if enabled, let page = PwShared.page() {
+            PwShared.publishFromPage(page)
+        }
     }
 
     @available(iOS 18.0, *)

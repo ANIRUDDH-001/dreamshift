@@ -10,7 +10,9 @@ import dev.taskdesk.mobile.secure.LoginsKey
 import dev.taskdesk.mobile.secure.SealPurpose
 import dev.taskdesk.mobile.secure.Sealed
 import dev.taskdesk.mobile.tr
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -70,6 +72,9 @@ data class PwItem(
     val title: String = "",
     val urls: List<String> = emptyList(),
     val hosts: List<String> = emptyList(),
+    val urlRules: Map<String, String>? = null,
+    val favorite: Boolean = false,
+    val lastUsedAt: Double? = null,
     val folder: String? = null,
     val last4: String? = null,
     val exp: String? = null,
@@ -217,46 +222,270 @@ object PwMatch {
         "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary", "org.chromium.chrome",
         "org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.fenix", "org.mozilla.fennec_fdroid", "org.mozilla.focus", "org.mozilla.klar",
         "com.sec.android.app.sbrowser", "com.sec.android.app.sbrowser.beta", "com.microsoft.emmx", "com.microsoft.emmx.beta",
-        "com.brave.browser", "com.brave.browser_beta", "com.opera.browser", "com.opera.browser.beta", "com.opera.mini.native", "com.opera.gx",
+        "com.brave.browser", "com.brave.browser_beta", "com.brave.browser_nightly", "com.opera.browser", "com.opera.browser.beta", "com.opera.mini.native", "com.opera.gx",
         "com.vivaldi.browser", "com.duckduckgo.mobile.android", "com.kiwibrowser.browser", "app.vanadium.browser", "com.ecosia.android",
         "org.torproject.torbrowser", "com.mi.globalbrowser", "com.huawei.browser", "com.yandex.browser",
+        "com.android.browser", "net.waterfox.android.release",
     )
 
-    private val SECOND = setOf("co", "com", "net", "org", "gov", "edu", "ac", "or", "ne", "go", "gob", "mil", "nom", "ltd", "plc", "gv", "sch")
+    private data class PslData(val exact: Set<String>, val wildcards: Set<String>, val exceptions: Set<String>)
+    private data class Endpoint(val host: String, val port: String, val scheme: String)
 
-    fun cleanHost(h: String): String = h.trim().lowercase().removePrefix("www.").trimEnd('.')
+    @Volatile private var pslData: PslData? = null
+    @Volatile private var relatedData: Map<String, Set<String>>? = null
+    @Volatile private var knownBrowsers: Set<String> = BROWSERS
 
-    /** The registrable domain, close to the Public Suffix List for the common cases (example.co.uk, example.com). */
-    fun registrable(host: String): String {
-        val h = cleanHost(host)
-        if (h.all { it.isDigit() || it == '.' } || h.contains(':')) return h
-        val l = h.split('.')
-        if (l.size <= 2) return h
-        val n = if (l.last().length == 2 && l[l.size - 2] in SECOND) 3 else 2
-        return l.takeLast(n).joinToString(".")
-    }
-
-    /** 3: the same host, 2: one is a subdomain of the other, 1: the same registrable domain, 0: no. */
-    fun hostScore(page: String, item: String): Int {
-        val p = cleanHost(page); val i = cleanHost(item)
-        if (p.isEmpty() || i.isEmpty()) return 0
-        return when {
-            p == i -> 3
-            p.endsWith(".$i") || i.endsWith(".$p") -> if (registrable(p) == registrable(i)) 2 else 0
-            registrable(p) == registrable(i) -> 1
-            else -> 0
+    fun init(ctx: Context) {
+        if (pslData == null) {
+            runCatching { ctx.assets.open("psl.txt").bufferedReader().use { parsePsl(it.readText()) } }
+                .getOrNull()?.let { pslData = it }
+        }
+        if (relatedData == null) {
+            runCatching { ctx.assets.open("related-domains.json").bufferedReader().use { parseRelated(it.readText()) } }
+                .getOrNull()?.let { relatedData = it }
         }
     }
 
-    fun appOf(urls: List<String>): List<String> = urls.mapNotNull { u -> u.trim().takeIf { it.startsWith("androidapp://", ignoreCase = true) }?.substring(13)?.substringBefore('/')?.lowercase() }
+    fun registerBrowsers(pkgs: Collection<String>) {
+        if (pkgs.isNotEmpty()) knownBrowsers = knownBrowsers + pkgs
+    }
 
-    /** How well an item fits: a page in a known browser by its hosts, an app only by its own package. */
-    fun score(item: PwItem, pkg: String?, webDomain: String?): Int {
-        if (item.kind != "login") return 0
-        if (pkg != null && pkg in BROWSERS && !webDomain.isNullOrBlank()) return item.hosts.maxOfOrNull { hostScore(webDomain, it) } ?: 0
-        if (pkg != null && pkg !in BROWSERS && appOf(item.urls).contains(pkg.lowercase())) return 3
+    fun isBrowser(pkg: String?): Boolean = pkg != null && pkg in knownBrowsers
+
+    private fun parsePsl(raw: String): PslData {
+        val exact = HashSet<String>(10000)
+        val wildcards = HashSet<String>(512)
+        val exceptions = HashSet<String>(64)
+        for (line in raw.lineSequence()) {
+            val s = line.trim().lowercase()
+            if (s.isEmpty() || s.startsWith("//")) continue
+            when {
+                s.startsWith("!") -> exceptions.add(s.substring(1))
+                s.startsWith("*.") -> wildcards.add(s.substring(2))
+                else -> exact.add(s)
+            }
+        }
+        return PslData(exact, wildcards, exceptions)
+    }
+
+    private fun parseRelated(raw: String): Map<String, Set<String>> {
+        val out = HashMap<String, MutableSet<String>>()
+        val groups = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(raw).jsonObject["groups"]?.jsonArray }.getOrNull() ?: return emptyMap()
+        for (g in groups) {
+            val arr = (g as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content?.trim()?.lowercase()?.takeIf(String::isNotEmpty) } ?: continue
+            val set = arr.toSet()
+            for (d in set) out.getOrPut(d) { HashSet() }.addAll(set)
+        }
+        return out
+    }
+
+    private fun psl(): PslData {
+        pslData?.let { return it }
+        val loaded = runCatching {
+            PwMatch::class.java.classLoader?.getResourceAsStream("psl.txt")?.bufferedReader()?.use { parsePsl(it.readText()) }
+        }.getOrNull() ?: PslData(emptySet(), emptySet(), emptySet())
+        pslData = loaded
+        return loaded
+    }
+
+    private fun related(): Map<String, Set<String>> {
+        relatedData?.let { return it }
+        val loaded = runCatching {
+            PwMatch::class.java.classLoader?.getResourceAsStream("related-domains.json")?.bufferedReader()?.use { parseRelated(it.readText()) }
+        }.getOrNull() ?: emptyMap()
+        relatedData = loaded
+        return loaded
+    }
+
+    private val IPV4 = Regex("""^\d+\.\d+\.\d+\.\d+$""")
+
+    fun isLocalHost(host: String): Boolean {
+        val h = host.lowercase().trimEnd('.')
+        if (h.isEmpty()) return false
+        return h == "localhost" || h.endsWith(".localhost") || IPV4.matches(h) || h.contains(':')
+    }
+
+    private fun parseEndpoint(input: String): Endpoint? {
+        val s = input.trim()
+        if (s.isEmpty()) return null
+        val lower = s.lowercase()
+        if (lower.startsWith("androidapp://") || lower.startsWith("android://")) return null
+        val hasScheme = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*://""").containsMatchIn(s)
+        val u = runCatching { java.net.URI(if (hasScheme) s else "https://$s") }.getOrNull() ?: return null
+        val scheme = (u.scheme ?: "https").lowercase()
+        if (scheme != "http" && scheme != "https") return null
+        val host = (u.host ?: return null).lowercase().trimEnd('.')
+        if (host.isEmpty()) return null
+        var port = if (u.port > 0) u.port.toString() else ""
+        if ((scheme == "https" && port == "443") || (scheme == "http" && port == "80")) port = ""
+        return Endpoint(host, port, "$scheme:")
+    }
+
+    fun cleanHost(h: String): String = h.trim().lowercase().removePrefix("www.").trimEnd('.')
+
+    /** The registrable domain (eTLD+1) using the full Public Suffix List (ICANN + private suffixes), or null. */
+    fun registrableOrNull(hostOrUrl: String): String? {
+        val raw = hostOrUrl.trim().lowercase().trimEnd('.')
+        if (raw.isEmpty()) return null
+        val host = if (raw.contains("://") || raw.contains('/')) parseEndpoint(raw)?.host ?: return null else raw
+        if (host.isEmpty() || isLocalHost(host) || !host.contains('.')) return null
+        val labels = host.split('.')
+        if (labels.any { it.isEmpty() }) return null
+        val data = psl()
+        for (i in labels.indices) {
+            val sub = labels.subList(i, labels.size).joinToString(".")
+            if (sub in data.exceptions) return sub
+        }
+        var suffixLabels = 1
+        for (i in labels.indices) {
+            val sub = labels.subList(i, labels.size).joinToString(".")
+            val count = labels.size - i
+            if (count >= 2 && sub in data.exact) {
+                if (count > suffixLabels) suffixLabels = count
+                break
+            }
+            if (i + 1 < labels.size) {
+                val parent = labels.subList(i + 1, labels.size).joinToString(".")
+                if (parent in data.wildcards) {
+                    if (count > suffixLabels) suffixLabels = count
+                    break
+                }
+            }
+        }
+        if (labels.size <= suffixLabels) return null
+        return labels.subList(labels.size - suffixLabels - 1, labels.size).joinToString(".")
+    }
+
+    fun registrable(host: String): String = registrableOrNull(host) ?: cleanHost(host)
+
+    /** The site an item is for, as a picker row's line 3 shows it: the registrable domain of the first web URL, else
+     *  its host; "" for app-only logins (server/pwmatch.ts siteLabel, shared/passwords/pwmatch.cases.json). */
+    fun siteLabel(urls: List<String>): String {
+        for (u in urls) {
+            val ep = parseEndpoint(u) ?: continue
+            return registrableOrNull(ep.host) ?: ep.host
+        }
+        return ""
+    }
+
+    /**
+     * The title a picker row shows (server/pwmatch.ts displayTitle): a title that is only the item's own address
+     * ("accounts.google.com", imported from Chrome) becomes the site's name ("Google"); any other title stays as typed.
+     */
+    fun displayTitle(title: String, urls: List<String>): String {
+        val t = title.trim()
+        val hosts = urls.mapNotNull { parseEndpoint(it)?.host }
+        if (t.isNotEmpty()) {
+            var norm = t.lowercase()
+            if (norm.contains("://")) norm = parseEndpoint(norm)?.host ?: norm
+            norm = norm.trimEnd('/', '.').removePrefix("www.")
+            val hostLike = hosts.any { h -> h.removePrefix("www.") == norm || registrableOrNull(h) == norm }
+            if (!hostLike) return t
+        }
+        val host = hosts.firstOrNull() ?: return t
+        val reg = registrableOrNull(host) ?: return host
+        val label = reg.substringBefore('.')
+        return if (label.isNotEmpty()) label.replaceFirstChar { it.uppercaseChar() } else host
+    }
+
+    fun areRelatedDomains(domA: String, domB: String): Boolean {
+        if (domA.isEmpty() || domB.isEmpty()) return false
+        if (domA == domB) return true
+        return related()[domA]?.contains(domB) == true
+    }
+
+    /** Unified 1Password-parity URL match (mirrors server/pwmatch.ts and ios/Dreamshift/PwMatch.swift). */
+    fun urlMatch(itemUrl: String, pageUrl: String, behavior: String = "anywhere", allowLocal: Boolean = false): Int {
+        if (behavior == "never") return 0
+        val item = parseEndpoint(itemUrl) ?: return 0
+        val page = parseEndpoint(pageUrl) ?: return 0
+        val itemLocal = isLocalHost(item.host)
+        val pageLocal = isLocalHost(page.host)
+        if (itemLocal || pageLocal) {
+            if (!allowLocal) return 0
+            return if (item.host == page.host && item.port == page.port) 3 else 0
+        }
+        if (item.port.isNotEmpty() || page.port.isNotEmpty()) {
+            if (item.port != page.port) return 0
+            return if (item.host == page.host) 3 else 0
+        }
+        if (behavior == "exact") return if (item.host == page.host) 3 else 0
+        val itemReg = registrableOrNull(item.host) ?: return 0
+        val pageReg = registrableOrNull(page.host) ?: return 0
+        if (item.host == page.host || item.host.removePrefix("www.") == page.host.removePrefix("www.")) return 3
+        if (!item.host.startsWith("www.") && page.host.endsWith(".${item.host}") && itemReg == pageReg) return 2
+        if (itemReg == pageReg) return 1
+        if (areRelatedDomains(itemReg, pageReg)) return 1
         return 0
     }
+
+    /** 3: the same host, 2: page is a subdomain of item, 1: same registrable or related domain, 0: no. */
+    fun hostScore(page: String, item: String): Int = urlMatch(item, page, allowLocal = true)
+
+    fun appOf(urls: List<String>): List<String> = urls.mapNotNull { u -> u.trim().takeIf { it.startsWith("androidapp://", ignoreCase = true) }?.substring(13)?.substringBefore('/')?.lowercase()?.takeIf { it.isNotEmpty() } }
+
+    /** How well an item fits: a page in a known browser by its URLs/rules, an app by its own package. */
+    fun score(item: PwItem, pkg: String?, webDomain: String?, allowLocal: Boolean = true): Int {
+        if (item.kind != "login" || item.archived) return 0
+        var best = 0
+        if (pkg != null && isBrowser(pkg) && !webDomain.isNullOrBlank()) {
+            val candidates = if (item.urls.isNotEmpty()) item.urls else item.hosts
+            for (u in candidates) {
+                val behavior = item.urlRules?.get(u) ?: "anywhere"
+                val s = urlMatch(u, webDomain, behavior, allowLocal)
+                if (s > best) best = s
+            }
+        }
+        if (pkg != null && !isBrowser(pkg)) {
+            val want = pkg.lowercase()
+            for (u in item.urls) {
+                if (item.urlRules?.get(u) == "never") continue
+                if (u.trim().startsWith("androidapp://", ignoreCase = true) && u.trim().substring(13).substringBefore('/').lowercase() == want) {
+                    if (3 > best) best = 3
+                }
+            }
+        }
+        return best
+    }
+
+    /** Score an item directly against a page URL and/or app package (used by shared pwmatch.cases.json tests). */
+    fun itemScore(item: PwItem, pageUrl: String, appPkg: String? = null, allowLocal: Boolean = false): Int {
+        if (item.archived) return 0
+        var best = 0
+        if (pageUrl.isNotEmpty()) {
+            val candidates = if (item.urls.isNotEmpty()) item.urls else item.hosts
+            for (u in candidates) {
+                val behavior = item.urlRules?.get(u) ?: "anywhere"
+                val s = urlMatch(u, pageUrl, behavior, allowLocal)
+                if (s > best) best = s
+            }
+        }
+        if (!appPkg.isNullOrBlank()) {
+            val want = appPkg.trim().lowercase()
+            for (u in item.urls) {
+                if (item.urlRules?.get(u) == "never") continue
+                if (u.trim().startsWith("androidapp://", ignoreCase = true) && u.trim().substring(13).substringBefore('/').lowercase() == want) {
+                    if (3 > best) best = 3
+                }
+            }
+        }
+        return best
+    }
+
+    /** 1Password ranking: score desc → favorite first → lastUsedForSite desc → lastUsedAt desc → title A→Z → username A→Z. */
+    fun <T> rankComparator(
+        scoreOf: (T) -> Int,
+        favoriteOf: (T) -> Boolean,
+        lastUsedForSiteOf: (T) -> Long,
+        lastUsedAtOf: (T) -> Long,
+        titleOf: (T) -> String,
+        userOf: (T) -> String,
+    ): Comparator<T> = compareByDescending<T> { scoreOf(it) }
+        .thenByDescending { if (favoriteOf(it)) 1 else 0 }
+        .thenByDescending { lastUsedForSiteOf(it) }
+        .thenByDescending { lastUsedAtOf(it) }
+        .thenBy { titleOf(it).lowercase() }
+        .thenBy { userOf(it).lowercase() }
 
     private fun certKey(c: String) = c.replace(":", "").trim().uppercase()
 
@@ -264,26 +493,29 @@ object PwMatch {
      *  signing certificates (SHA-256). */
     fun browserCerts(allowlist: String): Map<String, Set<String>> {
         val apps = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(allowlist).jsonObject["apps"]?.jsonArray }.getOrNull() ?: return emptyMap()
-        return apps.mapNotNull { a ->
+        val parsed = apps.mapNotNull { a ->
             val info = (a as? JsonObject)?.get("info") as? JsonObject ?: return@mapNotNull null
             val pkg = (info["package_name"] as? JsonPrimitive)?.content ?: return@mapNotNull null
             pkg to (info["signatures"] as? JsonArray).orEmpty().mapNotNull { s -> ((s as? JsonObject)?.get("cert_fingerprint_sha256") as? JsonPrimitive)?.content?.let(::certKey) }.toSet()
         }.groupBy({ it.first }, { it.second }).mapValues { (_, v) -> v.flatten().toSet() }
+        registerBrowsers(parsed.keys)
+        return parsed
     }
 
     /**
-     * A known browser that really is that browser: its package is in BROWSERS and it is signed with a key the
-     * privileged browsers list names for it. A package name alone proves nothing (any app can take the name of a
-     * browser that is not installed); without this the page's address is not trusted (TaskdeskAutofill).
+     * A known browser that really is that browser: its package is in the privileged browsers allowlist and it is signed
+     * with a key that list names for it. A package name alone proves nothing (any app can take the name of a browser
+     * that is not installed); without this the page's address is not trusted (TaskdeskAutofill).
      */
     fun signedBrowser(pkg: String?, certs: Collection<String>, allowlist: Map<String, Set<String>>): Boolean {
-        if (pkg == null || pkg !in BROWSERS) return false
+        if (pkg == null) return false
         val known = allowlist[pkg].orEmpty()
+        if (known.isEmpty()) return false
         return certs.any { certKey(it) in known }
     }
 
     /** The page's host when it can be trusted (a known browser), else null. */
-    fun trustedDomain(pkg: String?, webDomain: String?): String? = if (pkg != null && pkg in BROWSERS) webDomain?.let(::cleanHost)?.takeIf { it.isNotEmpty() } else null
+    fun trustedDomain(pkg: String?, webDomain: String?): String? = if (isBrowser(pkg)) webDomain?.let(::cleanHost)?.takeIf { it.isNotEmpty() } else null
 }
 
 /** An item with its vault, for the lists and the fills. */
@@ -294,7 +526,14 @@ object Passwords {
     /** `users`: each login's username ("vault/item"), kept from the last time the phone opened the vault, so lists and
      *  AutoFill tell accounts of one site apart (several Google logins) while the vault is shut. Not a secret: the
      *  same names Android shows in its fill suggestions. */
-    @Serializable private data class Cache(val list: PwList, val items: Map<String, PwItems> = emptyMap(), val at: Long = 0, val users: Map<String, String> = emptyMap())
+    @Serializable private data class Cache(
+        val list: PwList,
+        val items: Map<String, PwItems> = emptyMap(),
+        val at: Long = 0,
+        val users: Map<String, String> = emptyMap(),
+        val used: Map<String, Long> = emptyMap(),
+        val usedSites: Map<String, Long> = emptyMap(),
+    )
 
     val list = MutableStateFlow<PwList?>(null)
     val items = MutableStateFlow<Map<String, PwItems>>(emptyMap())
@@ -310,6 +549,9 @@ object Passwords {
     /** Counts server switches ([reset]): a refresh that started for the server before drops its answer. */
     @Volatile private var switches = 0
     private var users: Map<String, String> = emptyMap()
+    private var used: Map<String, Long> = emptyMap()
+    private var usedSites: Map<String, Long> = emptyMap()
+    private var cachedAt: Long = 0
     private var appCtx: Context? = null
 
     /** The Passwords page holds an opened vault at most this long. */
@@ -320,22 +562,64 @@ object Passwords {
     /** The phone can open vaults: Android 12+ (key agreement in the Keystore) and its website-logins key exists. */
     fun usable(): Boolean = LoginsKey.supported && LoginsKey.existing() != null
 
+    /** Age of the on-disk cache in milliseconds (Long.MAX_VALUE if never synced). */
+    fun cacheAgeMs(): Long = if (cachedAt <= 0L) Long.MAX_VALUE else (System.currentTimeMillis() - cachedAt).coerceAtLeast(0L)
+
     /** The cached copy (once per process). */
     fun load(ctx: Context) {
         appCtx = ctx.applicationContext
+        PwMatch.init(ctx.applicationContext)
         if (loaded) return
         loaded = true
         runCatching {
             val c = json.decodeFromString(Cache.serializer(), file(ctx).readText())
             users = c.users
+            used = c.used
+            usedSites = c.usedSites
+            cachedAt = c.at
             list.value = c.list
             items.value = withUsers(c.items)
         }
     }
 
+    /** Writes the copy; `cachedAt` stays the time of the last answer from the server (a use or a link is no refresh). */
     private fun save(ctx: Context) {
         val l = list.value ?: return
-        runCatching { file(ctx).writeText(json.encodeToString(Cache.serializer(), Cache(l, items.value, System.currentTimeMillis(), users))) }
+        runCatching { file(ctx).writeText(json.encodeToString(Cache.serializer(), Cache(l, items.value, cachedAt, users, used, usedSites))) }
+    }
+
+    /** Records that the person used (filled/copied) an item, updating local ranking at once. */
+    fun recordUse(ctx: Context, slug: String, id: String, site: String? = null) {
+        val now = System.currentTimeMillis()
+        val key = "$slug/$id"
+        used = used + (key to now)
+        val normSite = site?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        if (normSite != null) usedSites = usedSites + ("$key@$normSite" to now)
+        save(ctx)
+    }
+
+    /** Links a site domain or Android app package to an existing login locally & queues update ("Always Allow"). */
+    suspend fun linkTarget(ctx: Context, api: Api?, slug: String, id: String, domain: String?, pkg: String?) {
+        val got = items.value[slug] ?: return
+        val existing = got.items.firstOrNull { it.id == id } ?: return
+        val newUrl = when {
+            !domain.isNullOrBlank() -> "https://${PwMatch.cleanHost(domain)}"
+            !pkg.isNullOrBlank() -> "androidapp://${pkg.trim().lowercase()}"
+            else -> return
+        }
+        if (existing.urls.any { it.equals(newUrl, ignoreCase = true) }) return
+        val nextUrls = existing.urls + newUrl
+        val nextHosts = if (!domain.isNullOrBlank()) (existing.hosts + PwMatch.cleanHost(domain)).distinct() else existing.hosts
+        val updated = existing.copy(urls = nextUrls, hosts = nextHosts)
+        items.value = items.value + (slug to got.copy(items = got.items.map { if (it.id == id) updated else it }))
+        save(ctx)
+        runCatching { sendSave(ctx, api, mapOf("vault" to slug, "id" to id, "urls" to nextUrls, "fields" to emptyMap<String, Any>())) }
+    }
+
+    /** The star of one item in the phone's copy, at once (the server's answer follows with the next refresh). */
+    fun markFavorite(slug: String, id: String, favorite: Boolean) {
+        val got = items.value[slug] ?: return
+        items.value = items.value + (slug to got.copy(items = got.items.map { if (it.id == id) it.copy(favorite = favorite) else it }))
     }
 
     /** The server's username where it has one (free vaults), else the one kept here. */
@@ -399,11 +683,13 @@ object Passwords {
         try {
             val page = json.decodeFromString(PwPage.serializer(), api.call("/api/vault/passwords"))
             if (started != switches) return@withLock // another server is current now: its list and cache stay
-            val (l, got) = parse(page, mine())
+            // The demo's vaults (DemoVaults) keep a marker no real key code can be; a real pairing uses this phone's key.
+            val (l, got) = parse(page, if (api.demo) dev.taskdesk.mobile.DemoVaults.KID else mine())
             list.value = l
             items.value = withUsers(got)
             archive.value = archivedOf(page)
             error.value = null
+            cachedAt = System.currentTimeMillis()
             withContext(Dispatchers.IO) { save(ctx) }
         } catch (e: Exception) {
             error.value = e.message
@@ -418,11 +704,20 @@ object Passwords {
     fun vault(slug: String): PwVault? = list.value?.vaults?.firstOrNull { it.slug == slug }
     fun item(slug: String, id: String): PwItem? = items.value[slug]?.items?.firstOrNull { it.id == id }
 
-    /** Every login of the vaults this phone can open, the best fits first (then by title). */
+    /** Every login of the vaults this phone can open, ranked 1Password-style (score → favorites → last used here → last used → title → user). */
     fun logins(pkg: String?, webDomain: String?): List<PwRef> {
         val vaults = list.value?.vaults.orEmpty().filter { it.keep != null }
-        return vaults.flatMap { v -> items.value[v.slug]?.items.orEmpty().filter { it.kind == "login" }.map { PwRef(v, it, PwMatch.score(it, pkg, webDomain)) } }
-            .sortedWith(compareByDescending<PwRef> { it.score }.thenBy { it.item.title.lowercase() })
+        val siteKey = (webDomain?.takeIf { it.isNotBlank() } ?: pkg)?.trim()?.lowercase()
+        val cmp = PwMatch.rankComparator<PwRef>(
+            scoreOf = { it.score },
+            favoriteOf = { it.item.favorite },
+            lastUsedForSiteOf = { ref -> if (siteKey != null) usedSites["${ref.vault.slug}/${ref.item.id}@$siteKey"] ?: 0L else 0L },
+            lastUsedAtOf = { ref -> maxOf(used["${ref.vault.slug}/${ref.item.id}"] ?: 0L, ref.item.lastUsedAt?.toLong() ?: 0L) },
+            titleOf = { it.item.title },
+            userOf = { it.item.user ?: "" },
+        )
+        return vaults.flatMap { v -> items.value[v.slug]?.items.orEmpty().filter { it.kind == "login" && !it.archived }.map { PwRef(v, it, PwMatch.score(it, pkg, webDomain)) } }
+            .sortedWith(cmp)
     }
 
     /** The passkeys for a site (the relying party `rpId`, exactly) in the vaults this phone can open. */
@@ -448,8 +743,21 @@ object Passwords {
         save(ctx)
     }
 
-    /** Only the items that fit (the suggestions). */
-    fun matches(pkg: String?, webDomain: String?, max: Int = 5): List<PwRef> = logins(pkg, webDomain).filter { it.score > 0 }.take(max)
+    /**
+     * A login's "Passkey" badge: it holds a passkey itself, or its vault has a passkey for the same site under the same
+     * title or username.
+     */
+    fun hasPasskey(slug: String, item: PwItem): Boolean {
+        if ("passkey" in item.has) return true
+        val site = PwMatch.siteLabel(item.urls).ifEmpty { return false }
+        return items.value[slug]?.items.orEmpty().any { p ->
+            p.kind == "passkey" && !p.archived && (PwMatch.siteLabel(p.urls) == site || p.hosts.any { PwMatch.registrable(it) == site }) &&
+                (p.title == item.title || (!p.user.isNullOrEmpty() && p.user == item.user))
+        }
+    }
+
+    /** Only the items that fit (the suggestions; 1Password caps mobile suggestions at 20). */
+    fun matches(pkg: String?, webDomain: String?, max: Int = 20): List<PwRef> = logins(pkg, webDomain).filter { it.score > 0 }.take(max)
 
     /** The key of an open vault, while it is held. */
     fun key(slug: String): PwKeys.VaultKey? {
@@ -467,9 +775,10 @@ object Passwords {
         check(LoginsKey.supported) { tr("Passwords on this phone need Android 12 or newer.") }
         val want = slugs.distinct().map { s -> l.vaults.firstOrNull { it.slug == s } ?: throw IllegalStateException(tr("No such vault.")) }
         want.firstOrNull { it.keep == null }?.let { throw IllegalStateException(notHere(it.name)) }
-        Auth.confirm(title, subtitle)
+        val demo = demoTokens(want)
+        if (demo == null) Auth.confirm(title, subtitle)
         val out = want.associate { v ->
-            val token = LoginsKey.open(v.keep!!, SealPurpose.KEEP, l.person, v.slug, v.name)
+            val token = demo?.get(v.slug) ?: LoginsKey.open(v.keep!!, SealPurpose.KEEP, l.person, v.slug, v.name)
             val k = PwKeys.parse(token)
             check(k.person == l.person && k.vault == v.slug) { tr("This key belongs to another vault.") }
             v.slug to k
@@ -477,10 +786,23 @@ object Passwords {
         runCatching { rememberUsers(out) }
         if (holdMs > 0) {
             val until = System.currentTimeMillis() + holdMs
-            out.forEach { (s, k) -> keys[s] = k to until }
+            // A shorter hold (a fill's 90 s) never cuts a longer one the Passwords page holds.
+            out.forEach { (s, k) -> keys[s] = k to maxOf(until, keys[s]?.second ?: 0L) }
             open.value = keys.keys.toSet()
         }
         return out
+    }
+
+    /**
+     * Demo only: the run-time keys of the demo's vaults (DemoVaults), without a fingerprint or face, so the demo opens
+     * them. Null unless the current pairing is the demo and every vault's keep carries the demo's marker; a real
+     * pairing never gets here.
+     */
+    private fun demoTokens(want: List<PwVault>): Map<String, String>? {
+        val ctx = appCtx ?: return null
+        if (Pairing.load(ctx)?.isDemo != true) return null
+        if (want.isEmpty() || want.any { it.keep?.kid != dev.taskdesk.mobile.DemoVaults.KID }) return null
+        return want.associate { v -> v.slug to (dev.taskdesk.mobile.DemoVaults.forDemo(v.slug) ?: return null) }
     }
 
     fun secrets(slug: String, item: PwItem, key: PwKeys.VaultKey? = key(slug)): PwSecrets {
@@ -535,13 +857,35 @@ object Passwords {
         return true
     }
 
-    /** The saves that waited: each one sent once; a refused one is dropped (it would be refused again). */
+    /** A waiting write's route: a save (the default, older entries have no `op`) or a use ([sendUsed]). */
+    private const val OP = "op"
+
+    /**
+     * After a fill: POST /api/vault/passwords/used (pwstore.ts recordItemUse), so the server's `lastUsedAt` ranks it on
+     * every device and in Recents. Fire and forget; without the network it waits with the saves and goes with the next
+     * refresh. Nothing for the demo or without a pairing.
+     */
+    fun sendUsed(ctx: Context, slug: String, id: String) {
+        val app = ctx.applicationContext
+        val api = api(app) ?: return
+        val body = mapOf("vault" to slug, "id" to id)
+        CoroutineScope(Dispatchers.IO).launch {
+            try { api.call("/api/vault/passwords/used", "POST", body) }
+            catch (e: dev.taskdesk.mobile.api.ApiException) {
+                if (e.code == 0) runCatching { pendingLock.withLock { writePending(app, pending(app) + (dev.taskdesk.mobile.api.encode(body + (OP to "used")) as kotlinx.serialization.json.JsonObject)) } }
+            }
+            catch (_: Exception) {}
+        }
+    }
+
+    /** The writes that waited: each one sent once; a refused one is dropped (it would be refused again). */
     private suspend fun flushPending(ctx: Context, api: Api) = pendingLock.withLock {
         val all = withContext(Dispatchers.IO) { pending(ctx) }
         if (all.isEmpty()) return@withLock
         val left = mutableListOf<kotlinx.serialization.json.JsonObject>()
         for ((n, b) in all.withIndex()) {
-            try { api.call("/api/vault/passwords/item", "POST", b) }
+            val used = (b[OP] as? kotlinx.serialization.json.JsonPrimitive)?.content == "used"
+            try { if (used) api.call("/api/vault/passwords/used", "POST", kotlinx.serialization.json.JsonObject(b - OP)) else api.call("/api/vault/passwords/item", "POST", b) }
             catch (e: dev.taskdesk.mobile.api.ApiException) { if (e.code == 0) { left += all.drop(n); break } }
         }
         withContext(Dispatchers.IO) { writePending(ctx, left) }
@@ -551,6 +895,7 @@ object Passwords {
     fun reset() {
         switches++
         lock()
+        dev.taskdesk.mobile.autofill.FillMemory.clear()
         list.value = null
         items.value = emptyMap()
         archive.value = emptyMap()
@@ -561,6 +906,7 @@ object Passwords {
     /** Unpair: the copy and the keys go. */
     fun forget(ctx: Context) {
         lock()
+        dev.taskdesk.mobile.autofill.FillMemory.clear()
         list.value = null
         items.value = emptyMap()
         archive.value = emptyMap()

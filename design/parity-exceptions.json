@@ -28,7 +28,7 @@
       "SessionMenu(",
       "TaskRowMenu("
     ],
-    "review": "Residential IP keeps Remove as a swipe and context menu on iOS. The web and Android row buttons restore the same default route.",
+    "review": "Residential IP keeps Remove as a swipe and context menu on iOS. The web and Android row buttons restore the same default route. 2026-12-18: the iPhone's vault list adds a leading swipe Favorite/Unfavorite on an item row (POST /api/vault/passwords/favorite); the web reaches the same action through the star (key S) in an item's read view, in All Items and in each vault. The swipe stays a touch gesture.",
     "decision": "Main interface review 2026-12-16, exc-touch / row.swipe"
   },
   "interface.search.palette": {

@@ -277,17 +277,24 @@ object SettingsTree {
         const val ASKS_SMS = "Asks for an SMS code"
         const val SMS_CODES = "SMS codes"
         const val FILL_OTHER_APPS = "Fill in other apps"
+        /** Your vaults' two category rows above the vaults (the iPhone's OwnVaultsSection), `ui/Passwords.kt`. */
+        const val ALL_ITEMS = "All Items"
+        const val FAVORITES = "Favorites"
         const val NEW_VAULT = "New vault"
         const val IMPORT = "Import"
         const val DEVICES = "Your devices"
         const val PHONE = "Phone"
         const val COMPUTERS = "Computers"
         const val WEBSITE_LOGINS = "Website logins"
+        /** AutoFill in Chrome on the person's computer (ui/ChromeAutofill.kt): its one switch, stored on the server. */
+        const val AUTOFILL = "AutoFill"
+        const val AUTO_SIGN_IN = "Sign in automatically after filling"
         const val COPY_IN = "Copy a connected vault in"
         val groups = listOf(
             Group("", listOf(MODULE, KEYS)),
-            Group(VAULTS, listOf(NEW_VAULT, IMPORT)),
+            Group(VAULTS, listOf(ALL_ITEMS, FAVORITES, NEW_VAULT, IMPORT)),
             Group(DEVICES, listOf(PHONE, COMPUTERS, WEBSITE_LOGINS)),
+            Group(AUTOFILL, listOf(AUTO_SIGN_IN)),
             Group(COPY_IN, emptyList()),
             Group(CONNECTED_MANAGERS, emptyList()),
             Group(CONNECT_MANAGER, emptyList()),

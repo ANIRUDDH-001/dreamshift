@@ -931,6 +931,18 @@ JS
   lists_shot lists-keys 12 -demoApp 1 -demoSettings 1 -demoPage keys
   lists_shot lists-computer 12 -demoApp 1 -demoSettings 1 -demoPage computer
   lists_shot lists-passwords 12 -demoApp 1 -demoSettings 1 -demoPage passwords
+  # The password manager (Settings › Passwords and keys): the sample vaults opened (Demo.pwKey), All Items, Favorites,
+  # an item's read view and its revealed password.
+  lists_shot pw-open 14 -demoApp 1 -demoSettings 1 -demoPage passwords -demoPw open
+  lists_shot pw-all 14 -demoApp 1 -demoSettings 1 -demoPage passwords -demoPw all
+  lists_shot pw-favorites 14 -demoApp 1 -demoSettings 1 -demoPage passwords -demoPw favorites
+  lists_shot pw-item 14 -demoApp 1 -demoSettings 1 -demoPage passwords -demoPw personal/github
+  lists_shot pw-item-revealed 14 -demoApp 1 -demoSettings 1 -demoPage passwords -demoPw personal/github -demoPwReveal 1
+  lists_shot pw-card 14 -demoApp 1 -demoSettings 1 -demoPage passwords -demoPw personal/visa
+  # The AutoFill sheet's list (AutoFillList, the extension's own view) on Google's sign-in page: three Google accounts
+  # told apart by their username, then the verification-code list with live codes (AutoFillDemoSheet).
+  lists_shot pw-autofill 14 -demoApp 1 -demoSettings 1 -demoPage passwords -demoAutofill password
+  lists_shot pw-autofill-code 14 -demoApp 1 -demoSettings 1 -demoPage passwords -demoAutofill code
   lists_shot lists-environments 12 -demoApp 1 -demoSettings 1 -demoEnvironments 1
   kill %1 2>/dev/null || true
   exit 0

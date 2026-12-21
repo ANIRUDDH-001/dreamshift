@@ -17,6 +17,9 @@
 export const EXT_NEEDS = {
   /** The desktop app's loopback relay on the Dreamshift network (ws://127.0.0.1:<port>/chromebridge/v2, HMAC challenge). */
   relayV2: '0.5.0',
+  /** AutoFill in Chrome (docs/passwords.md "AutoFill in Chrome"): the content scripts and the desktop app's unlocker on
+   *  the relay port (`/autofill/v1`). Settings › Passwords and keys names the version until the store has it. */
+  autofill: '0.6.1',
 } as const;
 export type ExtFeature = keyof typeof EXT_NEEDS;
 

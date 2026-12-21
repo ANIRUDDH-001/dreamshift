@@ -178,7 +178,25 @@ AutoFill (`ios/DreamshiftAutoFill`): the app saves the vaults as last seen (seal
 key's blob (usable only on that phone, only after Face ID) into a Keychain group it shares with the extension
 (`TASKDESK_PW_GROUP`), and after each unlock tells iOS the logins (site, username, `vault/item`) for the QuickType bar. The same usernames
 go into that group too (`PwShared.users`), so the extension's list shows each login's account before Face ID (several
-accounts of one site look alike otherwise); a login of a vault the app has not opened yet shows without one.
+accounts of one site look alike otherwise). The extension fills that cache itself: every Face ID in it also opens, with
+the same unlock, the usernames (and passkeys' account and ids) of every vault the phone holds that it has not kept yet
+(`PwShared.rememberUsers`, shared with the app) and tells iOS again. A free vault's logins come with their username
+from the server (`user` in `phoneVaultsOf`; the server opens free vaults anyway), so they show at once; approval and
+never vaults never send one. The keyboard bar shows the username, else "<title> · <vault>" (never the bare title), a
+code "<title> · <username>". The list (`ios/Dreamshift/AutoFillList.swift`, the same view in the app's demo,
+`-demoAutofill`): "Suggestions for <site>", then All logins; each row the title (`displayTitle`: an address-only title
+such as "accounts.google.com" reads "Google"), the username, then site · vault · 2FA / Passkey; on a code page only
+logins with a code. Each fill is queued in the group (`PwShared.uses`) and the app sends it with the waiting saves
+(`POST /api/vault/passwords/used`, with the fill's time), so `lastUsedAt` ranks on every device.
+
+One unlock per sign-in: after a fill with Face ID, the same login on the same site (registrable domain) fills again
+without a prompt for 90 s (the email page, the password page, the code page; a code page's list shows that login's
+live code). The extension keeps the vault's token for that one login and site in the shared Keychain group
+(`PwShared.FillGrant`, `WhenUnlockedThisDeviceOnly`, never synced or backed up); a request for any other login or
+site, the end of the 90 s, a server switch or unpairing deletes it, and a fill it allowed never extends it. The
+tradeoff: for those 90 s that vault's token lies in the Keychain without user presence (readable by the app and the
+extension only, only while the phone is unlocked), the same window 1Password allows. Passkeys and text to insert
+always ask.
 The extension works without the network: Face ID, the keep box, the vault key, then that one username and password.
 The person turns it on in iOS Settings › General › AutoFill & Passwords › Dreamshift. It answers every way iOS asks:
 a suggestion above the keyboard (the request-based calls of iOS 17+), the list (also the passkey-capable list call,
@@ -308,8 +326,68 @@ can fill from Dreamshift:
 | Platform | System API | Verdict |
 | --- | --- | --- |
 | iPhone | AutoFill Credential Provider extension (`ASCredentialProviderViewController`, Settings › Passwords and keys › AutoFill) | Built (see "On the phone" above). |
-| Android | `AutofillService` (Android 8+) and Credential Manager's `CredentialProviderService` (Android 14+) | Built (see "On the phone"): both, from the phone's cached vaults, each fill behind the approval. Needs Android 12+ (key agreement in the Keystore). |
-| Mac | the same AutoFill Credential Provider extension, inside a native app bundle | Not simple: the desktop app is Electron, so it would need a native app extension embedded, signed and provisioned with it. Left out for now. |
-| Windows | no system API for third-party password autofill (Windows 11's plugin API covers passkeys only) | Not possible without a browser extension. Left out. |
+| Android | `AutofillService` (Android 8+) and Credential Manager's `CredentialProviderService` (Android 14+) | Built (see "On the phone"): both, from the phone's cached vaults, each sign-in behind the approval (one unlock covers one sign-in: the same login on the same site fills again without asking for 90 seconds). Needs Android 12+ (key agreement in the Keystore). |
+| Mac | the same AutoFill Credential Provider extension, inside a native app bundle | Not simple: the desktop app is Electron, so it would need a native app extension embedded, signed and provisioned with it. Left out; Chrome on the computer fills through the extension ("AutoFill in Chrome" below). |
+| Windows | no system API for third-party password autofill (Windows 11's plugin API covers passkeys only) | Through the browser extension: "AutoFill in Chrome" below (Mac, Windows and Linux alike). |
 
-The browser extension stays out for now.
+## AutoFill in Chrome
+
+The Dreamshift extension in the person's own Chrome (the same extension that lets agents use tabs,
+`chrome-extension/`) fills the person's logins on sign-in pages, on the Mac, Windows and Linux alike. It needs the
+desktop app on the computer and the Chrome connected to it (the app's loopback relay, docs/mesh.md "Your Chrome and the
+other ways in"); a computer that runs only a local Dreamshift service, without the desktop app, has no AutoFill.
+
+How it works (no value ever goes through the server):
+
+1. **Detection** (`autofill/detect.js`, a content script in the top frame and in same-origin frames; https only, http
+   only on localhost and private addresses): username or email, password, one-time code (one field, or 4 to 8 boxes of
+   one sign each, Google's `totpPin`, a "pin" field), also inside open shadow roots. Never on a sign-up or
+   change-password page (a new-password field, two password fields, sign-up words), never on a newsletter or search box.
+2. **The prompt** (`autofill/prompt.js`): top centre, in a closed shadow root as a popover, so the page can neither read
+   nor style it. The best match ("Sign in as …") and "Other options" with a search over the person's logins of that
+   site. Keys: Return or Space signs in, ↓ opens the list, Esc closes it. It shows only the login's name and account,
+   never a value.
+3. **The list** comes from the desktop app (`POST /autofill/v1/list` on the relay port, only for an extension Origin;
+   `electron/chromerelay.cjs`), which asks the server (`POST /api/passwords/autofill`, `server/pwautofill.ts`): the
+   person's logins ranked for the page's address (`pwmatch.ts`), each with its sealed fields and only this computer's
+   own `keep` box of its vault. The server sees the page's address, nothing else of the page.
+4. **One yes, then the values are opened locally** (`electron/autofill.cjs`): Mac: the Secure Enclave helper with
+   Touch ID (`taskdesk-logins open`, purpose keep); Windows: the app's dialog and Windows Hello where set up; Linux: the
+   app's dialog (`devicekey.cjs` `openKeep`). The computer's key opens its `keep` box, the vault's key the item's fields,
+   a code is computed here. One yes covers one sign-in: the same login on the same site fills again without a question
+   for 90 seconds (email page, password page, code page), nothing else does. A free vault this computer has no box of
+   is read by the server after the same yes (its key is there anyway, as for `login_fill`); a vault that asks gets 409.
+   **Accounts in the picker**: a free vault's usernames come from the server (it reads those anyway, as for the
+   phones). A protected vault's usernames are sealed, so right after a yes opened such a vault on the computer, the
+   app opens the usernames of all its logins (`POST /api/passwords/autofill` `{users: slug}`, sealed) and keeps them in
+   its own cache (`electron/autofillusers.cjs`: one file in the app's data folder, encrypted with the system's key
+   store through Electron's safeStorage, memory only where that is missing; never sent to the server). The next picker
+   names each account before any unlock, like the iPhone's AutoFill list. It holds one server, person and computer key
+   at a time; a server switch, removal or join, or a new key, clears it.
+5. **The proof**: the app knows this Chrome by the bridge token it was connected with. `hello` gives a nonce, `session`
+   takes HMAC-SHA256(token, `taskdesk-autofill-v1|nonce|127.0.0.1:<port>`), and the server checks it
+   (`POST /api/passwords/chrome-proof`). Another program or user of the computer has no token. A value goes only to the
+   frame that asked for it, and the address matched is Chrome's own `sender.url` of that frame, never the page's word.
+6. **Signing in** (`autofill/steps.js`, `autofill/content.js`): one pick fills and, with the switch on, presses the
+   page's own sign-in or next button (or `requestSubmit()`, never `form.submit()`), then follows the sign-in for 2
+   minutes on the same site: email, then password, then the code. A button that declines ("No", "Not now", "Cancel",
+   Microsoft's "Stay signed in?" No and Yes alike) is never pressed. The flow stops at the person's own typing or click,
+   at another site, or after 2 minutes; when a step finds nothing to fill it shows "Go to the sign-in page to continue".
+
+Switches (stored per person on the server, `GET`/`POST /api/settings/personal`, refused to agents):
+
+- **Sign in automatically after filling** (`autoSignIn`, on by default): Settings › Passwords and keys › AutoFill on
+  the web, the desktop app, the iPhone and Android (the phones say it applies to Chrome on the computer). Off: a pick
+  only fills, the person clicks.
+- **Don't sign in automatically** on one login (`noAutoSignIn`, a list of item ids; `{noAutoSignIn: {id, off}}`): in
+  the login's view on all three apps. That login only fills.
+
+The extension version that brings it is gated as `autofill` (`EXT_NEEDS` in `server/chromestore.ts`, 0.6.1); the
+Settings page shows why it is off when the store version is older (`chromeAutofill` in `GET /api/passwords`).
+
+Tests: `server/chromeautofill.test.ts` (the step rules, the service worker with a fake app, and `detect.js` in a real
+headless Chrome against the pages of `chrome-extension/test/fixtures.mjs`: Google, Microsoft, GitHub, Amazon, six code
+boxes, sign-up, change password, newsletter, shadow DOM), `electron/autofill.test.cjs` (the unlocker against the
+server's own sealing), `electron/chromerelay.test.cjs`, `server/pwautofill.test.ts`, `server/passwordsroute.test.ts`.
+
+TODO: passkeys in Chrome (WebAuthn through the extension) are not built; Chrome's own passkey dialog still answers.

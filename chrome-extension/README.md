@@ -34,9 +34,13 @@ page), shows the server as host:port, keeps Connect off for a second after it be
 before it replaces a connection to another server. An older Windows or Linux desktop app (without the `chrome-extra`
 cap) gets an "update the desktop app" error instead of a partial extension.
 
-The extension needs no host permissions: `debugger`, `tabs`, `alarms` and `storage` only. It talks only to this
-computer: the desktop app's relay (`ws://127.0.0.1:<port>/chromebridge/v2`) or a Dreamshift service on this computer
-(`ws://127.0.0.1:<port>/chromebridge`), never to a remote address. Store listing text, permission justifications and
+The extension asks for no host permissions: `debugger`, `tabs`, `alarms` and `storage` only. Its AutoFill content
+scripts (`extension/autofill/`, docs/passwords.md "AutoFill in Chrome") run on every https page and on http pages (they
+act only on localhost and private addresses there), in the top frame and same-origin frames; Chrome shows this as
+"read and change your data on all websites". They look for sign-in fields and send nothing until they find some; the
+values come from the desktop app on this computer (`http://127.0.0.1:<port>/autofill/v1/…`, the relay's port), never
+from a server. It talks only to this computer: the desktop app's relay (`ws://127.0.0.1:<port>/chromebridge/v2`) or a
+Dreamshift service on this computer (`ws://127.0.0.1:<port>/chromebridge`), never to a remote address. Store listing text, permission justifications and
 screenshots: [`store/`](store/).
 
 ## Developer install

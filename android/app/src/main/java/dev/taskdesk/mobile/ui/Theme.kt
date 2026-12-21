@@ -80,6 +80,22 @@ fun isAppDark(): Boolean {
     return dev.taskdesk.mobile.AppTheme.isDark(pref, isSystemInDarkTheme())
 }
 
+/** Settings › Passwords and keys: an item's category tint (the iPhone's PwItemAvatar: a card indigo, a passkey teal, a
+ *  note orange, a login the ink) and the favorite star (orange, like the iPhone's). */
+@Composable
+fun pwKindColor(kind: String): Color {
+    val dark = isAppDark()
+    return when (kind) {
+        "card" -> if (dark) Color(0xFF818CF8) else Color(0xFF4F46E5)
+        "passkey" -> if (dark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
+        "note" -> pwStarColor()
+        else -> LocalPalette.current.ink
+    }
+}
+
+@Composable
+fun pwStarColor(): Color = if (isAppDark()) Color(0xFFFB923C) else Color(0xFFEA580C)
+
 /** Settings › AI cost: each provider keeps one colour on its share bar and the day chart (web/css/ai-cost.css `--pv-*`,
  *  the same set, validated for colour vision deficiencies in light and dark). Never a status colour. */
 @Composable

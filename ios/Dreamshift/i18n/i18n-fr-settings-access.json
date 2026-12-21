@@ -176,5 +176,11 @@
   "Rename": "Renommer",
   "Account name, like work": "Nom du compte, comme work",
   "Becomes {name}": "Devient {name}",
-  "{name} is now {to}.": "{name} s’appelle maintenant {to}."
+  "{name} is now {to}.": "{name} s’appelle maintenant {to}.",
+  "AutoFill": "Remplissage automatique",
+  "Sign in automatically after filling": "Se connecter automatiquement après le remplissage",
+  "Don't sign in automatically": "Ne pas se connecter automatiquement",
+  "Off for every login in Settings › Passwords and keys › AutoFill": "Désactivé pour tous les identifiants dans Réglages › Mots de passe et clés › Remplissage automatique",
+  "Applies to Chrome on your computer: Dreamshift there offers your logins on sign-in pages. On: a pick also signs you in, step by step (email, password, code). Off: it only fills. One unlock covers one sign-in: the same login on the same site fills again without asking for 90 seconds.": "S’applique à Chrome sur votre ordinateur : Dreamshift y propose vos identifiants sur les pages de connexion. Activé : un choix vous connecte aussi, étape par étape (e-mail, mot de passe, code). Désactivé : il remplit seulement. Un déverrouillage couvre une connexion : le même identifiant sur le même site se remplit à nouveau sans demander pendant 90 secondes.",
+  "AutoFill in Chrome on your computer fills this login and leaves the sign-in click to you": "Le remplissage automatique dans Chrome sur votre ordinateur remplit cet identifiant et vous laisse le clic de connexion"
 }

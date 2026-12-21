@@ -6,7 +6,7 @@
 // computer, where their tokens stay sealed.
 import { useRef, useState, type ReactNode } from "react";
 import { api, type PwConnectGuide } from "./api.ts";
-import { CopyForm, countOf, Devices, LOGINS, PwCell, PwNum, hasDevices, ImportFile, loginVaults, NewVault, SyncRows, usePwPage, useVaultAction, VaultPage, VaultList, BackTo } from "./PasswordVaults.tsx";
+import { AllItemsPage, ChromeAutofill, CopyForm, countOf, Devices, LOGINS, PwCell, PwNum, hasDevices, ImportFile, loginVaults, NewVault, SyncRows, usePwPage, useVaultAction, VaultPage, VaultList, BackTo } from "./PasswordVaults.tsx";
 import { useSiteLogins } from "./Mac.tsx";
 import { SetGroup, SetRow, SetTitle, SubpageRow } from "./Settings.tsx";
 import { Notice, Segmented, Button, Card, IconButton, SkeletonRows } from "./ui.tsx";
@@ -111,12 +111,16 @@ export function PasswordsPage({ flash, top }: { flash: (text: string) => void; /
   // A page inside Passwords, like Keys: the connected password managers, or the devices that hold the keys.
   const [sub, setSub] = useState<null | "connections" | "devices">(null);
   const [openSlug, setOpenSlug] = useState<string | null>(null);
+  // All Items or Favorites across the vaults (a page inside Passwords, like a vault's own).
+  const [browse, setBrowse] = useState<null | "all" | "favorites">(null);
   // The Add panel: its four ways in (a new vault, an import, a connected password manager, a copy of one), and the step open.
   const [add, setAdd] = useState<null | "menu" | "new" | "import" | "connect" | "copy">(null);
   useVaultAction((kind) => {
-    if (kind === "computer") return (setOpenSlug(null), setAdd(null), setSub("devices"));
     setOpenSlug(null);
+    setBrowse(null);
+    if (kind === "computer") return (setAdd(null), setSub("devices"));
     setSub(null);
+    if (kind === "all" || kind === "favorites") return (setAdd(null), setBrowse(kind));
     setAdd(kind);
   });
 
@@ -198,6 +202,7 @@ export function PasswordsPage({ flash, top }: { flash: (text: string) => void; /
   const openVault = own && openSlug ? vaults.find((v) => v.slug === openSlug) : undefined;
   if (own && openVault)
     return <VaultPage key={openVault.slug} vault={openVault} all={vaults} flash={flash} reload={loadPw} onBack={() => setOpenSlug(null)} phone={hasDevices(own)} />;
+  if (own && browse && vaults.length > 0) return <AllItemsPage key={browse} vaults={vaults} favoritesOnly={browse === "favorites"} flash={flash} reload={loadPw} onBack={() => setBrowse(null)} />;
   const canCopy = !!own && vaults.length > 0 && own.connected.some((c) => c.tier === "free");
   const close = () => (setAdd(null), setError(""));
   const ways: { id: "new" | "import" | "connect" | "copy"; title: string; sub: string; off?: boolean }[] = [
@@ -347,7 +352,7 @@ export function PasswordsPage({ flash, top }: { flash: (text: string) => void; /
       {!add && (
         <>
           {own ? (
-            <VaultList page={own} onOpen={setOpenSlug} onAdd={() => setAdd("new")} />
+            <VaultList page={own} onOpen={setOpenSlug} onAdd={() => setAdd("new")} onBrowse={setBrowse} />
           ) : pw === null ? (
             <SetGroup title={tr("Your vaults")}>
               <SkeletonRows variant="settings" rows={2} label={tr("Loading…")} leading="icon" trailing="badge" />
@@ -355,6 +360,7 @@ export function PasswordsPage({ flash, top }: { flash: (text: string) => void; /
           ) : null}
           <SubpageRow label={tr("Connections")} status={connected.length ? tr("{n} connected", { n: connected.length }) : tr("1Password, Bitwarden or KeePassXC")} onOpen={() => setSub("connections")} />
           {own && <SubpageRow label={tr("Devices")} status={[own.phone ? tr("Phone ready") : tr("Phone not set up"), computers === 1 ? tr("1 computer") : computers ? tr("{n} computers", { n: computers }) : ""].filter(Boolean).join(" · ")} onOpen={() => setSub("devices")} />}
+          {own && <ChromeAutofill page={own} flash={flash} />}
         </>
       )}
     </>

@@ -44,6 +44,16 @@ test('a gated feature stays off until the store has its version, unless the conn
   assert.equal(cs.extFeatureOn('relayV2', before), true, 'the store baseline has relayV2');
 });
 
+test('AutoFill in Chrome waits for the store version that has its content scripts (0.6.1)', async () => {
+  assert.equal(cs.EXT_NEEDS.autofill, '0.6.1');
+  await cs.refreshStoreVersion(ID, 1_000, fakeFetch(xml('0.6.0.999')));
+  assert.equal(cs.extFeatureOn('autofill'), false);
+  assert.equal(cs.extFeatureOn('autofill', '0.6.0.999'), false);
+  assert.equal(cs.extFeatureOn('autofill', '0.6.1.2'), true, 'a beta of 0.6.1 has it');
+  assert.equal(cs.extFeatureOn('autofill', '1000.0.0'), true, 'a developer install has it');
+  assert.match(cs.notInStoreText('autofill'), /0\.6\.1/);
+});
+
 test('offline or a bad answer keeps the baseline; the env override wins and skips the check', async () => {
   const boom = (async () => { throw new Error('offline'); }) as unknown as typeof fetch;
   assert.equal(await cs.refreshStoreVersion(ID, 1_000, boom), cs.STORE_BASELINE);
@@ -56,11 +66,14 @@ test('offline or a bad answer keeps the baseline; the env override wins and skip
   assert.equal(cs.storeVersion(), '0.6.0.999');
 });
 
-test('the extension in the repo has every gated feature, and the baseline has them too', () => {
+test('the extension in the repo has every gated feature; the baseline has the features of before', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../chrome-extension/extension/manifest.json'), 'utf8')) as { version: string };
+  // A feature that waits for the store (newer than the newest stable store tag) is gated, and only that one.
+  const waiting = new Set(['autofill']);
   for (const [f, need] of Object.entries(cs.EXT_NEEDS)) {
     assert.ok(cs.cmpVersion(manifest.version, need) >= 0, `${f} needs ${need}, manifest has ${manifest.version}`);
-    assert.ok(cs.cmpVersion(cs.STORE_BASELINE, need) >= 0, `${f} needs ${need}, newer than the live store version`);
+    assert.match(need, /^\d+\.\d+\.\d+$/, `${f}: a Dreamshift version`);
+    if (!waiting.has(f)) assert.ok(cs.cmpVersion(cs.STORE_BASELINE, need) >= 0, `${f} needs ${need}, newer than the live store version`);
   }
   assert.match(cs.STORE_BASELINE, /^\d+\.\d+\.\d+\.\d+$/, 'four numbers, from Dreamshift\'s version');
   assert.ok(/^[a-p]{32}$/.test(cs.CHROME_STORE_ID) && cs.CHROME_STORE_ID !== cs.LEGACY_STORE_ID);

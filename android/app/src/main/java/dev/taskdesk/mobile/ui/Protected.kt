@@ -193,9 +193,27 @@ fun ProtectedScreen(vm: VaultModel, isServer: Boolean = false, offline: Boolean 
     LaunchedEffect(Unit) { vm.loadPasswords() }
     LaunchedEffect(webRev) { web = loadPwWeb(vm) }
     val reloadWeb = { webRev++; vm.loadPasswords() }
+    // Your vaults' pages (the iPhone's OwnVaultsSection): All Items / Favorites, a vault, an item's read view. The
+    // vaults stay open while the person moves between them and close when Passwords and keys goes (or the app does).
+    var allItems by remember { mutableStateOf<Boolean?>(null) }
+    var pwItem by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val pwItems by Passwords.items.collectAsState()
+    val pwOpen by Passwords.open.collectAsState()
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Passwords.lock() } }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { Passwords.lock() }
+    pwItem?.let { (s, id) ->
+        androidx.activity.compose.BackHandler { pwItem = null }
+        PasswordItemScreen(vm, s, id) { pwItem = null }
+        return
+    }
     vault?.let { s ->
         androidx.activity.compose.BackHandler { vault = null }
-        PasswordVaultScreen(vm, s) { vault = null }
+        PasswordVaultScreen(vm, s, onItem = { pwItem = s to it.id }) { vault = null }
+        return
+    }
+    allItems?.let { fav ->
+        androidx.activity.compose.BackHandler { allItems = null }
+        PasswordAllItemsScreen(vm, fav, onItem = { s, id -> pwItem = s to id }) { allItems = null }
         return
     }
     // Keys is a page inside Passwords and keys on every app (web/settings.cases.json `parent`): its row is under the
@@ -216,7 +234,8 @@ fun ProtectedScreen(vm: VaultModel, isServer: Boolean = false, offline: Boolean 
         val pg = page
         // The spec's blocks (web/settings.cases.json "passwords"): the Passwords module's switch (a server's) and the row
         // to Keys (before the rest has loaded), Your vaults
-        // (New vault, Import), Your devices (with Website logins on your computer), Copy a connected vault in, Connected
+        // (New vault, Import), Your devices (with Website logins on your computer), AutoFill (in Chrome on the computer),
+        // Copy a connected vault in, Connected
         // password managers, Connect a password manager; then the phone's own: website login and SMS code requests, Fill in other apps.
         if (isServer && pg != null) {
             item { Spacer8() }
@@ -229,10 +248,12 @@ fun ProtectedScreen(vm: VaultModel, isServer: Boolean = false, offline: Boolean 
             ) { keys = true }
         }
         if (pg == null) { if (error == null) item { SkeletonRows(4, leading = SkeletonLeading.ICON, trailing = SkeletonTrailing.CHEVRON) }; return@Page }
-        passwordsSection(passwords) { vault = it }
+        passwordsSection(passwords, pwItems, pwOpen, busy, onOpen = { vault = it }, onAll = { allItems = it }, onUnlock = { vm.openAllPasswords() }, onLock = { Passwords.lock() })
         val w = web?.takeIf { it.available }
         if (w != null) item { VaultActions(vm, w) { reloadWeb() } }
         devicesBlock(w, vm, { reloadWeb() }, website = pg.mac?.let { { WebsiteLoginsRow(vm) } })
+        // AutoFill in Chrome on the person's computer: its one switch (ui/ChromeAutofill.kt).
+        if (w != null) chromeAutofillBlock(vm)
         if (w != null) copyBlock(vm, w) { reloadWeb() }
         pg.logins?.let { l -> managersSection(vm, l, busy) }
         pg.logins?.let { l -> loginRequestsSection(vm, l, busy, now) }

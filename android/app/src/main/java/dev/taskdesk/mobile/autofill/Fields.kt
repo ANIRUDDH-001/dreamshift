@@ -31,12 +31,17 @@ data class Fields(
      * page's first step). A lone email field found only by its words (a contact form, a newsletter box) is not.
      */
     val fillable: Boolean get() = worthOffering(username.isNotEmpty(), password.isNotEmpty(), otp.isNotEmpty(), strongUser)
+    /** A code page (2-Step Verification): only one-time code fields, so only logins with a code are offered. */
+    val codeOnly: Boolean get() = FillMemory.codeOnly(username.isNotEmpty(), password.isNotEmpty(), otp.isNotEmpty())
 
     enum class Kind { USERNAME, PASSWORD, OTP, NONE }
 
     companion object {
-        private val USER_WORDS = listOf("user", "email", "e-mail", "login", "account", "benutzer", "identifier", "phone")
-        private val OTP_WORDS = listOf("otp", "one-time", "onetime", "2fa", "totp", "mfa", "verification-code", "verificationcode", "authcode")
+        private val USER_WORDS = listOf("user", "email", "e-mail", "login", "account", "benutzer", "identifier", "phone", "kunden", "nutzer", "konto", "mitglied", "member", "customer", "mobile", "tel")
+        // "totp" also covers Google's 2-Step Verification field `totpPin`.
+        private val OTP_WORDS = listOf("otp", "one-time", "onetime", "2fa", "totp", "mfa", "verification-code", "verificationcode", "authcode", "bestätigungscode", "einmalcode", "smstan", "tan", "verify")
+        /** "pin" only as a word of its own ("pin", "pin-code", "Pin"), never inside one ("shipping", "spinner"). */
+        private val PIN_WORD = Regex("(^|[^a-z])pin([^a-z]|$)")
         private val SKIP_WORDS = listOf("search", "captcha", "promo", "coupon", "zip", "postal")
 
         /**
@@ -61,7 +66,7 @@ data class Fields(
             val w = (words + " " + (html["name"] ?: "") + " " + (html["id"] ?: "")).lowercase()
             if (SKIP_WORDS.any { w.contains(it) }) return Kind.NONE
             if (w.contains("password") || w.contains("passwort") || w.contains("passwd")) return Kind.PASSWORD
-            if (OTP_WORDS.any { w.contains(it) }) return Kind.OTP
+            if (OTP_WORDS.any { w.contains(it) } || PIN_WORD.containsMatchIn(w)) return Kind.OTP
             if (cls == InputType.TYPE_CLASS_TEXT && variation in setOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)) return Kind.USERNAME
             if (USER_WORDS.any { w.contains(it) }) return Kind.USERNAME
             return Kind.NONE

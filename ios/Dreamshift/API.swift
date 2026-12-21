@@ -396,6 +396,10 @@ struct PersonalSettings: Decodable, Equatable {
     /// Settings › To-dos › AI agents: what AI agents may do with the person's own to-dos ("auto", "ask", "off";
     /// web/issues.ts agentTodosOf). nil: a server before it, "ask" and the row hidden.
     var agentTodos: String?
+    /// Settings › Passwords and keys › AutoFill (AutoFill in Chrome on the person's computer, ChromeAutofill.swift):
+    /// sign in after filling (nil: a server before it, the block stays hidden) and the logins that only fill.
+    var autoSignIn: Bool?
+    var noAutoSignIn: [String]?
     /// `modes`: the person's own switch per provider, "auto" or "ask" (nil: all at their default, web/api.ts `Fallback`).
     struct Fallback: Decodable, Equatable { var by: String; var order: [String]; var modes: [String: String]? = nil }
 }

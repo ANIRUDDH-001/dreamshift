@@ -286,6 +286,8 @@ object Demo {
         "defaultFolder" to s.me["defaultFolder"],
         // Optional features (PersonalPrefs.developer): the demo shows the Developer parts (folders, places, the model).
         "features" to (s.me["features"] ?: emptyMap<String, Boolean>()), "gitSeen" to true,
+        // AutoFill in Chrome (Settings › Passwords and keys › AutoFill, a login's "Don't sign in automatically").
+        "autoSignIn" to (s.me["autoSignIn"] ?: true), "noAutoSignIn" to (s.me["noAutoSignIn"] ?: emptyList<String>()),
     )
 
     /** Settings › Voice: languages, dictionary and snippets of the demo person. */
@@ -355,13 +357,15 @@ object Demo {
                 url == "/api/secrets" && lists -> secretsDemo(now)
                 url == "/api/mac" && lists -> macDemo(now)
                 url == "/api/passwords" && lists -> passwordsDemo()
-                url == "/api/vault/passwords" && lists -> encode(mapOf("person" to "demo", "vaults" to ownVaultsDemo()))
+                url == "/api/vault/passwords" && lists -> encode(mapOf("person" to DemoVaults.PERSON, "vaults" to DemoVaults.vaults(now)))
                 else -> throw dev.taskdesk.mobile.api.ApiException(404, tr("Not in the demo"))
             }
         }
         val b = parse(body)
         when {
             url == "/api/push" || url == "/api/push/remove" -> return OK
+            // Dreamshift's own vaults in the demo (DemoVaults): the favorite star.
+            url == "/api/vault/passwords/favorite" -> { DemoVaults.favorite(b["vault"] as? String, b["id"] as? String, b["favorite"] == true); return encode(mapOf("ok" to true)) }
             // An approval decided in the demo: nothing is paid, the task says so.
             p.getOrNull(1) == "vault" && p.getOrNull(2) == "logins" && p.size == 5 -> {
                 val g = s.grants.firstOrNull { it["id"] == p[3] } ?: throw dev.taskdesk.mobile.api.ApiException(404, tr("Gone"))
@@ -375,7 +379,18 @@ object Demo {
             url == "/api/settings/working-chip" -> { s.me["workingChip"] = b["on"] == true; return encode(mapOf("on" to s.me["workingChip"])) }
             url == "/api/settings/voice" -> return encode(mapOf("on" to false))
             url == "/api/settings/chat-steps" -> { val m = b["mode"] as? String; s.me["chatSteps"] = m ?: "fold"; s.me["chatStepsSet"] = m; return encode(mapOf("mode" to m, "effective" to s.me["chatSteps"])) }
-            url == "/api/settings/personal" -> { b.forEach { (k, v) -> s.me[k] = v }; return encode(personal(s)) }
+            url == "/api/settings/personal" -> {
+                b.forEach { (k, v) ->
+                    // One login's switch ({id, off}) changes only that id, like the server.
+                    if (k == "noAutoSignIn") (v as? Map<*, *>)?.let { m ->
+                        val ids = ((s.me["noAutoSignIn"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()).toMutableSet()
+                        val id = m["id"] as? String
+                        if (id != null) { if (m["off"] == true) ids += id else ids -= id }
+                        s.me[k] = ids.toList()
+                    } else s.me[k] = v
+                }
+                return encode(personal(s))
+            }
             url == "/api/speech/prefs" -> { b.forEach { (k, v) -> s.me["speech." + k] = v }; return encode(mapOf("prefs" to speechPrefs(s))) }
             url == "/api/settings/favorites" -> { s.me["favorites"] = b["favorites"] ?: emptyList<Any>(); return encode(mapOf("favorites" to s.me["favorites"])) }
             url == "/api/settings/name" -> { s.me["name"] = (b["name"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: s.me["name"]; return encode(mapOf("name" to s.me["name"])) }
@@ -817,6 +832,8 @@ object Demo {
 
     private fun passwordsDemo(): String = encode(mapOf(
         "available" to true, "phone" to true,
+        "vaults" to DemoVaults.vaults().map { v -> mapOf("slug" to v["slug"], "name" to v["name"], "level" to v["level"]) },
+        "formats" to listOf(mapOf("id" to "csv", "label" to "CSV", "how" to "Any CSV with a header row")),
         "computers" to listOf(
             mapOf("publicKey" to "k1", "host" to "alice-mbp", "label" to "Alice's MacBook Pro", "mac" to "m1", "online" to true, "linked" to true, "toShare" to 0, "platform" to "mac"),
             mapOf("publicKey" to "k2", "host" to "studio-pc", "label" to "Studio PC", "mac" to "m2", "online" to true, "linked" to true, "toShare" to 2, "platform" to "windows"),
@@ -828,16 +845,6 @@ object Demo {
         "connectGuides" to sample()["connectGuides"],
     ))
 
-    private fun ownVaultsDemo(): List<Map<String, Any?>> {
-        fun item(i: Int, kind: String) = mapOf("id" to "$kind$i", "kind" to kind, "title" to "$kind $i", "urls" to emptyList<String>(), "hosts" to emptyList<String>(), "updatedAt" to 0, "archived" to false, "fields" to emptyMap<String, Any>())
-        fun items(l: Int, c: Int, n: Int) = (0 until l).map { item(it, "login") } + (0 until c).map { item(it, "card") } + (0 until n).map { item(it, "note") }
-        val keep = mapOf("v" to 1, "epk" to "", "box" to "", "kid" to "")
-        return listOf(
-            mapOf("slug" to "personal", "name" to "Personal", "level" to "approval", "publicKey" to "", "keep" to keep, "items" to items(24, 2, 5)),
-            mapOf("slug" to "shared", "name" to "Shared with agents", "level" to "free", "publicKey" to "", "keep" to keep, "items" to items(12, 0, 1), "from" to mapOf("vault" to "op-work", "sync" to true, "at" to 0)),
-            mapOf("slug" to "private", "name" to "Private notes", "level" to "never", "publicKey" to "", "keep" to keep, "items" to items(0, 0, 9)),
-        )
-    }
     private fun model(provider: String, id: String, label: String) = mapOf("provider" to provider, "id" to id, "label" to label)
 
     private fun parse(body: String?): Map<String, Any?> {

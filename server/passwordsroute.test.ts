@@ -203,3 +203,37 @@ test("removing a connected vault never takes a Dreamshift vault of the same name
   const shown = await callApi(LOCAL_CTX, 'POST', '/api/passwords/reveal', { slug: 'agents', id });
   assert.equal(shown.status, 200, JSON.stringify(shown.body));
 });
+
+test('AutoFill in Chrome: the desktop app (the person) gets the page\'s rows and checks the proof; an agent gets neither', async () => {
+  const { getOrCreateBridgeToken } = await import('./chromebridge.ts');
+  const { autofillProof } = await import('./pwautofill.ts');
+  const vault = (await callApi(LOCAL_CTX, 'POST', '/api/passwords/vault', { name: 'Chrome', level: 'free' })).body as { vault: { slug: string } };
+  const slug = vault.vault.slug;
+  assert.equal((await callApi(LOCAL_CTX, 'POST', '/api/passwords/item', { slug, title: 'Forum', urls: ['https://forum.example/'], username: 'me@example.com', password: 'p-1-q-2-r-3' })).status, 200);
+  const rows = await callApi(LOCAL_CTX, 'POST', '/api/passwords/autofill', { url: 'https://forum.example/login', kid: null });
+  assert.equal(rows.status, 200);
+  const r = rows.body as { site: string; autoSignIn: boolean; rows: { title: string; user: string | null; suggested: boolean }[] };
+  assert.equal(r.site, 'forum.example');
+  assert.equal(r.autoSignIn, true);
+  assert.deepEqual(r.rows.map((x) => [x.title, x.user, x.suggested]), [['Forum', 'me@example.com', true]]);
+  assert.ok(!JSON.stringify(r).includes('p-1-q-2-r-3'));
+  assert.equal((await callApi(LOCAL_CTX, 'POST', '/api/passwords/autofill', { url: 'javascript:alert(1)' })).status, 400);
+  // The usernames of a vault, sealed (the desktop app opens them after a yes, for its own cache).
+  const users = (await callApi(LOCAL_CTX, 'POST', '/api/passwords/autofill', { users: slug })).body as { vault: string; publicKey: string; users: { id: string; username: unknown }[] };
+  assert.equal(users.vault, slug);
+  assert.equal(users.users.length, 1);
+  assert.ok(users.publicKey && !JSON.stringify(users).includes('me@example.com'), 'sealed, never in the clear');
+  assert.deepEqual(((await callApi(LOCAL_CTX, 'POST', '/api/passwords/autofill', { users: 'no-such-vault' })).body as { users: unknown[] }).users, []);
+  assert.equal((await callApi(agent, 'POST', '/api/passwords/autofill', { users: slug })).status, 403);
+
+  const token = getOrCreateBridgeToken(null);
+  const nonce = 'a'.repeat(32);
+  const ok = await callApi(LOCAL_CTX, 'POST', '/api/passwords/chrome-proof', { nonce, proof: autofillProof(token, nonce, '127.0.0.1:41000'), port: 41000 });
+  assert.deepEqual(ok.body, { ok: true });
+  const bad = await callApi(LOCAL_CTX, 'POST', '/api/passwords/chrome-proof', { nonce, proof: autofillProof(token, nonce, '127.0.0.1:41000'), port: 41001 });
+  assert.deepEqual(bad.body, { ok: false });
+
+  for (const what of ['autofill', 'chrome-proof', 'used']) assert.equal((await callApi(agent, 'POST', `/api/passwords/${what}`, { url: 'https://forum.example/' })).status, 403, what);
+  const page = (await callApi(LOCAL_CTX, 'GET', '/api/passwords')).body as { chromeAutofill: { on: boolean; text?: string } };
+  assert.equal(typeof page.chromeAutofill.on, 'boolean');
+});

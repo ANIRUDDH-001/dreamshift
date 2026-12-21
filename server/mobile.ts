@@ -42,7 +42,7 @@ import { allAccountsOf, approve, connectorResults, deny, end, fail as failGrant,
 import { readableConnectorError } from './vaulterrors.ts';
 import { kitText } from './kit.ts';
 import { isSealed } from './sealed.ts';
-import { deleteItem, isOwnVault, itemView, phoneVaultsOf, putSealedItem, resealForPhone, restoreItem, setLevel, setKeepMac, macKeepNeeds } from './pwstore.ts';
+import { deleteItem, isOwnVault, itemView, phoneVaultsOf, putSealedItem, recordItemUse, resealForPhone, restoreItem, setItemFavorite, setLevel, setKeepMac, macKeepNeeds } from './pwstore.ts';
 import { macSignedKey, failLogin, retryLogin, approveLogin, answerRemint, claimLogin, checkFreeToken, checkOneVault, phoneKeyOf, slugOf, vaultsOf, denyLogin, endLogin, macKeyOf, notePairing, phoneView, putVault, removeMacKey, removeVault, setMacKey, setPhoneKey, setPhoneList, setPhoneToken, vaultInfo } from './sitelogins.ts';
 import { dismissAllOnMac } from './loginsonmac.ts';
 /** The channel id of the person's default computer (the one the phone pairs with), or null. */
@@ -720,6 +720,14 @@ export async function vaultRoute(ctx: Ctx, req: http.IncomingMessage, res: http.
       if (parts[3] === 'item') return json(res, 200, { item: itemView(putSealedItem(person, body.vault, body)) });
       if (parts[3] === 'delete') return json(res, 200, { ok: deleteItem(person, body.vault, body.id, body.archive !== false) });
       if (parts[3] === 'restore') return json(res, 200, { ok: restoreItem(person, body.vault, body.id) });
+      // A fill on the phone (AutoFill queues it while the app is away and sends it on the next sync): `at` is when it
+      // happened, taken only when it lies in the last 30 days and not in the future.
+      if (parts[3] === 'used') {
+        const now = Date.now();
+        const at = typeof body.at === 'number' && body.at <= now && body.at > now - 30 * 86_400_000 ? body.at : now;
+        return json(res, 200, { ok: recordItemUse(person, body.vault, body.id, at) });
+      }
+      if (parts[3] === 'favorite') return json(res, 200, { ok: setItemFavorite(person, body.vault, body.id, body.favorite === true) });
       if (parts[3] === 'level') {
         const v = setLevel(person, body.vault, body.level, typeof body.token === 'string' ? body.token : undefined);
         return json(res, 200, { vault: { slug: v.slug, level: v.level } });

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// The demo: "Try the demo" on the pairing screen. A phone listener inside the app with sample tasks, so the app can be
@@ -409,6 +410,12 @@ enum Demo {
             case "/api/mac" where Self.lists: return encode(Self.mac(now))
             case "/api/passwords" where Self.lists: return encode(Self.passwords())
             case "/api/vault/passwords" where Self.lists: return encode(["person": "demo", "vaults": Self.ownVaults()])
+            case "/api/vault/passwords/favorite" where Self.lists:
+                let fb = (body.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? Obj) ?? [:]
+                if let id = fb["id"] as? String {
+                    if fb["favorite"] as? Bool == true { pwFavorites.insert(id) } else { pwFavorites.remove(id) }
+                }
+                return encode(["ok": true])
             case "/api/logins/summary": return encode(["broken": 0])
             case "/api/connectors/prompt":
                 let title = (Self.catalogEntries.first { $0["id"] as? String == q("id") }?["title"] as? String) ?? "it"
@@ -839,21 +846,74 @@ enum Demo {
          // The Connect sheets' Step by step (server/pwguides.ts), from web/demo.json.
          "connectGuides": sample?["connectGuides"] ?? [String: Any]()]
     }
-    private static func ownVaults() -> [Obj] {
-        func item(_ i: Int, _ kind: String) -> Obj { ["id": "\(kind)\(i)", "kind": kind, "title": "\(kind) \(i)", "urls": [String](), "hosts": [String](), "updatedAt": 0, "archived": false, "fields": [String: Any]()] }
-        func items(_ l: Int, _ c: Int, _ p: Int, _ n: Int) -> [Obj] {
-            var out: [Obj] = []
-            for i in 0..<l { out.append(item(i, "login")) }
-            for i in 0..<c { out.append(item(i, "card")) }
-            for i in 0..<p { out.append(item(i, "passkey")) }
-            for i in 0..<n { out.append(item(i, "note")) }
-            return out
+    /// The demo vaults' key: made at launch, only in memory, so the sample logins below open like real ones (sealed to it
+    /// with the app's own PwCrypto.seal) without Face ID or a Secure Enclave key. PwSession.unlock uses it for the demo only.
+    static let pwKey = P256.KeyAgreement.PrivateKey()
+    /// Items starred in this demo run (POST /api/vault/passwords/favorite).
+    nonisolated(unsafe) private static var pwFavorites: Set<String> = ["netflix", "github", "google"]
+    /// The sample logins, cards and notes (example data only), sealed once per launch.
+    private static let pwVaults: [Obj] = {
+        let pub = pwKey.publicKey.x963Representation.base64EncodedString()
+        let now = Date().timeIntervalSince1970 * 1000
+        struct Sample { let id: String, kind: String, title: String, urls: [String], fields: [String: String]; var extra: Obj = [:] }
+        func vault(_ slug: String, _ name: String, _ level: String, _ items: [Sample], from: Obj? = nil) -> Obj {
+            let shell = PwVault(slug: slug, name: name, level: level, publicKey: pub, keep: nil, from: nil, items: [])
+            let list: [Obj] = items.enumerated().map { (n: Int, it: Sample) -> Obj in
+                var sealed: Obj = [:]
+                for (f, plain) in it.fields {
+                    if let box = try? PwCrypto.seal(plain, vault: shell, person: "demo", item: it.id, field: f) {
+                        sealed[f] = ["v": box.v, "epk": box.epk, "box": box.box, "kid": box.kid]
+                    }
+                }
+                var o: Obj = ["id": it.id, "kind": it.kind, "title": it.title, "urls": it.urls,
+                              "hosts": it.urls.compactMap { URL(string: $0)?.host }, "updatedAt": now - Double(n) * 86_400_000,
+                              "archived": false, "fields": sealed]
+                for (k, v) in it.extra { o[k] = v }
+                return o
+            }
+            var v: Obj = ["slug": slug, "name": name, "level": level, "publicKey": pub, "keep": ["v": 1, "epk": "", "box": "", "kid": ""], "items": list]
+            if let from { v["from"] = from }
+            return v
         }
-        let keep: Obj = ["v": 1, "epk": "", "box": "", "kid": ""]
-        let personal: Obj = ["slug": "personal", "name": "Personal", "level": "approval", "publicKey": "", "keep": keep, "items": items(24, 2, 3, 5)]
-        let shared: Obj = ["slug": "shared", "name": "Shared with agents", "level": "free", "publicKey": "", "keep": keep, "items": items(12, 0, 0, 1), "from": ["vault": "op-work", "sync": true, "at": 0] as Obj]
-        let priv: Obj = ["slug": "private", "name": "Private notes", "level": "never", "publicKey": "", "keep": keep, "items": items(0, 0, 0, 9)]
+        let otp = "otpauth://totp/GitHub:alice@example.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub" // private-scan: allow a well-known example TOTP seed
+        let googleOtp = "otpauth://totp/Google:sam.lee@gmail.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY&issuer=Google" // private-scan: allow example data of the demo
+        let workOtp = "otpauth://totp/Google:sam@northwind.dev?secret=MFRGGZDFMZTWQ2LKNNWG23TPOA&issuer=Google" // private-scan: allow example data of the demo
+        let workPasskey = (try? PwPasskey.make(rpId: "google.com", userName: "sam@northwind.dev", userHandle: Data("demo-google-work".utf8), now: Date(timeIntervalSince1970: 1_766_000_000)).json()) ?? "" // private-scan: allow example data of the demo
+        let personal = vault("personal", "Personal", "approval", [
+            Sample(id: "github", kind: "login", title: "GitHub", urls: ["https://github.com/login"], fields: ["username": "alice@example.com", "password": "c7#Lm2!vQ9-pXe4Rt8", "otp": otp], extra: ["lastUsedAt": now - 3_600_000]), // i18n-ignore: example data of the demo
+            // Three Google accounts, as the AutoFill list tells them apart (`-demoAutofill`): a favorite with a code, a work
+            // account with a passkey and a code, and one imported from Chrome titled with its address.
+            Sample(id: "google", kind: "login", title: "Google", urls: ["https://accounts.google.com"], fields: ["username": "sam.lee@gmail.com", "password": "Sunny-Harbor-42-Kite", "otp": googleOtp], extra: ["lastUsedAt": now - 7_200_000]), // i18n-ignore: example data of the demo  private-scan: allow example data of the demo
+            Sample(id: "google-work", kind: "login", title: "Google · Work", urls: ["https://accounts.google.com"], fields: ["username": "sam@northwind.dev", "password": "Desk-Lamp-77-River", "otp": workOtp], extra: ["lastUsedAt": now - 86_400_000]), // i18n-ignore: example data of the demo  private-scan: allow example data of the demo
+            Sample(id: "google-work-passkey", kind: "passkey", title: "Google · Work", urls: ["https://google.com"], fields: ["passkey": workPasskey]), // i18n-ignore: example data of the demo
+            Sample(id: "google-import", kind: "login", title: "accounts.google.com", urls: ["https://accounts.google.com/"], fields: ["username": "lee.family@gmail.com", "password": "Maple-Tree-19-Cloud"]), // i18n-ignore: example data of the demo  private-scan: allow example data of the demo
+            Sample(id: "netflix", kind: "login", title: "Netflix", urls: ["https://www.netflix.com/login"], fields: ["username": "alice@example.com", "password": "pop+corn=Night77"]), // i18n-ignore: example data of the demo
+            Sample(id: "amazon", kind: "login", title: "Amazon", urls: ["https://www.amazon.com"], fields: ["username": "alice@example.com", "password": "Qm4!tr8Zx#1wLp"]), // i18n-ignore: example data of the demo
+            Sample(id: "bank", kind: "login", title: "Bank of Example", urls: ["https://online.bank.example"], fields: ["username": "alice.example", "password": "Vault-9481-Ridge"]), // i18n-ignore: example data of the demo
+            Sample(id: "figma", kind: "login", title: "Figma", urls: ["https://www.figma.com", "https://figma.com/login"], fields: ["username": "alice@example.com", "password": "frame&Grid2026"], extra: ["urlRules": ["https://figma.com/login": "exact"]]), // i18n-ignore: example data of the demo
+            Sample(id: "visa", kind: "card", title: "Visa · Personal", urls: [], fields: ["card": #"{"name":"Alice Example","number":"4242424242424242","expMonth":"08","expYear":"2029","cvc":"123"}"#], extra: ["last4": "4242", "exp": "08/29"]), // i18n-ignore: example data of the demo
+            Sample(id: "wifi", kind: "note", title: "Home Wi-Fi", urls: [], fields: ["notes": "Network: Example-Home\nPassword: correct-horse-battery"]), // i18n-ignore: example data of the demo
+        ])
+        let shared = vault("shared", "Shared with agents", "free", [
+            Sample(id: "aws", kind: "login", title: "AWS console", urls: ["https://signin.aws.amazon.com"], fields: ["username": "deploy-bot", "password": "Aws!Deploy-2026-xY"]), // i18n-ignore: example data of the demo
+            Sample(id: "stripe", kind: "login", title: "Stripe (test)", urls: ["https://dashboard.stripe.com"], fields: ["username": "billing@example.com", "password": "Stripe#Test-8841"]), // i18n-ignore: example data of the demo
+            Sample(id: "vercel", kind: "login", title: "Vercel", urls: ["https://vercel.com/login"], fields: ["username": "team@example.com", "password": "ship-it-Friday-9"]), // i18n-ignore: example data of the demo
+        ], from: ["vault": "op-work", "sync": true, "at": 0])
+        let priv = vault("private", "Private notes", "never", [
+            Sample(id: "recovery", kind: "note", title: "Recovery codes", urls: [], fields: ["notes": "1. 7XK2-91PQ\n2. 4LM8-02ZT"]), // i18n-ignore: example data of the demo
+        ])
         return [personal, shared, priv]
+    }()
+    private static func ownVaults() -> [Obj] {
+        pwVaults.map { v in
+            var v = v
+            v["items"] = (v["items"] as? [Obj] ?? []).map { it in
+                var it = it
+                it["favorite"] = pwFavorites.contains(it["id"] as? String ?? "")
+                return it
+            }
+            return v
+        }
     }
     private static func encode(_ v: Any) -> Data { (try? JSONSerialization.data(withJSONObject: v)) ?? Data("null".utf8) }
 }

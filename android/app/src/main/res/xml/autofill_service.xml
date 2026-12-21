@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dreamshift as the autofill service (autofill/TaskdeskAutofill.kt): its settings are the app's Protected page. -->
+<!-- Dreamshift as the autofill service (autofill/TaskdeskAutofill.kt): its settings are the app's Protected page.
+     supportsInlineSuggestions: Android 11+ keyboards (Gboard) show the suggestions as chips above the keys. -->
 <autofill-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:settingsActivity="dev.taskdesk.mobile.MainActivity" />
+    android:settingsActivity="dev.taskdesk.mobile.MainActivity"
+    android:supportsInlineSuggestions="true" />

@@ -9,6 +9,7 @@
 // server shares one with it (shareTab, asked for by the agent through Dreamshift's API); unshareTab takes it back.
 import { CONFIG } from './config.js'
 import { bridgeProof, closeReason, isRelay, shouldRetry, validServer } from './shared.js'
+import { createAutofill } from './autofill/worker.js'
 
 const CLAIM_IDLE_MS = 5 * 60_000
 const PING_MS = 20_000
@@ -56,6 +57,7 @@ async function loadCfg() {
 }
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || !('server' in changes || 'token' in changes || 'off' in changes)) return
+  autofill.reset()
   void chrome.storage.local.remove('stopped').catch(() => {}).then(loadCfg).then(() => {
     closeBridge(4003, 'config changed')
     lastError = ''
@@ -186,8 +188,23 @@ connect()
 // --- the popup and the confirm page ask for the status (only the extension's own pages can send this) -------------
 // 'reconnect' (the confirm page right after pairing): load the saved config and connect now, also when the saved
 // values did not change (storage.onChanged does not fire then).
+// AutoFill (autofill/worker.js): the content scripts of the person's pages ask here; only they (a tab and a frame), and
+// what Chrome says about the sender counts, never the page's own word about where it is.
+const autofill = createAutofill({ getCfg: () => cfg })
+chrome.tabs.onRemoved.addListener((tabId) => autofill.forgetTab(tabId))
+
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return
+  if (m?.type === 'af') {
+    if (!sender.tab || typeof sender.frameId !== 'number') return
+    void (async () => {
+      if (!cfgLoaded) await loadCfg()
+      return autofill.onMessage(m, sender)
+    })().then((r) => reply(r), (e) => { log('autofill', e?.message || e); reply(null) })
+    return true
+  }
+  // The rest is for the extension's own pages (the popup, the confirm page), never a content script.
+  if (sender.tab && !String(sender.url || '').startsWith(chrome.runtime.getURL(''))) return
   if (m?.type === 'reconnect') {
     void chrome.storage.local.remove('stopped').catch(() => {}).then(loadCfg).then(() => {
       if (ws && !wsReady) closeBridge(4003, 'reconnect')

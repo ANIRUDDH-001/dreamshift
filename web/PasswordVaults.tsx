@@ -10,9 +10,10 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as 
 import { api, type PwComputer, type PwToSetUp, type PwItem, type PwLevel, type PwPage, type PwPreview, type PwSecrets, type PwSplitSuggestion } from "./api.ts";
 import { filterBy, rankBy, terms } from "./search.ts";
 import { firstChar } from "./team.ts";
-import { SetGroup, SetRow, SetTitle } from "./Settings.tsx";
+import { SetGroup, SetRow, SetSwitch, SetTitle } from "./Settings.tsx";
 import { I } from "./icons.tsx";
-import { Select, Notice, Segmented, Badge, Button, Dot, IconButton, Highlight, SearchEmpty, SearchField, type DotTone, SkeletonRows } from "./ui.tsx";
+import { Select, Notice, Segmented, Badge, Button, Dot, IconButton, Highlight, SearchEmpty, SearchField, Switch, type DotTone, SkeletonRows, Shimmer } from "./ui.tsx";
+import { ariaKeys } from "./keys.ts";
 import { Input } from "./components/ui/input.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
 import { Checkbox } from "./components/ui/checkbox.tsx";
@@ -51,11 +52,12 @@ const base64Of = (f: File) =>
 
 const typing = (e: KeyboardEvent) => isTyping(e);
 
-/** ⌘K "New vault" / "Import passwords": opens Settings › Passwords and keys and starts that action there. The page may mount
+/** ⌘K "New vault" / "Import passwords" / "All Items" / "Favorites": opens Settings › Passwords and keys and starts that action there. The page may mount
  *  only after the call, so the wish waits here until it does. */
 const VAULT_ACTION = "taskdesk:vault-action";
-let pendingAction: "new" | "import" | "computer" | null = null;
-export function vaultAction(kind: "new" | "import" | "computer") {
+export type VaultActionKind = "new" | "import" | "computer" | "all" | "favorites";
+let pendingAction: VaultActionKind | null = null;
+export function vaultAction(kind: VaultActionKind) {
   pendingAction = kind;
   window.dispatchEvent(new Event(VAULT_ACTION));
 }
@@ -101,7 +103,7 @@ export function usePwPage() {
 }
 
 /** N and I on the page, and the ⌘K actions (vaultAction). "computer" stays pending until the Devices tab mounts and takes it. */
-export function useVaultAction(on: (kind: "new" | "import" | "computer") => void) {
+export function useVaultAction(on: (kind: VaultActionKind) => void) {
   const cb = useRef(on);
   cb.current = on;
   useEffect(() => {
@@ -167,11 +169,64 @@ export function PwNum({ n, tip, children }: { n: number | null | undefined; tip:
   );
 }
 
-/** The person's vaults: one row per vault, the name on the left and its counts, sync and level as icon columns on the
- *  right (the words in their tooltips). The whole row opens the vault's own page (a click, or Enter on the row). */
-export function VaultList({ page, onOpen, onAdd }: { page: PwOpenPage; onOpen: (slug: string) => void; onAdd: () => void }) {
+/** A row of Your vaults that opens a page (All Items, Favorites, a vault): a tinted icon, the name with one line under it,
+ *  the count on the right. The whole row is the button (a click, or Enter on the row). */
+function VaultNavRow({ icon, tone, label, sub, bad, count, tip, keys, onOpen }: { icon: ReactNode; tone: "action" | "fav" | "muted" | "bad"; label: string; sub: string; bad?: boolean; count: number; tip?: string; keys?: string; onOpen: () => void }) {
+  const tr = useT();
+  return (
+    <div
+      className="mrow set-row pwl-row pwl-open pwv-row"
+      role="button"
+      tabIndex={0}
+      aria-label={tr("Open {name}", { name: label })}
+      aria-keyshortcuts={ariaKeys(keys)}
+      data-tip={keys ? `${label} · ${keys}` : undefined}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+        e.preventDefault();
+        onOpen();
+      }}
+    >
+      <span className={`pwv-icon ${tone}`} data-tip={tip} aria-hidden>
+        {icon}
+      </span>
+      <span className="pwl-who two">
+        <span className="set-label-text pwl-name" title={label}>{label}</span>
+        <span className={`pwl-desc${bad ? " bad" : ""}`} title={sub}>{sub}</span>
+      </span>
+      <span className="pwv-count">{count}</span>
+      <span className="pwl-chev" aria-hidden>
+        <I.chevron />
+      </span>
+    </div>
+  );
+}
+
+/** How many items a vault holds (logins, cards, passkeys, notes; not the archive). */
+const totalOf = (v: Vault) => v.logins + v.cards + v.notes + (v.passkeys ?? 0);
+
+/** The person's vaults (the phones' Your vaults the same way): All Items and Favorites across every vault on top, then
+ *  one row per vault with its level (or what broke in its sync, red) under the name and its count on the right.
+ *  A opens All Items, F Favorites. */
+export function VaultList({ page, onOpen, onAdd, onBrowse }: { page: PwOpenPage; onOpen: (slug: string) => void; onAdd: () => void; onBrowse: (what: "all" | "favorites") => void }) {
   const tr = useT();
   const vaults = loginVaults(page);
+  const browse = useRef(onBrowse);
+  browse.current = onBrowse;
+  const any = vaults.length > 0;
+  useEffect(() => {
+    if (!any) return;
+    const k = (e: KeyboardEvent) => {
+      if (keyAway() || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "a" || e.key === "A") (e.preventDefault(), browse.current("all"));
+      else if (e.key === "f" || e.key === "F") (e.preventDefault(), browse.current("favorites"));
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [any]);
+  const all = vaults.reduce((n, v) => n + totalOf(v), 0);
+  const favorites = vaults.reduce((n, v) => n + (v.favorites ?? 0), 0);
   return (
     <SetGroup title={tr("Your vaults")} note={tr("Stored on this server, every password, code and card sealed to the vault's own key. The level decides who can open a vault: agents at once, only after your approval, or never.")}>
       {vaults.length === 0 && (
@@ -181,46 +236,18 @@ export function VaultList({ page, onOpen, onAdd }: { page: PwOpenPage; onOpen: (
           </Button>
         </SetRow>
       )}
+      {any && (
+        <>
+          <VaultNavRow icon={<I.apps />} tone="action" label={tr("All Items")} sub={tr("{n} vaults", { n: vaults.length })} count={all} keys="A" onOpen={() => onBrowse("all")} />
+          <VaultNavRow icon={<I.star />} tone="fav" label={tr("Favorites")} sub={tr("Shown first in AutoFill")} count={favorites} keys="F" onOpen={() => onBrowse("favorites")} />
+        </>
+      )}
       {vaults.map((v) => {
         const from = v.from ? (page.connected.find((c) => c.slug === v.from!.vault)?.name ?? v.from.vault) : "";
-        const level = `${tr(ACCESS[v.level].sentence)} · ${tr(LEVEL[v.level].tip)}`;
-        return (
-          <div
-            key={v.slug}
-            className="mrow set-row pwl-row pwl-open"
-            role="button"
-            tabIndex={0}
-            aria-label={tr("Open {name}", { name: v.name })}
-            onClick={() => onOpen(v.slug)}
-            onKeyDown={(e) => {
-              if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
-              e.preventDefault();
-              onOpen(v.slug);
-            }}
-          >
-            <span className="pwl-who">
-              <span className="set-label-text pwl-name" title={v.name}>{v.name}</span>
-              {v.from?.error && <span className="pwl-desc bad" title={v.from.error}>{v.from.error}</span>}
-            </span>
-            <span className="pwl-cells">
-              <PwNum n={v.logins} tip={countOf(tr, LOGINS, v.logins)}><I.key /></PwNum>
-              <PwNum n={v.cards} tip={countOf(tr, CARDS, v.cards)}><I.card /></PwNum>
-              <PwNum n={v.passkeys} tip={countOf(tr, PASSKEYS, v.passkeys)}><I.passkey /></PwNum>
-              <PwNum n={v.notes} tip={countOf(tr, NOTES, v.notes)}><I.note /></PwNum>
-              {v.from?.sync ? (
-                <PwCell tip={v.from.error ? tr("Kept in sync with {name} · the last copy failed", { name: from }) : tr("Kept in sync with {name}", { name: from })} tone={v.from.error ? "bad" : undefined}>
-                  {v.from.error ? <I.warn /> : <I.refresh />}
-                </PwCell>
-              ) : (
-                <PwCell />
-              )}
-              <PwCell tip={level}>{LEVEL_ICON[v.level]()}</PwCell>
-              <span className="pwl-chev" aria-hidden>
-                <I.chevron />
-              </span>
-            </span>
-          </div>
-        );
+        const sync = v.from?.sync ? (v.from.error ? tr("Kept in sync with {name} · the last copy failed", { name: from }) : tr("Kept in sync with {name}", { name: from })) : "";
+        const level = [`${tr(ACCESS[v.level].sentence)} · ${tr(LEVEL[v.level].tip)}`, sync].filter(Boolean).join(" · ");
+        const bad = !!v.from?.error;
+        return <VaultNavRow key={v.slug} icon={LEVEL_ICON[v.level]()} tone={bad ? "bad" : "muted"} label={v.name} sub={v.from?.error ?? tr(ACCESS[v.level].sentence)} bad={bad} count={totalOf(v)} tip={level} onOpen={() => onOpen(v.slug)} />;
       })}
     </SetGroup>
   );
@@ -536,10 +563,9 @@ export function VaultPage({ vault, all, flash, reload, onBack, phone }: { vault:
       .catch((e) => flash((e as Error).message));
   };
   const searching = terms(q).length > 0;
-  const shown = filterBy((items ?? []).filter((i) => i.archived === archive), q, (i) => [i.title, ...i.hosts, i.user, i.folder]);
+  const shown = filterBy((items ?? []).filter((i) => i.archived === archive), q, (i) => [i.title, ...i.hosts, i.user, i.folder]).sort(byFavorite);
   const archived = (items ?? []).filter((i) => i.archived).length;
   const open = items?.find((i) => i.id === sel) ?? null;
-  const sub = (i: PwItem) => (i.kind === "card" ? `•••• ${i.last4 ?? ""}${i.exp ? ` · ${i.exp}` : ""}` : i.kind === "note" ? tr("Note") : i.kind === "passkey" ? `${tr("Passkey")} · ${i.hosts[0] ?? ""}` : [i.hosts[0], i.user].filter(Boolean).join(" · "));
   return (
     <>
       <BackTo label={tr("Passwords")} onBack={onBack} />
@@ -592,7 +618,7 @@ export function VaultPage({ vault, all, flash, reload, onBack, phone }: { vault:
           />
         )}
       </SetGroup>
-      <div className="pw-browse">
+      <div className={`pw-browse${open || edit ? " has-open" : ""}`}>
         <div className="pw-list">
           <div className="pw-list-head">
             <SearchField ref={search} size="sm" placeholder={tr("Search passwords")} value={q} onChange={setQ} shortcut="/" />
@@ -607,17 +633,7 @@ export function VaultPage({ vault, all, flash, reload, onBack, phone }: { vault:
               searching ? <SearchEmpty query={q} things={tr("passwords")} onClear={() => setQ("")} /> :
                 <div className="muted small pw-pad">{tr(archive ? "The archive is empty." : "No items yet. Add one, or import an export file (I).")}</div>
             ) : (
-              shown.slice(0, 500).map((i) => (
-                <button /* design-lint: allow a list row that opens its item */ key={i.id} type="button" className={`pw-item${sel === i.id && !edit ? " on" : ""}`} onClick={() => (setSel(i.id), setEdit(null))}>
-                  <span className="pw-av" aria-hidden>
-                    {(firstChar(i.title) || "?").toUpperCase()}
-                  </span>
-                  <span className="pw-item-text">
-                    <span className="pw-item-title"><Highlight text={i.title} query={q} /></span>
-                    <span className="pw-item-sub"><Highlight text={sub(i)} query={q} /></span>
-                  </span>
-                </button>
-              ))
+              shown.slice(0, 500).map((i) => <PwItemRow key={i.id} vault={vault} item={i} q={q} on={sel === i.id && !edit} onOpen={() => (setSel(i.id), setEdit(null))} flash={flash} />)
             )}
             {shown.length > 500 && <div className="muted small pw-pad">{tr("Showing 500 of {n}: search to find the rest.", { n: shown.length })}</div>}
           </div>
@@ -631,7 +647,7 @@ export function VaultPage({ vault, all, flash, reload, onBack, phone }: { vault:
           {edit ? (
             <ItemEditor key={edit === "new" ? "new" : edit.id} vault={vault} item={edit === "new" ? null : edit} all={all} onClose={(changed) => (setEdit(null), changed && after())} flash={flash} />
           ) : open ? (
-            <ItemDetail key={open.id} vault={vault} item={open} onEdit={() => setEdit(open)} onRestore={() => void api.passwordRestoreItem(vault.slug, open.id).then(after)} flash={flash} />
+            <ItemDetail key={open.id} vault={vault} item={open} onEdit={() => setEdit(open)} onRestore={() => void api.passwordRestoreItem(vault.slug, open.id).then(after)} onChanged={after} flash={flash} />
           ) : (
             <div className="muted small pw-pad pw-empty">{tr("Pick an item to see it, or add one with +.")}</div>
           )}
@@ -641,105 +657,513 @@ export function VaultPage({ vault, all, flash, reload, onBack, phone }: { vault:
   );
 }
 
-function PwField({ label, children, onCopy }: { label: string; children: ReactNode; onCopy?: () => void }) {
+type Category = "all" | PwItem["kind"];
+// English here; translated where it shows.
+const CATEGORIES: { value: Category; label: string }[] = [
+  // i18n-ignore: translated at render
+  { value: "all", label: "All" },
+  // i18n-ignore: translated at render
+  { value: "login", label: "Logins" },
+  // i18n-ignore: translated at render
+  { value: "card", label: "Cards" },
+  // i18n-ignore: translated at render
+  { value: "passkey", label: "Passkeys" },
+  // i18n-ignore: translated at render
+  { value: "note", label: "Notes" },
+];
+
+/** All Items (or only the Favorites) across every vault (the phones' PwAllItemsView): one search over all of them, a
+ *  category filter, favorites first; an item opens beside the list like in a vault. */
+export function AllItemsPage({ vaults, favoritesOnly, flash, reload, onBack }: { vaults: Vault[]; favoritesOnly: boolean; flash: (t: string) => void; reload: () => void; onBack: () => void }) {
   const tr = useT();
+  const [entries, setEntries] = useState<{ vault: Vault; item: PwItem }[] | null>(null);
+  const [error, setError] = useState("");
+  const [q, setQ] = useState("");
+  const [category, setCategory] = useState<Category>("all");
+  const [sel, setSel] = useState<string | null>(null);
+  const [edit, setEdit] = useState<{ vault: Vault; item: PwItem } | null>(null);
+  const search = useRef<HTMLInputElement | null>(null);
+  const slugs = vaults.map((v) => v.slug).join("\n");
+  const byVault = useRef(vaults);
+  byVault.current = vaults;
+  const load = useCallback(() => {
+    setError("");
+    void Promise.all(byVault.current.map((v) => api.passwordItems(v.slug).then((r) => r.items.map((item) => ({ vault: v, item })))))
+      .then((all) => setEntries(all.flat()))
+      .catch((e) => setError((e as Error).message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slugs]);
+  useEffect(load, [load]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (keyAway()) return;
+      if (e.key === "/" && !typing(e)) (e.preventDefault(), search.current?.focus());
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, []);
+  const after = () => (load(), reload());
+  const keyOf = (e: { vault: Vault; item: PwItem }) => `${e.vault.slug}/${e.item.id}`;
+  const live = (entries ?? []).filter((e) => !e.item.archived && (!favoritesOnly || e.item.favorite));
+  const inCategory = favoritesOnly || category === "all" ? live : live.filter((e) => e.item.kind === category);
+  const shown = filterBy(inCategory, q, (e) => [e.item.title, e.item.user, e.vault.name, e.item.folder, ...e.item.hosts]).sort((a, b) => byFavorite(a.item, b.item));
+  const open = (entries ?? []).find((e) => keyOf(e) === sel) ?? null;
+  const searching = terms(q).length > 0;
   return (
-    <div className="pw-field">
-      <span className="pw-field-label">{label}</span>
-      <span className="pw-field-value">{children}</span>
-      {onCopy && (
-        <Button variant="ghost" size="sm" onClick={onCopy}>
-          {tr("Copy")}
-        </Button>
+    <>
+      <BackTo label={tr("Passwords")} onBack={onBack} />
+      <SetTitle title={favoritesOnly ? tr("Favorites") : tr("All Items")} />
+      {!favoritesOnly && (
+        <div className="pw-cats">
+          <Segmented label={tr("Category")} value={category} onChange={setCategory} options={CATEGORIES.map((c) => ({ value: c.value, label: tr(c.label) }))} />
+        </div>
       )}
+      {error && <Notice tone="danger" inline>{error}</Notice>}
+      <div className={`pw-browse${open || edit ? " has-open" : ""}`}>
+        <div className="pw-list">
+          <div className="pw-list-head">
+            <SearchField ref={search} size="sm" placeholder={tr("Search all vaults")} value={q} onChange={setQ} shortcut="/" />
+          </div>
+          <div className="pw-list-body">
+            {entries === null ? (
+              error ? null : <SkeletonRows variant="settings" rows={4} label={tr("Loading…")} leading="icon" />
+            ) : shown.length === 0 ? (
+              searching ? (
+                <SearchEmpty query={q} things={tr("items")} onClear={() => setQ("")} />
+              ) : (
+                <div className="muted small pw-pad">{favoritesOnly ? tr("No favorites yet. Click the star on any item to pin it here and at the top of AutoFill.") : tr("No items yet.")}</div>
+              )
+            ) : (
+              shown.slice(0, 500).map((e) => <PwItemRow key={keyOf(e)} vault={e.vault} item={e.item} q={q} showVault on={sel === keyOf(e) && !edit} onOpen={() => (setSel(keyOf(e)), setEdit(null))} flash={flash} />)
+            )}
+            {shown.length > 500 && <div className="muted small pw-pad">{tr("Showing 500 of {n}: search to find the rest.", { n: shown.length })}</div>}
+          </div>
+        </div>
+        <div className="pw-detail">
+          {edit ? (
+            <ItemEditor key={keyOf(edit)} vault={edit.vault} item={edit.item} all={vaults} onClose={(changed) => (setEdit(null), changed && after())} flash={flash} />
+          ) : open ? (
+            <ItemDetail key={keyOf(open)} vault={open.vault} item={open.item} onEdit={() => setEdit(open)} onRestore={() => void api.passwordRestoreItem(open.vault.slug, open.item.id).then(after)} onChanged={after} flash={flash} />
+          ) : (
+            <div className="muted small pw-pad pw-empty">{tr("Pick an item to see it.")}</div>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** An item's sign (the phones' PwItemAvatar): a tinted rounded square with the kind's icon, a login's first letter. */
+export function PwItemAvatar({ item, big }: { item: Pick<PwItem, "kind" | "title">; big?: boolean }) {
+  const icon = item.kind === "card" ? <I.card /> : item.kind === "passkey" ? <I.passkey /> : item.kind === "note" ? <I.note /> : null;
+  return (
+    <span className={`pw-av pw-av-${item.kind}${big ? " big" : ""}`} aria-hidden>
+      {icon ?? (firstChar(item.title) || "?").toUpperCase()}
+    </span>
+  );
+}
+
+/** One line under a row's title: a card's last digits and expiry, a note, a passkey's site, a login's website; and its
+ *  folder (the phones' PwVaultView.subtitle). */
+const subtitleOf = (tr: Tr, i: PwItem) =>
+  [
+    ...(i.kind === "card" ? [`•••• ${i.last4 ?? ""}`, ...(i.exp ? [i.exp] : [])] : i.kind === "note" ? [tr("Note")] : i.kind === "passkey" ? ["Passkey", ...(i.hosts[0] ? [i.hosts[0]] : [])] : [i.hosts[0] ?? tr("Login")]), // i18n-ignore: the word passkeys use everywhere
+    ...(i.folder ? [i.folder] : []),
+  ].join(" · ");
+
+/** Favorites first, then by title, then by username (All Items and a vault's list alike). */
+const byFavorite = (a: PwItem, b: PwItem) => Number(!!b.favorite) - Number(!!a.favorite) || a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) || (a.user ?? "").localeCompare(b.user ?? "", undefined, { sensitivity: "base" });
+
+/** An item's row in a list: its sign, the title (a star when it is a favorite), the username, the line under it (with
+ *  the vault in All Items) and the current one-time code on the right. */
+function PwItemRow({ vault, item, q, on, showVault, onOpen, flash }: { vault: Vault; item: PwItem; q: string; on: boolean; showVault?: boolean; onOpen: () => void; flash: (t: string) => void }) {
+  const tr = useT();
+  const sub = showVault ? `${subtitleOf(tr, item)} · ${vault.name}` : subtitleOf(tr, item);
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      className={`pw-item${on ? " on" : ""}`}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+        e.preventDefault();
+        onOpen();
+      }}
+    >
+      <PwItemAvatar item={item} />
+      <span className="pw-item-text">
+        <span className="pw-item-title">
+          <Highlight text={item.title} query={q} />
+          {item.favorite && (
+            <span className="pw-fav-mark" role="img" aria-label={tr("Favorite")}>
+              <I.star />
+            </span>
+          )}
+        </span>
+        {item.user && <span className="pw-item-user"><Highlight text={item.user} query={q} /></span>}
+        <span className="pw-item-sub"><Highlight text={sub} query={q} /></span>
+      </span>
+      {item.kind === "login" && item.has.includes("otp") && !item.archived && (vault.level === "free" ? <OtpCode vault={vault} item={item} flash={flash} /> : <span className="pw-code-shut">••• •••</span>)}
     </div>
   );
 }
 
-/** One item, read only: its fields with Copy; a vault that fills at once can also show the secrets (and the live one-time code). */
-function ItemDetail({ vault, item, onEdit, onRestore, flash }: { vault: Vault; item: PwItem; onEdit: () => void; onRestore: () => void; flash: (t: string) => void }) {
+/** A password with its digits blue and its symbols red, so similar characters are told apart (the phones the same). */
+function ColoredPassword({ text }: { text: string }) {
+  return (
+    <span className="pw-colored">
+      {[...text].map((c, i) => (
+        <span key={i} className={/\p{N}/u.test(c) ? "dig" : /[\p{L}\s]/u.test(c) ? undefined : "sym"}>
+          {c}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** The seconds a one-time code is still valid, as a ring that empties; red for the last 5 seconds. */
+function OtpRing({ left, period }: { left: number; period: number }) {
+  const r = 11;
+  const c = 2 * Math.PI * r;
+  const part = Math.max(0, Math.min(1, left / Math.max(1, period)));
+  return (
+    <span className={`pw-ring${left <= 5 ? " ending" : ""}`} aria-hidden>
+      <svg /* design-lint: allow the countdown ring is drawn from the seconds left, not an icon */ viewBox="0 0 28 28" width="28" height="28">
+        <circle className="track" cx="14" cy="14" r={r} />
+        <circle className="part" cx="14" cy="14" r={r} strokeDasharray={c} strokeDashoffset={c * (1 - part)} />
+      </svg>
+      <span className="pw-ring-n">{left}</span>
+    </span>
+  );
+}
+
+/** The live one-time code of a login in the read view: the code (its secret never comes here: the server computes it),
+ *  the ring with the seconds left; a click copies it. */
+function OtpField({ vault, item, copy }: { vault: Vault; item: PwItem; copy: (text: string, done: string) => void }) {
+  const tr = useT();
+  const [c, setC] = useState<{ code: string; until: number; period: number } | null>(null);
+  const [err, setErr] = useState("");
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    let stop = false;
+    let timer = 0;
+    const get = () =>
+      api
+        .passwordCode(vault.slug, item.id)
+        .then((r) => {
+          if (stop) return;
+          setC({ code: r.code, until: Date.now() + r.left * 1000, period: r.period });
+          timer = window.setTimeout(get, r.left * 1000 + 150);
+        })
+        .catch((e) => !stop && setErr((e as Error).message));
+    get();
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => ((stop = true), clearTimeout(timer), clearInterval(tick));
+  }, [vault.slug, item.id]);
+  const left = c ? Math.max(0, Math.ceil((c.until - now) / 1000)) : 0;
+  const grouped = c ? (c.code.length === 6 ? `${c.code.slice(0, 3)} ${c.code.slice(3)}` : c.code) : "";
+  return (
+    <ReadField label={tr("One-time password")} onCopy={c ? () => copy(c.code, tr("One-time code copied")) : undefined} tip={tr("The current one-time code · click to copy")}>
+      {err ? <span className="muted small">{err}</span> : c ? (
+        <span className="pw-otp">
+          <span className={`pw-otp-code${left <= 5 ? " ending" : ""}`} aria-label={tr("One-time code {code}, {n} seconds left", { code: c.code, n: left })}>{grouped}</span>
+          <OtpRing left={left} period={c.period} />
+        </span>
+      ) : (
+        <Shimmer className="pw-otp-code">••• •••</Shimmer>
+      )}
+    </ReadField>
+  );
+}
+
+/** A field of the read view: its label over its value. With `onCopy` the whole field is a button that copies it. */
+function ReadField({ label, children, onCopy, tip, end }: { label: string; children: ReactNode; onCopy?: () => void; tip?: string; /** a button beside it (Reveal) */ end?: ReactNode }) {
+  const tr = useT();
+  const body = (
+    <>
+      <span className="pw-read-label">{label}</span>
+      <span className="pw-read-value">{children}</span>
+    </>
+  );
+  return (
+    <div className="pw-read">
+      {onCopy ? (
+        <div
+          role="button"
+          tabIndex={0}
+          className="pw-read-main copy"
+          data-tip={tip ?? tr("Click to copy")}
+          onClick={onCopy}
+          onKeyDown={(e) => {
+            if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+            e.preventDefault();
+            onCopy();
+          }}
+        >
+          {body}
+        </div>
+      ) : (
+        <div className="pw-read-main">{body}</div>
+      )}
+      {end}
+    </div>
+  );
+}
+
+/** AutoFill in Chrome (docs/passwords.md): the person's switch and the logins that only fill, read once and shared by
+ *  the page's block and every item view (GET/POST /api/settings/personal, the phones the same). */
+type AutoSignIn = { autoSignIn: boolean; noAutoSignIn: string[] };
+let autoSignInNow: AutoSignIn | null = null;
+const autoSignInSubs = new Set<(v: AutoSignIn) => void>();
+let autoSignInLoad: Promise<void> | null = null;
+function setAutoSignInNow(v: AutoSignIn) {
+  autoSignInNow = v;
+  for (const f of autoSignInSubs) f(v);
+}
+function useAutoSignIn(flash: (t: string) => void): AutoSignIn | null {
+  const [v, setV] = useState(autoSignInNow);
+  useEffect(() => {
+    autoSignInSubs.add(setV);
+    autoSignInLoad ??= api
+      .autoSignIn()
+      .then((r) => setAutoSignInNow({ autoSignIn: r.autoSignIn !== false, noAutoSignIn: r.noAutoSignIn ?? [] }))
+      .catch((e) => {
+        autoSignInLoad = null;
+        flash((e as Error).message);
+      });
+    return () => void autoSignInSubs.delete(setV);
+  }, [flash]);
+  return v;
+}
+
+/** Settings › Passwords and keys › AutoFill: the one switch of AutoFill in Chrome. */
+export function ChromeAutofill({ page, flash }: { page: PwOpenPage; flash: (t: string) => void }) {
+  const tr = useT();
+  const v = useAutoSignIn(flash);
+  const off = page.chromeAutofill && !page.chromeAutofill.on ? page.chromeAutofill.text : null;
+  const set = (on: boolean) => {
+    if (v) setAutoSignInNow({ ...v, autoSignIn: on });
+    api.setAutoSignIn(on).then(
+      (r) => setAutoSignInNow({ autoSignIn: r.autoSignIn !== false, noAutoSignIn: r.noAutoSignIn ?? [] }),
+      (e) => (v && setAutoSignInNow(v), flash((e as Error).message)),
+    );
+  };
+  return (
+    <SetGroup
+      title={tr("AutoFill")}
+      foot={
+        <>
+          {tr("Dreamshift in Chrome on your computer offers your logins on sign-in pages, and the desktop app opens one after your yes there. On: a pick also signs you in, step by step (email, password, code) for 2 minutes on that site. Off: it only fills. One unlock covers one sign-in: the same login on the same site fills again without asking for 90 seconds.")}
+          {off && <> {off}</>}
+        </>
+      }
+    >
+      {v ? <SetSwitch label={tr("Sign in automatically after filling")} on={v.autoSignIn} onChange={set} /> : <SkeletonRows variant="settings" rows={1} label={tr("Loading…")} trailing="badge" />}
+    </SetGroup>
+  );
+}
+
+/** A login's own "Don't sign in automatically" (the item view; the phones the same): AutoFill in Chrome only fills it. */
+function NoAutoSignIn({ item, flash }: { item: PwItem; flash: (t: string) => void }) {
+  const tr = useT();
+  const v = useAutoSignIn(flash);
+  const id = useId();
+  if (!v)
+    return (
+      <div className="pw-read">
+        <div className="pw-read-main">
+          <Shimmer>{tr("Don't sign in automatically")}</Shimmer>
+        </div>
+      </div>
+    );
+  const off = v.noAutoSignIn.includes(item.id);
+  const set = (on: boolean) => {
+    setAutoSignInNow({ ...v, noAutoSignIn: on ? [...v.noAutoSignIn, item.id] : v.noAutoSignIn.filter((x) => x !== item.id) });
+    api.setNoAutoSignIn(item.id, on).then(
+      (r) => setAutoSignInNow({ autoSignIn: r.autoSignIn !== false, noAutoSignIn: r.noAutoSignIn ?? [] }),
+      (e) => (setAutoSignInNow(v), flash((e as Error).message)),
+    );
+  };
+  return (
+    <div className="pw-read">
+      <Label htmlFor={id} className="pw-read-main" data-tip={tr("AutoFill in Chrome fills this login and leaves the sign-in click to you")}>
+        <span className="pw-read-value">{tr("Don't sign in automatically")}</span>
+        {!v.autoSignIn && <span className="pw-read-label">{tr("Off for every login in Settings › Passwords and keys › AutoFill")}</span>}
+      </Label>
+      <Switch id={id} checked={off} onCheckedChange={set} aria-label={tr("Don't sign in automatically")} />
+    </div>
+  );
+}
+
+/** A website's fill rule in words (the phones the same). */
+const ruleText = (tr: Tr, rule: "exact" | "never" | undefined) => (rule === "exact" ? tr("Only exact host") : rule === "never" ? tr("Never fill") : tr("Anywhere on this site"));
+
+/** One item, read only (the phones' PwItemDetailView): a click on a field copies it (and says so), Reveal shows the
+ *  password with its digits and symbols coloured, the one-time code counts down live (its secret stays on the server),
+ *  every website with its fill rule, the star pins it to Favorites, Edit opens the form. Secrets come only from a vault
+ *  that fills at once; the others open only in the phone app. Keys: S star, V reveal, E edit. */
+function ItemDetail({ vault, item, onEdit, onRestore, onChanged, flash }: { vault: Vault; item: PwItem; onEdit: () => void; onRestore: () => void; onChanged: () => void; flash: (t: string) => void }) {
   const tr = useT();
   const [secrets, setSecrets] = useState<PwSecrets | null>(null);
-  const [shown, setShown] = useState(false);
+  const [revealed, setRevealed] = useState(false);
+  const [fav, setFav] = useState(!!item.favorite);
   const free = vault.level === "free";
-  const reveal = () => (secrets ? Promise.resolve(secrets) : api.passwordReveal(vault.slug, item.id).then((r) => (setSecrets(r.secrets), r.secrets)));
-  const toggle = () => (shown ? setShown(false) : void reveal().then(() => setShown(true)).catch((e) => flash((e as Error).message)));
-  const copy = (pick: (s: PwSecrets) => string | undefined, what: string) =>
-    reveal()
-      .then((s) => {
-        const text = pick(s);
-        return text ? navigator.clipboard.writeText(text).then(() => flash(tr("{what} copied.", { what }))) : flash(tr("Nothing to copy."));
-      })
-      .catch((e) => flash((e as Error).message));
-  const showBtn = free && (
-    <Button variant="ghost" size="sm" onClick={toggle}>
-      {tr(shown ? "Hide" : "Show")}
+  // On a narrow screen the item opens under the list: bring it into view.
+  const root = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (window.matchMedia?.("(max-width: 640px)").matches) root.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [item.id]);
+  // A vault that fills at once opens here (the person's own click on the item): its fields show at once, the password,
+  // the card's number and security code stay as dots until Reveal.
+  useEffect(() => {
+    if (!free) return;
+    let stop = false;
+    api
+      .passwordReveal(vault.slug, item.id)
+      .then((r) => !stop && setSecrets(r.secrets))
+      .catch((e) => !stop && flash((e as Error).message));
+    return () => {
+      stop = true;
+    };
+  }, [free, vault.slug, item.id, flash]);
+  useEffect(() => setFav(!!item.favorite), [item.favorite]);
+  const copy = (text: string | undefined, done: string) => {
+    if (!text) return flash(tr("Nothing to copy."));
+    void navigator.clipboard.writeText(text).then(
+      () => flash(done),
+      (e) => flash((e as Error).message),
+    );
+  };
+  const star = () => {
+    const next = !fav;
+    setFav(next);
+    api
+      .passwordFavorite(vault.slug, item.id, next)
+      .then(() => (flash(next ? tr("{name} is a favorite now.", { name: item.title }) : tr("{name} is no favorite any more.", { name: item.title })), onChanged()))
+      .catch((e) => (setFav(!next), flash((e as Error).message)));
+  };
+  const canReveal = free && !!secrets && (!!secrets.password || !!secrets.card);
+  const keys = useRef({ star, reveal: () => canReveal && setRevealed((x) => !x), edit: () => (item.archived ? onRestore() : onEdit()) });
+  keys.current = { star, reveal: () => canReveal && setRevealed((x) => !x), edit: () => (item.archived ? onRestore() : onEdit()) };
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (keyAway() || typing(e) || inOverlay(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === "s" && !item.archived) (e.preventDefault(), keys.current.star());
+      else if (key === "v") (e.preventDefault(), keys.current.reveal());
+      else if (key === "e") (e.preventDefault(), keys.current.edit());
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [item.archived]);
+  const dots = "••••••••••••";
+  const user = secrets?.username ?? item.user;
+  const card = secrets?.card;
+  const revealBtn = canReveal && (
+    <Button variant="ghost" size="sm" onClick={() => setRevealed(!revealed)} kbd="V" tip={tr(revealed ? "Hide the password" : "Show the password")}>
+      {tr(revealed ? "Hide" : "Reveal")}
     </Button>
   );
-  const dots = "••••••••••••";
-  const kind = item.kind === "card" ? tr("Card") : item.kind === "note" ? tr("Note") : item.kind === "passkey" ? tr("Passkey") : tr("Login");
   return (
-    <div className="pw-card">
+    <div className="pw-card" ref={root}>
       <div className="pw-card-head">
-        <span className="pw-av big" aria-hidden>
-          {(firstChar(item.title) || "?").toUpperCase()}
-        </span>
+        <PwItemAvatar item={item} big />
         <div className="pw-card-title">
           <b>{item.title}</b>
-          <span className="muted small">
-            {kind}
-            {item.folder ? ` · ${item.folder}` : ""}
-          </span>
+          <span className="muted small">{vault.name}</span>
         </div>
+        {!item.archived && (
+          <IconButton className={`pw-star${fav ? " on" : ""}`} label={fav ? tr("Remove from favorites") : tr("Add to favorites")} tip={`${fav ? tr("Remove from favorites") : tr("Add to favorites")} · S`} aria-keyshortcuts={ariaKeys("S")} onClick={star}>
+            <I.star />
+          </IconButton>
+        )}
         {item.archived ? (
-          <Button size="sm" onClick={onRestore}>
+          <Button size="sm" onClick={onRestore} kbd="E">
             {tr("Restore")}
           </Button>
         ) : (
-          <Button size="sm" onClick={onEdit}>
+          <Button size="sm" onClick={onEdit} kbd="E">
             {tr("Edit")}
           </Button>
         )}
       </div>
       {item.kind === "login" && (
         <>
-          {item.urls.length > 0 && (
-            <PwField label={tr("Website")}>
-              {item.urls.map((u) => (
-                <a key={u} href={/^https?:/.test(u) ? u : `https://${u}`} target="_blank" rel="noreferrer">
-                  {u}
-                </a>
-              ))}
-            </PwField>
-          )}
-          <PwField label={tr("Username")} onCopy={free || item.user ? () => copy((s) => s.username ?? item.user, tr("Username")) : undefined}>
-            {shown && secrets ? (secrets.username ?? "") : (item.user ?? (item.has.includes("username") ? "••••" : ""))}
-          </PwField>
+          {user && <ReadField label={tr("Username")} onCopy={() => copy(user, tr("Username copied"))}>{user}</ReadField>}
           {item.has.includes("password") && (
-            <PwField label={tr("Password")} onCopy={free ? () => copy((s) => s.password, tr("Password")) : undefined}>
-              <span className="k">{shown && secrets ? (secrets.password ?? "") : dots}</span>
-              {showBtn}
-            </PwField>
+            <ReadField label={tr("Password")} onCopy={free && secrets?.password ? () => copy(secrets.password, tr("Password copied")) : undefined} end={revealBtn}>
+              {revealed && secrets?.password ? <ColoredPassword text={secrets.password} /> : <span className="k">{dots}</span>}
+            </ReadField>
           )}
-          {item.has.includes("otp") && (
-            <PwField label={tr("One-time code")}>{free ? <OtpCode vault={vault} item={item} flash={flash} /> : <span className="k">••• •••</span>}</PwField>
-          )}
+          {item.has.includes("otp") &&
+            (free && !item.archived ? (
+              <OtpField vault={vault} item={item} copy={copy} />
+            ) : (
+              <ReadField label={tr("One-time password")}>
+                <span className="pw-otp-code shut">••• •••</span>
+              </ReadField>
+            ))}
         </>
       )}
-      {item.kind === "card" && (
+      {item.kind === "card" &&
+        (card ? (
+          <>
+            {card.number && (
+              <ReadField label={tr("Card number")} onCopy={() => copy(card.number, tr("Card number copied"))} end={revealBtn}>
+                <span className="k">{revealed ? card.number : `•••• •••• •••• ${card.number.slice(-4)}`}</span>
+              </ReadField>
+            )}
+            {card.name && <ReadField label={tr("Cardholder")} onCopy={() => copy(card.name, tr("Name copied"))}>{card.name}</ReadField>}
+            {item.exp && <ReadField label={tr("Expiry")}>{item.exp}</ReadField>}
+            {card.cvc && (
+              <ReadField label={tr("Security code")} onCopy={() => copy(card.cvc, tr("Security code copied"))}>
+                <span className="k">{revealed ? card.cvc : "•••"}</span>
+              </ReadField>
+            )}
+          </>
+        ) : (
+          <>
+            <ReadField label={tr("Card")}>
+              <span className="k">•••• {item.last4 ?? ""}</span>
+            </ReadField>
+            {item.exp && <ReadField label={tr("Expiry")}>{item.exp}</ReadField>}
+          </>
+        ))}
+      {item.kind === "passkey" && (
         <>
-          <PwField label={tr("Card number")} onCopy={free ? () => copy((s) => s.card?.number, tr("Card number")) : undefined}>
-            <span className="k">{shown && secrets?.card ? secrets.card.number : `•••• •••• •••• ${item.last4 ?? "••••"}`}</span>
-            {showBtn}
-          </PwField>
-          {item.exp && <PwField label={tr("Expires")}>{item.exp}</PwField>}
+          {item.hosts[0] && <ReadField label={tr("Website")}>{item.hosts[0]}</ReadField>}
+          {user && <ReadField label={tr("Account")}>{user}</ReadField>}
         </>
       )}
-      {item.kind === "passkey" && <PwField label={tr("Site")}>{item.hosts[0] ?? ""}</PwField>}
-      {shown && secrets?.notes && <PwField label={tr("Notes")}>{secrets.notes}</PwField>}
-      <PwField label={tr("Who can use it")}>
+      {secrets?.notes && (
+        <ReadField label={tr("Notes")} onCopy={() => copy(secrets.notes, tr("Notes copied"))}>
+          <span className="pw-notes">{secrets.notes}</span>
+        </ReadField>
+      )}
+      {item.urls.length > 0 && item.kind !== "passkey" && (
+        <div className="pw-read pw-sites">
+          <span className="pw-read-label">{tr("Websites")}</span>
+          {item.urls.map((u) => (
+            <div key={u} className="pw-site">
+              <span className="pw-site-text">
+                <span className="pw-site-url" title={u}>{u.replace(/^https?:\/\//, "")}</span>
+                <span className="pw-read-label">{ruleText(tr, item.urlRules?.[u])}</span>
+              </span>
+              {!/^androidapp:\/\//i.test(u) && (
+                <a className="pw-site-open" href={/^[a-z][a-z0-9+.-]*:\/\//i.test(u) ? u : `https://${u}`} target="_blank" rel="noreferrer">
+                  {tr("Open")}
+                </a>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {item.folder && <ReadField label={tr("Folder")}>{item.folder}</ReadField>}
+      {item.kind === "login" && !item.archived && <NoAutoSignIn item={item} flash={flash} />}
+      <ReadField label={tr("Who can use it")}>
         <Access level={vault.level} />
-      </PwField>
+      </ReadField>
       {!free && <div className="muted small pw-pad">{tr("Shown only in the phone app ({level})", { level: tr(LEVEL[vault.level].label).toLowerCase() })}</div>}
       {item.versions > 0 && <div className="muted small pw-pad">{olderVersions(tr, item.versions)}</div>}
     </div>

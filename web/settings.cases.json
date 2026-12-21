@@ -169,6 +169,8 @@
         { "label": "Keys" }
       ] },
       { "title": "Your vaults", "on": ["web", "ios", "android"], "rows": [
+        { "label": "All Items" },
+        { "label": "Favorites" },
         { "label": "New vault" },
         { "label": "Import" }
       ] },
@@ -176,6 +178,9 @@
         { "label": "Phone" },
         { "label": "Computers" },
         { "label": "Website logins", "on": ["web", "ios", "android"] }
+      ] },
+      { "title": "AutoFill", "rows": [
+        { "label": "Sign in automatically after filling" }
       ] },
       { "title": "Copy a connected vault in", "rows": [] },
       { "title": "Connected password managers", "on": ["web", "ios", "android"], "rows": [] },

@@ -23,6 +23,7 @@ import androidx.credentials.provider.PasswordCredentialEntry
 import androidx.credentials.provider.ProviderClearCredentialStateRequest
 import dev.taskdesk.mobile.tr
 import dev.taskdesk.mobile.vault.Passwords
+import dev.taskdesk.mobile.vault.PwMatch
 import dev.taskdesk.mobile.vault.PwLevel
 import dev.taskdesk.mobile.vault.PwSave
 import dev.taskdesk.mobile.vault.WebAuthn
@@ -50,8 +51,9 @@ class TaskdeskCredentials : CredentialProviderService() {
         passkeyOptions.forEach { o ->
             val rp = runCatching { WebAuthn.parseRequest(o.requestJson, host).rpId }.getOrNull() ?: return@forEach
             Passwords.passkeys(rp).take(5).forEachIndexed { n, r ->
-                entries += PublicKeyCredentialEntry.Builder(this, r.item.user?.takeIf { it.isNotEmpty() } ?: r.item.title, PasskeyActivity.get(this, r, n), o)
-                    .setDisplayName("${r.item.title} · ${r.vault.name}")
+                val title = PwMatch.displayTitle(r.item.title, r.item.urls)
+                entries += PublicKeyCredentialEntry.Builder(this, r.item.user?.takeIf { it.isNotEmpty() } ?: "$title · ${r.vault.name}", PasskeyActivity.get(this, r, n), o)
+                    .setDisplayName("$title · ${r.vault.name}")
                     .build()
             }
         }
@@ -59,8 +61,10 @@ class TaskdeskCredentials : CredentialProviderService() {
         val fits = Passwords.matches(pkg, null, 5)
         options.forEach { o ->
             fits.forEachIndexed { n, m ->
-                entries += PasswordCredentialEntry.Builder(this, m.item.user?.takeIf { it.isNotEmpty() } ?: m.item.title, FillActivity.credential(this, pkg, target, m, n), o)
-                    .setDisplayName("${m.item.title} · ${m.vault.name}")
+                // The account first (several logins of one site), the site's name and vault below (PwMatch.displayTitle).
+                val title = PwMatch.displayTitle(m.item.title, m.item.urls)
+                entries += PasswordCredentialEntry.Builder(this, m.item.user?.takeIf { it.isNotEmpty() } ?: "$title · ${m.vault.name}", FillActivity.credential(this, pkg, target, m, n), o)
+                    .setDisplayName("$title · ${m.vault.name}")
                     .build()
             }
         }

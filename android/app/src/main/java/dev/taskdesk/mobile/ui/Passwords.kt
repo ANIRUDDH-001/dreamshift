@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.PersistableBundle
 import android.provider.Settings
 import android.view.autofill.AutofillManager
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,6 +59,7 @@ import dev.taskdesk.mobile.tr
 import dev.taskdesk.mobile.vault.Passwords
 import dev.taskdesk.mobile.vault.PwEdit
 import dev.taskdesk.mobile.vault.PwItem
+import dev.taskdesk.mobile.vault.PwItems
 import dev.taskdesk.mobile.vault.PwLevel
 import dev.taskdesk.mobile.vault.PwList
 import dev.taskdesk.mobile.vault.PwSecrets
@@ -88,34 +90,77 @@ internal fun passkeyCount(n: Int) = if (n == 1) tr("1 passkey") else tr("{n} pas
 internal fun noteCount(n: Int) = if (n == 1) tr("1 note") else tr("{n} notes", "n" to n)
 
 /**
- * Settings › Passwords and keys: the person's Dreamshift vaults (docs/passwords.md). A tap opens one (its own page),
- * and the last row turns Dreamshift on as this phone's password service for other apps and browsers.
+ * Settings › Passwords and keys › Your vaults, as the iPhone's OwnVaultsSection (Option 3: vaults and categories
+ * split): All Items (every vault's items, "{n} vaults") and Favorites ("Shown first in AutoFill") on top, then each
+ * vault (a tap opens its own page), then Open (one approval opens every vault on this phone) or Lock.
  */
-internal fun LazyListScope.passwordsSection(list: PwList?, onOpen: (String) -> Unit) {
+internal fun LazyListScope.passwordsSection(
+    list: PwList?, items: Map<String, PwItems>, opened: Set<String>, busy: String?,
+    onOpen: (String) -> Unit, onAll: (favoritesOnly: Boolean) -> Unit, onUnlock: () -> Unit, onLock: () -> Unit,
+) {
     if (list == null || !list.available) return
     item { Head(tr(dev.taskdesk.mobile.SettingsTree.Passwords.VAULTS)) }
     if (list.vaults.isEmpty()) item { Foot(tr("No Dreamshift vaults yet. Make one in Settings › Passwords and keys.")) }
-    list.vaults.forEach { v ->
-        item(key = "pw-" + v.slug) {
-            // A vault's row (web PasswordVaults.tsx VaultList): its name, then its counts, sync and level as icon columns
-            // (the words on a long press); the whole row opens it. Text under the name only when it is not on this phone.
-            CellRow(v.name, Modifier.clickable { onOpen(v.slug) }.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                sub = if (v.keep == null) tr("not on this phone") else v.from?.error, bad = v.keep == null || v.from?.error != null) {
-                NumCell(v.logins.takeIf { it > 0 }?.toString(), loginCount(v.logins), LineIcons.Key)
-                NumCell(v.cards.takeIf { it > 0 }?.toString(), cardCount(v.cards), LineIcons.Card)
-                NumCell(v.passkeys.takeIf { it > 0 }?.toString(), passkeyCount(v.passkeys), LineIcons.Passkey)
-                NumCell(v.notes.takeIf { it > 0 }?.toString(), noteCount(v.notes), LineIcons.Note)
-                val f = v.from
-                if (f?.sync == true) IconCell(if (f.error != null) tr("Kept in sync with {name} · the last copy failed", "name" to f.vault) else tr("Kept in sync with {name}", "name" to f.vault),
-                    if (f.error != null) LineIcons.Warn else LineIcons.Refresh, if (f.error != null) CellTone.BAD else CellTone.NONE)
-                else IconCell(null, null)
-                LevelCell(v.level, PwLevel.label(v.level) + " · " + vaultLevelTip(v.level))
-                Icon(LineIcons.Chevron, null, Modifier.size(14.dp), tint = LocalPalette.current.inkFaint)
-            }
+    else {
+        val live = list.vaults.flatMap { v -> items[v.slug]?.items.orEmpty().filter { !it.archived } }
+        item(key = "pw-all") {
+            CategoryRow(LineIcons.Apps, LocalPalette.current.ink, tr(dev.taskdesk.mobile.SettingsTree.Passwords.ALL_ITEMS), tr("{n} vaults", "n" to list.vaults.size), live.size) { onAll(false) }
+        }
+        item(key = "pw-fav") {
+            CategoryRow(LineIcons.StarFilled, pwStarColor(), tr(dev.taskdesk.mobile.SettingsTree.Passwords.FAVORITES), tr("Shown first in AutoFill"), live.count { it.favorite }) { onAll(true) }
         }
     }
+    list.vaults.forEach { v ->
+        item(key = "pw-" + v.slug) {
+            val p = LocalPalette.current
+            val total = items[v.slug]?.items?.count { !it.archived } ?: (v.logins + v.cards + v.passkeys + v.notes)
+            val sub = when {
+                v.keep == null -> tr("not on this phone")
+                v.from?.error != null -> v.from.error
+                else -> PwLevel.label(v.level)
+            }
+            val bad = v.keep == null || v.from?.error != null
+            CategoryRow(LineIcons.level(v.level), if (bad) p.danger else p.inkMuted, v.name, sub, total, subColor = if (bad) p.danger else null) { onOpen(v.slug) }
+        }
+    }
+    val openable = list.vaults.any { it.keep != null }
+    if (openable) item(key = "pw-open") {
+        val p = LocalPalette.current
+        val unlocked = opened.isNotEmpty()
+        Row(
+            Modifier.fillMaxWidth().clickable(enabled = busy == null) { if (unlocked) onLock() else onUnlock() }.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(if (unlocked) LineIcons.Lock else LineIcons.Fingerprint, null, Modifier.padding(horizontal = 4.dp).size(IconSize.row), tint = p.ink)
+            Text(if (unlocked) tr("Lock") else tr("Open with fingerprint or face"), color = p.ink, fontWeight = FontWeight.Medium, modifier = Modifier.busy(busy == "pw:*"))
+        }
+    }
+    if (opened.isNotEmpty()) item { Foot(tr("Open until you leave this page.")) }
     // Secrets (docs/secrets.md): keys for programs live on the web page; their approvals come here.
     item { Foot(tr("Keys and tokens for agents, connectors and models are on Settings › Passwords and keys › Keys in Dreamshift on your computer or the web. Keys that ask you are approved here.")) }
+}
+
+/** One row of Your vaults: an icon in a tinted square, the name with one line under it, the count and a chevron. */
+@Composable
+private fun CategoryRow(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: androidx.compose.ui.graphics.Color, title: String, sub: String, count: Int, subColor: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.size(28.dp).background(tint.copy(alpha = 0.14f), androidx.compose.foundation.shape.RoundedCornerShape(7.dp)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, Modifier.size(16.dp), tint = tint) }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = subColor ?: p.inkFaint, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        Text(count.toString(), style = MaterialTheme.typography.bodyMedium, color = p.inkMuted)
+        Icon(LineIcons.Chevron, null, Modifier.size(14.dp), tint = p.inkFaint)
+    }
 }
 
 private fun autofillOn(ctx: Context): Boolean = runCatching { ctx.getSystemService(AutofillManager::class.java)?.hasEnabledAutofillServices() == true }.getOrDefault(false)
@@ -142,8 +187,8 @@ internal fun FillServiceRow() {
         Text(
             when {
                 !Passwords.usable() -> tr("Set up website logins above first: the vaults open with this phone's own key.")
-                auto || cred -> if (cred && !auto) tr("On (passwords and passkeys). Apps and browsers suggest your Dreamshift logins; each fill asks for your fingerprint or face.") else tr("On. Apps and browsers suggest your Dreamshift logins; each fill asks for your fingerprint or face.")
-                else -> tr("Apps and browsers can fill from your Dreamshift vaults. Each fill asks for your fingerprint or face.")
+                auto || cred -> if (cred && !auto) tr("On (passwords and passkeys). Apps and browsers suggest your Dreamshift logins. One unlock with your fingerprint or face covers one sign-in: the same login on the same site fills again without asking for 90 seconds.") else tr("On. Apps and browsers suggest your Dreamshift logins. One unlock with your fingerprint or face covers one sign-in: the same login on the same site fills again without asking for 90 seconds.")
+                else -> tr("Apps and browsers can fill from your Dreamshift vaults. One unlock with your fingerprint or face covers one sign-in: the same login on the same site fills again without asking for 90 seconds.")
             },
             style = MaterialTheme.typography.bodySmall, color = p.inkFaint,
         )
@@ -154,16 +199,18 @@ internal fun FillServiceRow() {
     }
 }
 
-/** A Dreamshift vault on the phone: open it (the approval), its items, and its level. Closes again when the page goes. */
+/**
+ * A Dreamshift vault on the phone (the iPhone's PwVaultView): open it (the approval), its items (favorites first; a tap
+ * opens the item's read view, `onItem`), and its settings. Passwords and keys closes the vaults when it goes.
+ */
 @Composable
-fun PasswordVaultScreen(vm: VaultModel, slug: String, onBack: () -> Unit) {
+fun PasswordVaultScreen(vm: VaultModel, slug: String, onItem: (PwItem) -> Unit, onBack: () -> Unit) {
     val list by Passwords.list.collectAsState()
     val all by Passwords.items.collectAsState()
     val open by Passwords.open.collectAsState()
     val busy by vm.busy.collectAsState()
     val note by vm.note.collectAsState()
     var query by remember { mutableStateOf("") }
-    var shown by remember { mutableStateOf<PwItem?>(null) }
     var level by remember { mutableStateOf<String?>(null) }
     // The editor: an item to change, or NEW for a new login.
     var editing by remember { mutableStateOf<PwItem?>(null) }
@@ -183,17 +230,40 @@ fun PasswordVaultScreen(vm: VaultModel, slug: String, onBack: () -> Unit) {
     val count0 = all[slug]?.items?.size
     LaunchedEffect(slug, level0, count0) { suggestions = if (level0 == "free") vm.splitSuggestions(slug) else emptyList() }
     val p = LocalPalette.current
-    DisposableEffect(slug) { onDispose { Passwords.lock() } }
-    // Leaving the app closes the vault too.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { Passwords.lock(); shown = null; editing = null }
+    // Leaving the app closes the vaults (ProtectedScreen) and the editor.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { editing = null }
     val v = list?.vaults?.firstOrNull { it.slug == slug }
     if (v == null) { Page(tr("Passwords"), onBack) { item { Foot(tr("This vault is gone.")) } }; return }
     val unlocked = slug in open && Passwords.key(slug) != null
     val inArchive = archives[slug].orEmpty()
     val items = if (archive) inArchive else all[slug]?.items.orEmpty()
-    val hits = SearchMatch.filter(items, query) { i -> listOf(i.title, i.user, i.folder) + i.hosts }
+    val hits = SearchMatch.filter(items, query) { i -> listOf(i.title, i.user, i.folder) + i.hosts }.sortedWith(pwOrder)
     Page(v.name, onBack) {
         item { NoteRow(note) }
+        item {
+            SearchField(query, { query = it }, tr("Search passwords"), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        }
+        item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (v.keep == null) Text(Passwords.notHere(v.name), color = p.danger, style = MaterialTheme.typography.bodySmall)
+                else if (!unlocked) Button(onClick = { vm.openPasswords(v) }, enabled = busy == null) {
+                    Text(tr("Open"), modifier = Modifier.busy(busy == "pw:" + slug))
+                } else {
+                    Button(onClick = { editing = NEW }, enabled = busy == null) { Text(tr("Add item")) }
+                    OutlinedButton(onClick = { Passwords.lock() }) { Text(tr("Lock")) }
+                }
+            }
+        }
+        if (hits.isEmpty()) item {
+            if (query.isNotBlank()) SearchEmpty(query, tr("passwords"), { query = "" })
+            else Foot(if (archive) tr("The archive is empty.") else tr("Nothing in this vault yet."))
+        }
+        hits.forEach { i ->
+            item(key = "pwi-" + i.id) {
+                PwItemRow(i, null, query, unlocked = unlocked && !archive, slug = v.slug) { if (archive) archived = i else onItem(i) }
+            }
+        }
+        item { Head(tr("Vault settings")) }
         item {
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -204,19 +274,9 @@ fun PasswordVaultScreen(vm: VaultModel, slug: String, onBack: () -> Unit) {
                 Text(PwLevel.about(v.level), style = MaterialTheme.typography.bodySmall, color = p.inkMuted)
                 Text(counts(v) + (v.from?.let { f -> " · " + (if (f.sync) tr("copied from a connected vault, kept in sync") else tr("copied from a connected vault")) } ?: ""), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (v.keep == null) Text(Passwords.notHere(v.name), color = p.danger, style = MaterialTheme.typography.bodySmall)
-                    else if (!unlocked) Button(onClick = { vm.openPasswords(v) }, enabled = busy == null) {
-                        Text(tr("Open"), modifier = Modifier.busy(busy == "pw:" + slug))
-                    } else {
-                        Button(onClick = { editing = NEW }, enabled = busy == null) { Text(tr("Add item")) }
-                        OutlinedButton(onClick = { Passwords.lock() }) { Text(tr("Close")) }
-                    }
                     OutlinedButton(onClick = { level = v.level }, enabled = busy == null) {
                         Text(tr("Level"), modifier = Modifier.busy(busy == "pwlevel:" + slug))
                     }
-                }
-                // The vault itself, as on the web's vault page: Rename and Delete vault.
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(onClick = { renaming = v.name }, enabled = busy == null) {
                         Text(tr("Rename"), modifier = Modifier.busy(busy == "pwrename:" + slug))
                     }
@@ -233,35 +293,6 @@ fun PasswordVaultScreen(vm: VaultModel, slug: String, onBack: () -> Unit) {
                 }
             }
         }
-        item {
-            SearchField(query, { query = it }, tr("Search passwords"), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-        }
-        if (hits.isEmpty()) item {
-            if (query.isNotBlank()) SearchEmpty(query, tr("passwords"), { query = "" })
-            else Foot(if (archive) tr("The archive is empty.") else tr("Nothing in this vault yet."))
-        }
-        hits.forEach { i ->
-            item(key = "pwi-" + i.id) {
-                Row(Modifier.fillMaxWidth().clickable { if (archive) archived = i else shown = i }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(highlighted(i.title, query, searchHitColor()), maxLines = 1)
-                        i.user?.takeIf { it.isNotEmpty() && i.kind == "login" }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 1) }
-                        Text(subtitle(i), style = MaterialTheme.typography.bodySmall, color = p.inkFaint, maxLines = 1)
-                    }
-                    if ("otp" in i.has && !archive) RowCode(v.slug, i, unlocked)
-                }
-            }
-        }
-        item { Foot(tr("Open shows the logins on this phone after your fingerprint or face; the vault closes when you leave this page or after 5 minutes. While it is open you can add, change and delete logins here; every change is sealed on this phone, and Dreamshift keeps earlier versions.")) }
-    }
-    shown?.let { i ->
-        ItemDialog(
-            vm, v, i, unlocked,
-            // Shut, the editor changes the title and the folder only (and a passkey never more than its title, notes, folder).
-            onEdit = { shown = null; editing = i },
-            onDelete = { shown = null; deleting = i },
-            onMove = if (unlocked && (list?.vaults?.size ?: 0) > 1) ({ shown = null; moving = i }) else null,
-        ) { shown = null }
     }
     editing?.let { i -> ItemEditor(vm, v, i.takeIf { it !== NEW }, busy != null) { editing = null } }
     deleting?.let { i ->
@@ -318,7 +349,7 @@ fun PasswordVaultScreen(vm: VaultModel, slug: String, onBack: () -> Unit) {
     level?.let { cur -> LevelDialog(v, cur, onDismiss = { level = null }) { to -> level = null; if (to != v.level) vm.setPasswordLevel(v, to) } }
 }
 
-private fun subtitle(i: PwItem): String = when (i.kind) {
+internal fun subtitle(i: PwItem): String = when (i.kind) {
     "card" -> listOfNotNull(i.last4?.let { "•••• $it" }, i.exp, i.folder).joinToString(" · ").ifEmpty { tr("Card") }
     "note" -> tr("Note") + (i.folder?.let { " · $it" } ?: "")
     "passkey" -> listOfNotNull("Passkey", i.user?.takeIf { it.isNotEmpty() }, i.hosts.firstOrNull(), i.folder).joinToString(" · ")
@@ -338,7 +369,7 @@ internal fun copySecret(ctx: Context, label: String, value: String) {
 }
 
 /** Marks "a new login" for the editor. */
-private val NEW = PwItem(id = "")
+internal val NEW = PwItem(id = "")
 
 /**
  * Add item and Edit (the web's item form, the iPhone's PwItemEditor): a new item is a Login, a Card or a Note. A login
@@ -347,7 +378,7 @@ private val NEW = PwItem(id = "")
  * folder, never its key or site. Only what changed goes to the server, each secret sealed on this phone.
  */
 @Composable
-private fun ItemEditor(vm: VaultModel, v: PwVault, item: PwItem?, busy: Boolean, onDone: () -> Unit) {
+internal fun ItemEditor(vm: VaultModel, v: PwVault, item: PwItem?, busy: Boolean, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val p = LocalPalette.current
     val open = Passwords.key(v.slug) != null
@@ -444,7 +475,7 @@ private fun ItemEditor(vm: VaultModel, v: PwVault, item: PwItem?, busy: Boolean,
 
 /** Move to…: the person's other vaults; moving needs this vault open (the phone seals the item again for the target). */
 @Composable
-private fun MoveDialog(v: PwVault, i: PwItem, onDismiss: () -> Unit, onPick: (PwVault) -> Unit) {
+internal fun MoveDialog(v: PwVault, i: PwItem, onDismiss: () -> Unit, onPick: (PwVault) -> Unit) {
     val list by Passwords.list.collectAsState()
     val p = LocalPalette.current
     AlertDialog(
@@ -533,96 +564,15 @@ internal fun SplitDialog(vm: VaultModel, from: String, fromName: String, suggest
 
 private fun splitCategory(c: String): String? = when (c) { "card" -> tr("Card"); "banking" -> tr("Banking"); "shopping" -> tr("Shopping"); else -> null }
 
-@Composable
-private fun ItemDialog(vm: VaultModel, v: PwVault, i: PwItem, unlocked: Boolean, onEdit: (() -> Unit)?, onDelete: () -> Unit, onMove: (() -> Unit)?, onDone: () -> Unit) {
-    val ctx = LocalContext.current
-    val p = LocalPalette.current
-    val secrets: PwSecrets? = remember(i.id, unlocked) { if (unlocked) runCatching { Passwords.secrets(v.slug, i) }.getOrNull() else null }
-    var reveal by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDone,
-        title = { Text(i.title) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (i.hosts.isNotEmpty()) Text(i.hosts.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
-                i.folder?.let { Text(tr("Folder: {name}", "name" to it), style = MaterialTheme.typography.bodySmall, color = p.inkFaint) }
-                if (secrets == null) {
-                    // Shut: what is saved shows as dots, so nothing looks empty.
-                    i.user?.takeIf { it.isNotEmpty() }?.let { Saved(tr("Username"), it) } ?: run { if ("username" in i.has) Saved(tr("Username"), "••••••••") }
-                    if ("password" in i.has) Saved(tr("Password"), "••••••••••")
-                    if ("otp" in i.has) Saved(tr("One-time code"), "••• •••", mono = true)
-                    if ("card" in i.has) Saved(tr("Card number"), "•••• ${i.last4.orEmpty()}", mono = true)
-                    if ("notes" in i.has) Saved(tr("Notes"), "••••••")
-                    Text(if (v.keep == null) Passwords.notHere(v.name) else tr("Saved and sealed. Open the vault to see them."), style = MaterialTheme.typography.bodySmall, color = p.inkMuted)
-                    if (v.keep != null) Button(onClick = { vm.openPasswords(v) }) { Text(tr("Open")) }
-                } else {
-                    secrets.username?.let { Field(tr("Username"), it, ctx) }
-                    secrets.password?.let { pw -> Field(tr("Password"), if (reveal) pw else "•".repeat(pw.length.coerceIn(8, 16)), ctx, copyValue = pw, mono = reveal, extra = { TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) tr("Hide") else tr("Show")) } }) }
-                    secrets.otp?.let { OtpField(it, ctx) }
-                    secrets.card?.let { c ->
-                        Field(tr("Card number"), if (reveal) c.number.chunked(4).joinToString(" ") else "•••• ${c.number.takeLast(4)}", ctx, copyValue = c.number, mono = true, extra = { TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) tr("Hide") else tr("Show")) } })
-                        c.name?.let { Field(tr("Name on card"), it, ctx) }
-                        if (c.expMonth != null && c.expYear != null) Field(tr("Expires"), "${c.expMonth}/${c.expYear}", ctx)
-                        c.cvc?.let { Field(tr("Security code"), if (reveal) it else "•••", ctx, copyValue = it, mono = true) }
-                        c.zip?.let { Field(tr("ZIP"), it, ctx) }
-                    }
-                    secrets.notes?.let { Field(tr("Notes"), it, ctx) }
-                    if (secrets == PwSecrets()) Text(tr("This item has no secret fields."), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDone) { Text(tr("Done")) } },
-        dismissButton = {
-            Row {
-                TextButton(onClick = onDelete) { Text(tr("Delete"), color = p.danger) }
-                if (onMove != null) TextButton(onClick = onMove) { Text(tr("Move to…")) }
-                if (onEdit != null) TextButton(onClick = onEdit) { Text(tr("Edit")) }
-            }
-        },
-    )
-}
-
-@Composable
-private fun Field(label: String, value: String, ctx: Context, copyValue: String = value, mono: Boolean = false, extra: (@Composable () -> Unit)? = null) {
-    val p = LocalPalette.current
-    Column {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = p.inkFaint)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(value, fontFamily = if (mono) FontFamily.Monospace else null, modifier = Modifier.weight(1f))
-            extra?.invoke()
-            TextButton(onClick = { copySecret(ctx, label, copyValue) }) { Text(tr("Copy")) }
-        }
-    }
-}
-
-/** A saved field while the vault is shut: its label and dots. */
-@Composable
-private fun Saved(label: String, value: String, mono: Boolean = false) {
-    val p = LocalPalette.current
-    Column {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = p.inkFaint)
-        Text(value, fontFamily = if (mono) FontFamily.Monospace else null)
-    }
-}
-
 /** A list row's code: dots while the vault is shut, the live code once open (a tap on the row shows and copies it). */
 @Composable
-private fun RowCode(slug: String, i: PwItem, unlocked: Boolean) {
+internal fun RowCode(slug: String, i: PwItem, unlocked: Boolean) {
     val p = LocalPalette.current
     val secret = remember(i.id, unlocked) { if (unlocked) runCatching { Passwords.secrets(slug, i).otp }.getOrNull() else null }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     if (secret != null) LaunchedEffect(secret) { while (true) { delay(1000); now = System.currentTimeMillis() } }
     val code = secret?.let { runCatching { Totp.code(it, now) }.getOrNull() }
-    Text(code?.chunked(3)?.joinToString(" ") ?: "••• •••", fontFamily = FontFamily.Monospace, color = if (code != null) p.ink else p.inkFaint)
-}
-
-@Composable
-private fun OtpField(secret: String, ctx: Context) {
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(secret) { while (true) { delay(1000); now = System.currentTimeMillis() } }
-    val code = runCatching { Totp.code(secret, now) }.getOrNull()
-    if (code == null) Field(tr("One-time code"), tr("Not a valid secret"), ctx, copyValue = secret)
-    else Field(tr("One-time code · {n} s", "n" to Totp.secondsLeft(secret, now)), code.chunked(3).joinToString(" "), ctx, copyValue = code, mono = true)
+    Text(code?.chunked(3)?.joinToString(" ") ?: "••• •••", style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, color = if (code != null) p.ink else p.inkFaint)
 }
 
 @Composable

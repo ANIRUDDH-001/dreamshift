@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The item tile of an AutoFill suggestion row (layout/autofill_item.xml), like the pick screen's PwItemAvatar. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/autofill_tile" />
+    <corners android:radius="9dp" />
+</shape>

@@ -7,7 +7,8 @@ import SwiftUI
 
 /// Settings › Passwords and keys, in the spec's blocks (SettingsTree.Passwords, web/settings.cases.json): the Passwords
 /// switch (a server's own vaults, FeatureSwitch) and the row to Keys (SecretsView, a page inside this one), Your vaults (Dreamshift's own, PasswordSettings.swift), Your devices
-/// (with the paired computer's Website logins row, ComputerLogins.swift), Copy a connected vault in, the connected password managers and
+/// (with the paired computer's Website logins row, ComputerLogins.swift), AutoFill (in Chrome on the computer,
+/// ChromeAutofill.swift), Copy a connected vault in, the connected password managers and
 /// connecting one (website logins, WebLogins.swift), and at the end the phone's own SMS codes and Fill in other apps
 /// (FillOtherApps.swift: Dreamshift as the phone's AutoFill provider). A connector at "Asks you"
 /// asks for each task's access on Settings › Connectors (LoginsView, ConnectorGrantSections below).
@@ -33,6 +34,13 @@ struct VaultView: View {
     /// Keys that need you (GET /api/secrets/needs), shown on the Keys row.
     @State private var keysNeed = 0
     private var isDemo: Bool { store.pairing?.isDemo == true }
+    /// `-demoPw open|all|favorites|<vault>/<item>` (scripts/ios-shots.sh, the demo only): opens the sample vaults and
+    /// shows All Items, Favorites or one item's read view.
+    @State private var demoPw = UserDefaults.standard.string(forKey: "demoPw")
+    @State private var demoPwShown = false
+    /// `-demoAutofill password|code` (scripts/ios-shots.sh, the demo only): the AutoFill sheet's list over the opened
+    /// sample vaults (AutoFillDemoSheet), since the real sheet runs only in Safari or another app.
+    @State private var demoAutofill: AutoFillMode?
 
     var body: some View {
         List {
@@ -54,25 +62,42 @@ struct VaultView: View {
                     }
                 }
             }
-            if let page {
+            // Show vaults as soon as /api/vault/passwords loads (independent of /api/vault, fixes U1).
+            if vaults.page != nil || page != nil {
                 OwnVaultsSection(s: vaults, overview: overview, reload: { await loadVaults() })
+            }
+            if let page {
                 let available = overview?.available == true
                 let computerLogins = mac.map(ComputerLoginsRows.shows) == true
                 if available || computerLogins {
                     PwDevicesSection(overview: available ? overview : nil, mac: computerLogins ? mac : nil, logins: logins, reload: { await load(quiet: true) })
                 }
+                // AutoFill in Chrome on the person's computer: its one switch (ChromeAutofill.swift).
+                if overview?.available == true, !isDemo { ChromeAutofillSection() }
                 if let o = overview, o.available {
                     PwCopyInSection(overview: o, reload: { await loadVaults() })
                 }
                 if let logins { WebLoginsSections(page: logins, reload: { await load(quiet: true) }) }
                 SMSSections(requests: page.sms ?? [], reload: { await load(quiet: true) })
                 if vaults.page != nil { FillOtherAppsSection() }
-            } else if error == nil {
+            } else if error == nil && vaults.page == nil {
                 Section { SkeletonRows(count: 4, leading: .icon, trailing: .chevron) }
             }
         }
         .navigationTitle(tr(SettingsTree.entry("passwords").key))
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $demoPwShown) {
+            switch demoPw {
+            case "all": PwAllItemsView(s: vaults)
+            case "favorites": PwAllItemsView(s: vaults, favoritesOnly: true)
+            default:
+                let p = (demoPw ?? "").split(separator: "/").map(String.init)
+                PwItemDetailView(s: vaults, vaultSlug: p.first ?? "", itemId: p.count > 1 ? p[1] : "")
+            }
+        }
+        .sheet(isPresented: Binding(get: { demoAutofill != nil }, set: { if !$0 { demoAutofill = nil } })) {
+            if let m = demoAutofill { AutoFillDemoSheet(s: vaults, mode: m) { demoAutofill = nil } }
+        }
         .refreshable { await load(); await loadVaults() }
         // Reads again every 3 s while the page is open: a loop in .task (ends with the page), not a Timer.publish kept in
         // the view, which started over each time the parent drew it again.
@@ -81,6 +106,14 @@ struct VaultView: View {
             async let vaultsLoaded: Void = loadVaults()
             await load()
             await vaultsLoaded
+            if isDemo, let d = demoPw {
+                await vaults.unlock()
+                demoPwShown = d != "open"
+            }
+            if isDemo, let m = UserDefaults.standard.string(forKey: "demoAutofill") {
+                if !vaults.unlocked { await vaults.unlock() }
+                demoAutofill = m == "code" ? .code : .password
+            }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(3))
                 if onScreen && !loading { await load(quiet: true) }

@@ -5,4 +5,7 @@
     <color name="icon_bg">#09090B</color>
     <!-- Obsidian, behind the adaptive icon's artwork (shows only where a launcher's mask reaches past it) -->
     <color name="ic_launcher_dreamshift_background">#090B12</color>
+    <!-- AutoFill's suggestion rows (layout/autofill_item.xml): the item tile and the favorite star (ui/Theme.kt pwStarColor). -->
+    <color name="autofill_tile">#2409090B</color>
+    <color name="autofill_star">#EA580C</color>
 </resources>

@@ -715,6 +715,38 @@ class VaultModel(private val app: Application, private val scope: CoroutineScope
         }
     }
 
+    /** Opens every vault this phone holds a copy of, with one approval (All Items and Favorites, the iPhone's unlock). */
+    fun openAllPasswords() {
+        if (busy.value != null) return
+        val all = Passwords.list.value?.vaults.orEmpty().filter { it.keep != null }
+        if (all.isEmpty()) return
+        busy.value = "pw:*"
+        scope.launch {
+            try { Passwords.unlock(all.map { it.slug }, tr("Open your vaults"), tr("Dreamshift passwords on this phone")) }
+            catch (_: Cancelled) {}
+            catch (e: Exception) { note.value = Note(false, e.message ?: tr("Failed.")) }
+            finally { busy.value = null }
+        }
+    }
+
+    /**
+     * Favorite on or off (POST /api/vault/passwords/favorite, as the iPhone's `setFavorite`): shown first in Favorites,
+     * the lists and the autofill suggestions. The star changes at once; a refused change puts it back.
+     */
+    fun setPasswordFavorite(v: PwVault, item: PwItem, favorite: Boolean) {
+        val a = api ?: return
+        Passwords.markFavorite(v.slug, item.id, favorite)
+        scope.launch {
+            try {
+                a.call("/api/vault/passwords/favorite", "POST", mapOf("vault" to v.slug, "id" to item.id, "favorite" to favorite))
+                runCatching { Passwords.refresh(app, a) }
+            } catch (e: Exception) {
+                Passwords.markFavorite(v.slug, item.id, !favorite)
+                note.value = Note(false, e.message ?: tr("Failed."))
+            }
+        }
+    }
+
     /**
      * Saves a new item (login, card or note) or a change (also a passkey's title, notes and folder: never its key).
      * Secret fields are sealed here, and only changed ones go; a change of secrets needs the vault open (its key reads

@@ -298,6 +298,9 @@ enum SettingsTree {
         /// The row that opens Keys (SecretsView): a page inside Passwords and keys on every app, right under the switch.
         static let keys = "Keys" // i18n-ignore
         static let vaults = "Your vaults" // i18n-ignore
+        /// Every item of every vault in one list (PwAllItemsView), and only the starred ones.
+        static let allItems = "All Items" // i18n-ignore
+        static let favorites = "Favorites" // i18n-ignore
         static let newVault = "New vault" // i18n-ignore
         static let importItems = "Import" // i18n-ignore
         static let devices = "Your devices" // i18n-ignore
@@ -305,6 +308,10 @@ enum SettingsTree {
         static let computers = "Computers" // i18n-ignore
         /// The paired computer approves website logins too (MacView pairs it; this row adds and shows it).
         static let websiteLogins = "Website logins" // i18n-ignore
+        /// AutoFill in Chrome on the person's computer (the extension and the desktop app): its one switch, stored on the
+        /// server for the person (docs/passwords.md "AutoFill in Chrome").
+        static let autofill = "AutoFill" // i18n-ignore
+        static let autoSignIn = "Sign in automatically after filling" // i18n-ignore
         static let copyIn = "Copy a connected vault in" // i18n-ignore
         static let connectedManagers = "Connected password managers" // i18n-ignore
         static let connectManager = "Connect a password manager" // i18n-ignore
@@ -316,8 +323,9 @@ enum SettingsTree {
         static let fillOtherApps = "Fill in other apps" // i18n-ignore
         static let groups = [
             Group(title: "", rows: [passwords, keys]),
-            Group(title: vaults, rows: [newVault, importItems]),
+            Group(title: vaults, rows: [allItems, favorites, newVault, importItems]),
             Group(title: devices, rows: [phone, computers, websiteLogins]),
+            Group(title: autofill, rows: [autoSignIn]),
             Group(title: copyIn, rows: []),
             Group(title: connectedManagers, rows: []),
             Group(title: connectManager, rows: []),

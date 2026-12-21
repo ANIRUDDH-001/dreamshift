@@ -780,5 +780,11 @@
   "This server and all your computers": "Dieser Server und alle deine Computer",
   "Channel: {channel}. The server and all your computers follow it from the next check (never back to an older version)": "Kanal: {channel}. Der Server und alle deine Computer folgen ab der nächsten Prüfung (nie zurück auf eine ältere Version)",
   "Set by {names} for this server and all computers": "Von {names} für diesen Server und alle Computer festgelegt",
-  "An admin of this server sets it for this server and all computers": "Ein Admin dieses Servers legt ihn für den Server und alle Computer fest"
+  "An admin of this server sets it for this server and all computers": "Ein Admin dieses Servers legt ihn für den Server und alle Computer fest",
+  "AutoFill": "AutoFill",
+  "Sign in automatically after filling": "Nach dem Ausfüllen automatisch anmelden",
+  "Don't sign in automatically": "Nicht automatisch anmelden",
+  "Off for every login in Settings › Passwords and keys › AutoFill": "Für alle Logins aus in Einstellungen › Passwörter und Schlüssel › AutoFill",
+  "Applies to Chrome on your computer: Dreamshift there offers your logins on sign-in pages. On: a pick also signs you in, step by step (email, password, code). Off: it only fills. One unlock covers one sign-in: the same login on the same site fills again without asking for 90 seconds.": "Gilt für Chrome auf deinem Computer: Dreamshift bietet dort auf Anmeldeseiten deine Logins an. An: Eine Auswahl meldet dich auch an, Schritt für Schritt (E-Mail, Passwort, Code). Aus: Es füllt nur aus. Ein Entsperren gilt für eine Anmeldung: Dasselbe Login auf derselben Website wird 90 Sekunden lang ohne Nachfrage erneut ausgefüllt.",
+  "AutoFill in Chrome on your computer fills this login and leaves the sign-in click to you": "AutoFill in Chrome auf deinem Computer füllt dieses Login aus und überlässt dir den Klick zum Anmelden"
 }

@@ -11,7 +11,8 @@
     "**/*.icns",
     "**/*.pdf",
     "**/*.woff",
-    "**/*.woff2"
+    "**/*.woff2",
+    "shared/passwords/psl.txt"
   ],
   "allow": [
     "conduct@dreamshift.dev",

@@ -1,0 +1,919 @@
+{
+  "registrable": [
+    {
+      "host": "example.com",
+      "want": "example.com"
+    },
+    {
+      "host": "www.example.com",
+      "want": "example.com"
+    },
+    {
+      "host": "app.example.com",
+      "want": "example.com"
+    },
+    {
+      "host": "a.b.c.example.com",
+      "want": "example.com"
+    },
+    {
+      "host": "EXAMPLE.COM.",
+      "want": "example.com"
+    },
+    {
+      "host": "example.co.uk",
+      "want": "example.co.uk"
+    },
+    {
+      "host": "login.example.co.uk",
+      "want": "example.co.uk"
+    },
+    {
+      "host": "foo.id.au",
+      "want": "foo.id.au"
+    },
+    {
+      "host": "bar.foo.id.au",
+      "want": "foo.id.au"
+    },
+    {
+      "host": "foo.me.uk",
+      "want": "foo.me.uk"
+    },
+    {
+      "host": "foo.nhs.uk",
+      "want": "foo.nhs.uk"
+    },
+    {
+      "host": "impots.gouv.fr",
+      "want": "impots.gouv.fr"
+    },
+    {
+      "host": "school.k12.ca.us",
+      "want": "school.k12.ca.us"
+    },
+    {
+      "host": "alice.github.io",
+      "want": "alice.github.io"
+    },
+    {
+      "host": "sub.alice.github.io",
+      "want": "alice.github.io"
+    },
+    {
+      "host": "a.vercel.app",
+      "want": "a.vercel.app"
+    },
+    {
+      "host": "a.web.app",
+      "want": "a.web.app"
+    },
+    {
+      "host": "a.pages.dev",
+      "want": "a.pages.dev"
+    },
+    {
+      "host": "a.netlify.app",
+      "want": "a.netlify.app"
+    },
+    {
+      "host": "a.herokuapp.com",
+      "want": "a.herokuapp.com"
+    },
+    {
+      "host": "a.blogspot.com",
+      "want": "a.blogspot.com"
+    },
+    {
+      "host": "mybucket.s3.amazonaws.com",
+      "want": "mybucket.s3.amazonaws.com"
+    },
+    {
+      "host": "github.io",
+      "want": null
+    },
+    {
+      "host": "vercel.app",
+      "want": null
+    },
+    {
+      "host": "co.uk",
+      "want": null
+    },
+    {
+      "host": "com",
+      "want": null
+    },
+    {
+      "host": "city.kawasaki.jp",
+      "want": "city.kawasaki.jp"
+    },
+    {
+      "host": "sub.city.kawasaki.jp",
+      "want": "city.kawasaki.jp"
+    },
+    {
+      "host": "foo.bar.kawasaki.jp",
+      "want": "foo.bar.kawasaki.jp"
+    },
+    {
+      "host": "www.ck",
+      "want": "www.ck"
+    },
+    {
+      "host": "foo.bar.ck",
+      "want": "foo.bar.ck"
+    },
+    {
+      "host": "localhost",
+      "want": null
+    },
+    {
+      "host": "sub.localhost",
+      "want": null
+    },
+    {
+      "host": "192.168.1.5",
+      "want": null
+    },
+    {
+      "host": "127.0.0.1",
+      "want": null
+    },
+    {
+      "host": "[::1]",
+      "want": null
+    },
+    {
+      "host": "",
+      "want": null
+    },
+    {
+      "host": "intranet",
+      "want": null
+    }
+  ],
+  "urlMatch": [
+    {
+      "name": "exact host",
+      "item": "https://example.com",
+      "page": "https://example.com",
+      "want": 3
+    },
+    {
+      "name": "exact host with path",
+      "item": "https://example.com/login",
+      "page": "https://example.com/signin",
+      "want": 3
+    },
+    {
+      "name": "www item vs apex page",
+      "item": "https://www.example.com",
+      "page": "https://example.com",
+      "want": 3
+    },
+    {
+      "name": "apex item vs www page",
+      "item": "https://example.com",
+      "page": "https://www.example.com",
+      "want": 3
+    },
+    {
+      "name": "uppercase and trailing dot",
+      "item": "https://Example.COM./",
+      "page": "https://example.com",
+      "want": 3
+    },
+    {
+      "name": "bare host string",
+      "item": "example.com",
+      "page": "example.com",
+      "want": 3
+    },
+    {
+      "name": "tab is subdomain of item",
+      "item": "https://example.com",
+      "page": "https://login.example.com",
+      "want": 2
+    },
+    {
+      "name": "tab is deep subdomain of item",
+      "item": "https://example.com",
+      "page": "https://www.shop.example.com",
+      "want": 2
+    },
+    {
+      "name": "tab is subdomain of co.uk item",
+      "item": "https://example.co.uk",
+      "page": "https://login.example.co.uk",
+      "want": 2
+    },
+    {
+      "name": "item is subdomain of apex page",
+      "item": "https://shop.example.com",
+      "page": "https://example.com",
+      "want": 1
+    },
+    {
+      "name": "sibling subdomains same registrable",
+      "item": "https://app.example.com",
+      "page": "https://auth.example.com",
+      "want": 1
+    },
+    {
+      "name": "sibling subdomains bank.de",
+      "item": "https://secure.bank.de",
+      "page": "https://banking.bank.de",
+      "want": 1
+    },
+    {
+      "name": "sibling subdomains aws",
+      "item": "https://signin.aws.amazon.com",
+      "page": "https://console.aws.amazon.com",
+      "want": 1
+    },
+    {
+      "name": "www item is not parent of subdomain",
+      "item": "https://www.example.com",
+      "page": "https://shop.example.com",
+      "want": 1
+    },
+    {
+      "name": "private suffix isolation github.io",
+      "item": "https://alice.github.io",
+      "page": "https://bob.github.io",
+      "want": 0
+    },
+    {
+      "name": "private suffix same tenant github.io",
+      "item": "https://alice.github.io",
+      "page": "https://sub.alice.github.io",
+      "want": 2
+    },
+    {
+      "name": "private suffix isolation vercel.app",
+      "item": "https://a.vercel.app",
+      "page": "https://b.vercel.app",
+      "want": 0
+    },
+    {
+      "name": "private suffix isolation web.app",
+      "item": "https://a.web.app",
+      "page": "https://b.web.app",
+      "want": 0
+    },
+    {
+      "name": "private suffix isolation pages.dev",
+      "item": "https://a.pages.dev",
+      "page": "https://b.pages.dev",
+      "want": 0
+    },
+    {
+      "name": "private suffix isolation netlify.app",
+      "item": "https://a.netlify.app",
+      "page": "https://b.netlify.app",
+      "want": 0
+    },
+    {
+      "name": "private suffix isolation herokuapp.com",
+      "item": "https://a.herokuapp.com",
+      "page": "https://b.herokuapp.com",
+      "want": 0
+    },
+    {
+      "name": "private suffix isolation blogspot.com",
+      "item": "https://a.blogspot.com",
+      "page": "https://b.blogspot.com",
+      "want": 0
+    },
+    {
+      "name": "private suffix isolation s3",
+      "item": "https://a.s3.amazonaws.com",
+      "page": "https://b.s3.amazonaws.com",
+      "want": 0
+    },
+    {
+      "name": "multi-label TLD isolation id.au",
+      "item": "https://foo.id.au",
+      "page": "https://bar.id.au",
+      "want": 0
+    },
+    {
+      "name": "multi-label TLD isolation me.uk",
+      "item": "https://foo.me.uk",
+      "page": "https://bar.me.uk",
+      "want": 0
+    },
+    {
+      "name": "multi-label TLD isolation nhs.uk",
+      "item": "https://foo.nhs.uk",
+      "page": "https://bar.nhs.uk",
+      "want": 0
+    },
+    {
+      "name": "multi-label TLD isolation gouv.fr",
+      "item": "https://a.gouv.fr",
+      "page": "https://b.gouv.fr",
+      "want": 0
+    },
+    {
+      "name": "multi-label TLD isolation k12.ca.us",
+      "item": "https://a.k12.ca.us",
+      "page": "https://b.k12.ca.us",
+      "want": 0
+    },
+    {
+      "name": "bare public suffix matches nothing (github.io)",
+      "item": "https://github.io",
+      "page": "https://alice.github.io",
+      "want": 0
+    },
+    {
+      "name": "bare public suffix matches nothing (co.uk)",
+      "item": "https://co.uk",
+      "page": "https://example.co.uk",
+      "want": 0
+    },
+    {
+      "name": "lookalike suffix rejected",
+      "item": "https://github.com",
+      "page": "https://github.com.evil.io",
+      "want": 0
+    },
+    {
+      "name": "lookalike prefix rejected",
+      "item": "https://github.com",
+      "page": "https://mygithub.com",
+      "want": 0
+    },
+    {
+      "name": "unrelated domains rejected",
+      "item": "https://example.com",
+      "page": "https://other.com",
+      "want": 0
+    },
+    {
+      "name": "related domain apple <-> icloud",
+      "item": "https://apple.com",
+      "page": "https://www.icloud.com",
+      "want": 1
+    },
+    {
+      "name": "related domain icloud <-> appleid",
+      "item": "https://icloud.com",
+      "page": "https://appleid.apple.com",
+      "want": 1
+    },
+    {
+      "name": "related domain outlook <-> live",
+      "item": "https://outlook.com",
+      "page": "https://login.live.com",
+      "want": 1
+    },
+    {
+      "name": "related domain gmail <-> accounts.google.com",
+      "item": "https://gmail.com",
+      "page": "https://accounts.google.com",
+      "want": 1
+    },
+    {
+      "name": "related domain claude.ai <-> anthropic.com",
+      "item": "https://claude.ai",
+      "page": "https://console.anthropic.com",
+      "want": 1
+    },
+    {
+      "name": "related domain claude.com <-> claude.ai",
+      "item": "https://claude.com",
+      "page": "https://claude.ai",
+      "want": 1
+    },
+    {
+      "name": "related domain x.com <-> twitter.com",
+      "item": "https://twitter.com",
+      "page": "https://x.com",
+      "want": 1
+    },
+    {
+      "name": "related domain amazon.de <-> amazon.com",
+      "item": "https://amazon.de",
+      "page": "https://www.amazon.com",
+      "want": 1
+    },
+    {
+      "name": "related domain telekom.de <-> t-online.de",
+      "item": "https://telekom.de",
+      "page": "https://email.t-online.de",
+      "want": 1
+    },
+    {
+      "name": "related domain proton.me <-> protonmail.com",
+      "item": "https://protonmail.com",
+      "page": "https://account.proton.me",
+      "want": 1
+    },
+    {
+      "name": "related domain openai <-> chatgpt",
+      "item": "https://openai.com",
+      "page": "https://chatgpt.com",
+      "want": 1
+    },
+    {
+      "name": "non-standard port exact match",
+      "item": "https://nas.example.com:5001",
+      "page": "https://nas.example.com:5001",
+      "want": 3
+    },
+    {
+      "name": "non-standard port mismatch rejected",
+      "item": "https://nas.example.com:5001",
+      "page": "https://nas.example.com:8080",
+      "want": 0
+    },
+    {
+      "name": "non-standard port vs default port rejected",
+      "item": "https://nas.example.com:5001",
+      "page": "https://nas.example.com",
+      "want": 0
+    },
+    {
+      "name": "default https port 443 normalized",
+      "item": "https://example.com:443",
+      "page": "https://example.com",
+      "want": 3
+    },
+    {
+      "name": "default http port 80 normalized",
+      "item": "http://example.com:80",
+      "page": "http://example.com",
+      "want": 3
+    },
+    {
+      "name": "behavior exact: same host matches",
+      "item": "https://appleid.apple.com",
+      "page": "https://appleid.apple.com",
+      "behavior": "exact",
+      "want": 3
+    },
+    {
+      "name": "behavior exact: www != apex",
+      "item": "https://www.example.com",
+      "page": "https://example.com",
+      "behavior": "exact",
+      "want": 0
+    },
+    {
+      "name": "behavior exact: subdomain rejected",
+      "item": "https://example.com",
+      "page": "https://login.example.com",
+      "behavior": "exact",
+      "want": 0
+    },
+    {
+      "name": "behavior exact: related rejected",
+      "item": "https://apple.com",
+      "page": "https://icloud.com",
+      "behavior": "exact",
+      "want": 0
+    },
+    {
+      "name": "behavior exact: port must match",
+      "item": "https://nas.example.com:5001",
+      "page": "https://nas.example.com:5001",
+      "behavior": "exact",
+      "want": 3
+    },
+    {
+      "name": "behavior exact: different port rejected",
+      "item": "https://nas.example.com:5001",
+      "page": "https://nas.example.com:5002",
+      "behavior": "exact",
+      "want": 0
+    },
+    {
+      "name": "behavior never: exact host rejected",
+      "item": "https://example.com",
+      "page": "https://example.com",
+      "behavior": "never",
+      "want": 0
+    },
+    {
+      "name": "behavior never: subdomain rejected",
+      "item": "https://example.com",
+      "page": "https://app.example.com",
+      "behavior": "never",
+      "want": 0
+    },
+    {
+      "name": "local blocked by default (localhost)",
+      "item": "http://localhost:3000",
+      "page": "http://localhost:3000",
+      "allowLocal": false,
+      "want": 0
+    },
+    {
+      "name": "local blocked by default (IP)",
+      "item": "http://192.168.1.5:8080",
+      "page": "http://192.168.1.5:8080",
+      "allowLocal": false,
+      "want": 0
+    },
+    {
+      "name": "local allowed on device (localhost exact port)",
+      "item": "http://localhost:3000",
+      "page": "http://localhost:3000",
+      "allowLocal": true,
+      "want": 3
+    },
+    {
+      "name": "local allowed on device (localhost wrong port)",
+      "item": "http://localhost:3000",
+      "page": "http://localhost:4000",
+      "allowLocal": true,
+      "want": 0
+    },
+    {
+      "name": "local allowed on device (IP exact)",
+      "item": "http://192.168.1.5",
+      "page": "http://192.168.1.5",
+      "allowLocal": true,
+      "want": 3
+    },
+    {
+      "name": "local allowed on device (IP different)",
+      "item": "http://192.168.1.5",
+      "page": "http://192.168.1.6",
+      "allowLocal": true,
+      "want": 0
+    },
+    {
+      "name": "androidapp URL does not match web page",
+      "item": "androidapp://com.example.app",
+      "page": "https://com.example.app",
+      "want": 0
+    },
+    {
+      "name": "empty item",
+      "item": "",
+      "page": "https://example.com",
+      "want": 0
+    },
+    {
+      "name": "empty page",
+      "item": "https://example.com",
+      "page": "",
+      "want": 0
+    }
+  ],
+  "rank": [
+    {
+      "name": "exact host beats subdomain beats registrable beats related",
+      "page": "https://app.example.com",
+      "items": [
+        {
+          "id": "sib",
+          "title": "A Sibling",
+          "urls": [
+            "https://auth.example.com"
+          ],
+          "favorite": true,
+          "lastUsedAt": 900
+        },
+        {
+          "id": "parent",
+          "title": "B Parent",
+          "urls": [
+            "https://example.com"
+          ],
+          "favorite": true,
+          "lastUsedAt": 800
+        },
+        {
+          "id": "exact",
+          "title": "Z Exact",
+          "urls": [
+            "https://app.example.com"
+          ],
+          "favorite": false,
+          "lastUsedAt": 0
+        }
+      ],
+      "want": [
+        "exact",
+        "parent",
+        "sib"
+      ]
+    },
+    {
+      "name": "favorites beat recently used within same match tier",
+      "page": "https://example.com",
+      "items": [
+        {
+          "id": "recent",
+          "title": "A Recent",
+          "urls": [
+            "https://example.com"
+          ],
+          "favorite": false,
+          "lastUsedAt": 5000
+        },
+        {
+          "id": "fav",
+          "title": "Z Fav",
+          "urls": [
+            "https://example.com"
+          ],
+          "favorite": true,
+          "lastUsedAt": 100
+        }
+      ],
+      "want": [
+        "fav",
+        "recent"
+      ]
+    },
+    {
+      "name": "lastUsedForSite beats lastUsedAt anywhere within same tier",
+      "page": "https://example.com",
+      "items": [
+        {
+          "id": "elsewhere",
+          "title": "A Elsewhere",
+          "urls": [
+            "https://example.com"
+          ],
+          "lastUsedAt": 9000,
+          "lastUsedForSite": 0
+        },
+        {
+          "id": "here",
+          "title": "Z Here",
+          "urls": [
+            "https://example.com"
+          ],
+          "lastUsedAt": 5000,
+          "lastUsedForSite": 5000
+        }
+      ],
+      "want": [
+        "here",
+        "elsewhere"
+      ]
+    },
+    {
+      "name": "title A->Z then username A->Z tie-breaker",
+      "page": "https://example.com",
+      "items": [
+        {
+          "id": "b",
+          "title": "Example",
+          "username": "zoe@example.com",
+          "urls": [
+            "https://example.com"
+          ]
+        },
+        {
+          "id": "a",
+          "title": "Example",
+          "username": "alice@example.com",
+          "urls": [
+            "https://example.com"
+          ]
+        },
+        {
+          "id": "first",
+          "title": "Alpha",
+          "username": "z@example.com",
+          "urls": [
+            "https://example.com"
+          ]
+        }
+      ],
+      "want": [
+        "first",
+        "a",
+        "b"
+      ]
+    },
+    {
+      "name": "archived items and non-matching items are excluded",
+      "page": "https://example.com",
+      "items": [
+        {
+          "id": "arch",
+          "title": "Archived",
+          "urls": [
+            "https://example.com"
+          ],
+          "archived": true
+        },
+        {
+          "id": "other",
+          "title": "Other",
+          "urls": [
+            "https://other.com"
+          ]
+        },
+        {
+          "id": "ok",
+          "title": "Good",
+          "urls": [
+            "https://example.com"
+          ]
+        }
+      ],
+      "want": [
+        "ok"
+      ]
+    },
+    {
+      "name": "per-URL behavior overrides in ranking",
+      "page": "https://app.example.com",
+      "items": [
+        {
+          "id": "never",
+          "title": "Never",
+          "urls": [
+            "https://app.example.com"
+          ],
+          "urlRules": {
+            "https://app.example.com": "never"
+          }
+        },
+        {
+          "id": "exact-parent",
+          "title": "Exact Parent",
+          "urls": [
+            "https://example.com"
+          ],
+          "urlRules": {
+            "https://example.com": "exact"
+          }
+        },
+        {
+          "id": "any-parent",
+          "title": "Any Parent",
+          "urls": [
+            "https://example.com"
+          ],
+          "urlRules": {
+            "https://example.com": "anywhere"
+          }
+        }
+      ],
+      "want": [
+        "any-parent"
+      ]
+    },
+    {
+      "name": "androidapp package match",
+      "page": "",
+      "appPkg": "com.example.bank",
+      "items": [
+        {
+          "id": "web",
+          "title": "Web only",
+          "urls": [
+            "https://bank.example.com"
+          ]
+        },
+        {
+          "id": "app",
+          "title": "App login",
+          "urls": [
+            "androidapp://com.example.bank"
+          ]
+        }
+      ],
+      "want": [
+        "app"
+      ]
+    }
+  ],
+  "displayTitle": [
+    {
+      "title": "accounts.google.com",
+      "urls": [
+        "https://accounts.google.com/"
+      ],
+      "want": "Google",
+      "site": "google.com"
+    },
+    {
+      "title": "Google · Work",
+      "urls": [
+        "https://accounts.google.com"
+      ],
+      "want": "Google · Work",
+      "site": "google.com"
+    },
+    {
+      "title": "www.amazon.de",
+      "urls": [
+        "https://www.amazon.de/ap/signin"
+      ],
+      "want": "Amazon",
+      "site": "amazon.de"
+    },
+    {
+      "title": "https://github.com/",
+      "urls": [
+        "https://github.com"
+      ],
+      "want": "Github",
+      "site": "github.com"
+    },
+    {
+      "title": "amazon.de",
+      "urls": [
+        "https://www.amazon.de"
+      ],
+      "want": "Amazon",
+      "site": "amazon.de"
+    },
+    {
+      "title": "ACCOUNTS.GOOGLE.COM",
+      "urls": [
+        "accounts.google.com"
+      ],
+      "want": "Google",
+      "site": "google.com"
+    },
+    {
+      "title": "",
+      "urls": [
+        "https://login.example.co.uk/x"
+      ],
+      "want": "Example",
+      "site": "example.co.uk"
+    },
+    {
+      "title": "alice.github.io",
+      "urls": [
+        "https://alice.github.io"
+      ],
+      "want": "Alice",
+      "site": "alice.github.io"
+    },
+    {
+      "title": "bbc.co.uk",
+      "urls": [],
+      "want": "bbc.co.uk",
+      "site": ""
+    },
+    {
+      "title": "node.js",
+      "urls": [
+        "https://nodejs.org"
+      ],
+      "want": "node.js",
+      "site": "nodejs.org"
+    },
+    {
+      "title": "192.168.1.1",
+      "urls": [
+        "http://192.168.1.1"
+      ],
+      "want": "192.168.1.1",
+      "site": "192.168.1.1"
+    },
+    {
+      "title": "Router",
+      "urls": [
+        "http://192.168.1.1:8080"
+      ],
+      "want": "Router",
+      "site": "192.168.1.1"
+    },
+    {
+      "title": "  Netflix  ",
+      "urls": [
+        "https://www.netflix.com"
+      ],
+      "want": "Netflix",
+      "site": "netflix.com"
+    },
+    {
+      "title": "",
+      "urls": [],
+      "want": "",
+      "site": ""
+    },
+    {
+      "title": "Version 2.0",
+      "urls": [
+        "https://example.com"
+      ],
+      "want": "Version 2.0",
+      "site": "example.com"
+    },
+    {
+      "title": "",
+      "urls": [
+        "androidapp://com.example.app"
+      ],
+      "want": "",
+      "site": ""
+    }
+  ]
+}

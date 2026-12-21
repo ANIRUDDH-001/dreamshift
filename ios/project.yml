@@ -44,6 +44,11 @@ targets:
       # The demo's sample tasks (Demo.swift), the same file the web, the desktop app and Android read.
       - path: ../web/demo.json
         buildPhase: resources
+      # Unified password matching data (PwMatch.swift): Public Suffix List + related-domain groups.
+      - path: ../shared/passwords/psl.txt
+        buildPhase: resources
+      - path: ../shared/passwords/related-domains.json
+        buildPhase: resources
       # The official 1Password SDK + server/vaultops.cjs (OnePassword.swift), fetched by scripts/onepassword-sdk-ios.sh.
       - path: OnePasswordSDK
         type: folder
@@ -133,10 +138,17 @@ targets:
       - DreamshiftAutoFill
       - Dreamshift/Sealing.swift
       - Dreamshift/PasswordShared.swift
+      - Dreamshift/PwMatch.swift
+      - Dreamshift/SearchMatch.swift
+      - Dreamshift/AutoFillList.swift  # the list of the sheet, shared with the app's demo (-demoAutofill)
       - Dreamshift/Passkeys.swift
       - Dreamshift/Loading.swift  # the one loading look (shimmer), system colours and tr() only
       - Dreamshift/I18n.swift  # tr(): the app's language, without the App Group: the phone's own language (L10n)
       - path: Dreamshift/i18n  # the German (i18n-de-*.json), copied flat into the extension's bundle like the app's
+        buildPhase: resources
+      - path: ../shared/passwords/psl.txt
+        buildPhase: resources
+      - path: ../shared/passwords/related-domains.json
         buildPhase: resources
     settings:
       base:
@@ -313,6 +325,8 @@ targets:
       - path: ../server/pushseal.cases.json  # a notification sealed by server/pushrelay.ts (server/pushrelay.test.ts)
         buildPhase: resources
       - path: ../server/sealed.cases.json  # boxes sealed by server/sealed.ts, one per purpose (server/sealed.test.ts)
+        buildPhase: resources
+      - path: ../shared/passwords/pwmatch.cases.json  # unified password matching & ranking (PwMatchTests.swift)
         buildPhase: resources
       - path: ../server/pwfield.cases.json  # a vault field the phone opens (server/pwstore.test.ts)
         buildPhase: resources

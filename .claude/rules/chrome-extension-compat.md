@@ -25,7 +25,9 @@ paths:
   when you touch it. `TASKDESK_CHROME_STORE_VERSION` overrides and skips the check.
 - Gated now: `relayV2` (0.5.0, every package of the new store items has it), the desktop app's loopback relay on the Dreamshift network: `POST /api/chromebridge/code`
   answers 409 with the text instead of a code 1.1.1 refuses. Developer install and the zip download are not gated (they
-  carry the repo's extension). `GET /api/chromebridge` reports `storeVersion`.
+  carry the repo's extension).
+  `autofill` (0.6.1): AutoFill in Chrome (docs/passwords.md); `GET /api/passwords` reports `chromeAutofill: {on, text}` and
+  Settings › Passwords and keys › AutoFill shows the text while the store version is older. `GET /api/chromebridge` reports `storeVersion`.
 - Store items: `CHROME_STORE_ID`, `CHROME_BETA_ID` (servers point to it once it has a version live, `betaLive`), and `LEGACY_STORE_ID` (the first item, gone from
   the store): a connected legacy extension is `legacyExtension` in the bridge status and the Your Chrome row asks to
   install the new one. The repo's manifest says `1000.0.0` (a developer install has every feature).

@@ -127,3 +127,50 @@ test('both official store items (stable and beta) pass the relay; their pair err
   assert.equal(page.headers['access-control-allow-origin'], undefined, 'never CORS for a web page');
   assert.deepEqual(JSON.parse(page.body), { error: 'x' });
 });
+
+test('AutoFill calls are answered by the app itself, only from an extension, only its four paths, never forwarded', async () => {
+  for (const op of ['hello', 'session', 'list', 'fill']) assert.equal(r.kindOf({ method: 'POST', url: `/autofill/v1/${op}`, headers: { origin: EXT } }), 'autofill', op);
+  assert.equal(r.kindOf({ method: 'POST', url: '/autofill/v1/fill', headers: { origin: 'https://evil.example' } }), null, 'a web page');
+  assert.equal(r.kindOf({ method: 'POST', url: '/autofill/v1/fill', headers: {} }), null, 'no Origin');
+  assert.equal(r.kindOf({ method: 'GET', url: '/autofill/v1/list', headers: { origin: EXT } }), null, 'GET');
+  for (const url of ['/autofill/v1/other', '/autofill/v1/list?x=1', '/autofill/v2/list', '/autofill/v1/list/']) assert.equal(r.kindOf({ method: 'POST', url, headers: { origin: EXT } }), null, url);
+
+  const p = await fakeProxy();
+  const calls = [];
+  const relay = r.createRelay({
+    upstream: () => ({ port: p.port, secret: SECRET }),
+    local: async (op, body, origin) => {
+      calls.push({ op, body, origin });
+      if (op === 'fill') throw new Error('boom');
+      return { status: 200, body: { op, got: body } };
+    },
+  });
+  const port = await relay.listen(0);
+  try {
+    const ok = await fetch(`http://127.0.0.1:${port}/autofill/v1/list`, { method: 'POST', headers: { origin: EXT, 'content-type': 'text/plain' }, body: '{"url":"https://example.com/"}' });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.headers.get('access-control-allow-origin'), EXT);
+    assert.deepEqual(await ok.json(), { op: 'list', got: { url: 'https://example.com/' } });
+    assert.deepEqual(calls[0], { op: 'list', body: { url: 'https://example.com/' }, origin: EXT });
+
+    assert.equal((await fetch(`http://127.0.0.1:${port}/autofill/v1/list`, { method: 'POST', headers: { origin: EXT }, body: 'not json' })).status, 400);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/autofill/v1/list`, { method: 'POST', headers: { origin: EXT }, body: '[1]' })).status, 400);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/autofill/v1/list`, { method: 'POST', headers: { origin: EXT }, body: 'x'.repeat(20_000) }).catch(() => ({ status: 413 }))).status, 413, 'too large');
+    const err = await fetch(`http://127.0.0.1:${port}/autofill/v1/fill`, { method: 'POST', headers: { origin: EXT }, body: '{}' });
+    assert.equal(err.status, 500);
+    assert.doesNotMatch((await err.json()).error, /boom/, 'no inner message out');
+    assert.equal((await fetch(`http://127.0.0.1:${port}/autofill/v1/list`, { method: 'POST', headers: { origin: 'https://evil.example' }, body: '{}' })).status, 404, 'a web page');
+    assert.equal(p.seen.length, 0, 'nothing of AutoFill reached the server proxy');
+  } finally {
+    await relay.close();
+    p.s.close();
+  }
+
+  const none = r.createRelay({ upstream: () => null });
+  const port2 = await none.listen(0);
+  try {
+    assert.equal((await fetch(`http://127.0.0.1:${port2}/autofill/v1/list`, { method: 'POST', headers: { origin: EXT }, body: '{}' })).status, 404, 'without a handler: nothing');
+  } finally {
+    await none.close();
+  }
+});
