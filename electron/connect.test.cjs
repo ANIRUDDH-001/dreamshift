@@ -215,6 +215,8 @@ test('the start page recovers after a service swap, even after a manual retry (#
           return { ok: true };
         },
         checkServiceVersion: async () => {},
+        // No saved copy of the page here (the copy's own cases are copyFirst's).
+        checkCopyOwner: async () => {}, copySaved: () => false, showCopy: async () => false, copyFailed: false, copyLoad: false,
         setTimeout: (fn) => (timers.add(fn), fn), clearTimeout: (fn) => timers.delete(fn),
         setInterval: (fn) => (watchers.add(fn), fn), clearInterval: (fn) => watchers.delete(fn),
       });
@@ -365,4 +367,41 @@ test('connecting shows a single shimmering "Connecting to Dreamshift" line paced
   assert.match(html, /body\[data-kind=connecting\] \.next/);
   assert.match(html, /\$\('t'\)\.classList\.toggle\('shim', s\.kind === 'connecting'\)/);
   assert.match(html, /\$\('n'\)\.hidden = s\.kind === 'connecting'/);
+});
+
+test('a page that shows its saved copy of the chats stays: never replaced by the start page', () => {
+  // Drew from the copy without a connection: done, the page connects again by itself.
+  assert.equal(c.afterLoad({ drawn: 1, live: false, copy: true, elapsed: 1000 }), 'done');
+  assert.equal(c.afterLoad({ drawn: 1, live: false, copy: true, elapsed: c.LIVE_MS }), 'done');
+  // The mark without anything drawn is not enough.
+  assert.equal(c.afterLoad({ drawn: 0, live: false, copy: true, elapsed: c.DRAW_MS }), 'reload');
+  // No copy: the start page as before.
+  assert.equal(c.afterLoad({ drawn: 1, live: false, copy: false, elapsed: c.LIVE_MS }), 'offline');
+});
+
+test('a load that finds no server shows the saved copy only when one was kept, it worked and the server is away', () => {
+  const saved = true;
+  assert.equal(c.copyFirst({ reason: { kind: 'offline' }, saved }), true);
+  assert.equal(c.copyFirst({ reason: { kind: 'unreachable' }, saved }), true);
+  for (const status of [502, 503, 504]) assert.equal(c.copyFirst({ reason: { kind: 'error', status }, saved }), true);
+  // Nothing kept, or the last copy drew nothing: the start page.
+  assert.equal(c.copyFirst({ reason: { kind: 'offline' }, saved: false }), false);
+  assert.equal(c.copyFirst({ reason: { kind: 'offline' }, saved, failed: true }), false);
+  // The app's own starting service, a server error, a removed device: the start page says what it is.
+  assert.equal(c.copyFirst({ reason: { kind: 'starting' }, saved }), false);
+  assert.equal(c.copyFirst({ reason: { kind: 'error', status: 500 }, saved }), false);
+  assert.equal(c.copyFirst({ reason: { kind: 'removed' }, saved }), false);
+  assert.equal(c.copyFirst({}), false);
+});
+
+test('only a plain-http server on the tailnet counts as a secure context; everything else stays as it is', () => {
+  assert.equal(c.trustedInsecureOrigin('http://100.64.0.7:5270/'), 'http://100.64.0.7:5270');
+  assert.equal(c.trustedInsecureOrigin('http://100.127.255.1'), 'http://100.127.255.1'); // private-scan: allow range boundary, not a real host
+  assert.equal(c.trustedInsecureOrigin('http://box.tailXXXX.ts.net:5270'), 'http://box.tailxxxx.ts.net:5270');
+  assert.equal(c.trustedInsecureOrigin('http://[fd7a:115c:a1e0::5]:5270'), 'http://[fd7a:115c:a1e0::5]:5270');
+  // Secure anyway (https, loopback: the Dreamshift network's proxy, the local service).
+  assert.equal(c.trustedInsecureOrigin('https://box.tailXXXX.ts.net'), null);
+  assert.equal(c.trustedInsecureOrigin('http://127.0.0.1:41234'), null);
+  // Outside the tailnet: a LAN, the internet, a look-alike name.
+  for (const u of ['http://192.0.2.10:5270', 'http://100.63.0.1', 'http://100.128.0.1', 'http://box.example.com', 'http://ts.net.example.com', 'http://evil-ts.net', 'not a url', '']) assert.equal(c.trustedInsecureOrigin(u), null, u); // private-scan: allow range boundaries, not real hosts
 });

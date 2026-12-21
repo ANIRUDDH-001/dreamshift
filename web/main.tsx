@@ -20,6 +20,7 @@ import { reportError, watchErrors } from './errors.ts';
 import { BugReport } from './BugReport.tsx';
 import { t } from './i18n.ts';
 import { Button } from './ui.tsx';
+import { registerShell } from './offlinecache.ts';
 
 watchErrors();
 // Before any key handler: a key the input method is composing with is its own (typing.ts).
@@ -35,11 +36,20 @@ if (navigator.userAgent.includes('Electron') && navigator.userAgent.includes('Ma
 // A file dropped outside a drop zone must not open in the window.
 for (const type of ['dragover', 'drop'] as const) window.addEventListener(type, (e) => e.preventDefault());
 
-// A lazy chunk of an older build is gone after an update: load the new build instead of failing.
+// A lazy chunk of an older build is gone after an update: load the new build instead of failing. Not while the app
+// shows its saved copy without a connection (offlinecache.ts): the part is only not kept, and a reload would not bring it.
 window.addEventListener('vite:preloadError', (e) => {
+  if (document.documentElement.dataset.offlineCopy === '1') return;
   e.preventDefault();
   location.reload();
 });
+// The Dreamshift network's first page carries the proxy's secret once (electron/mesh.cjs firstPage); the proxy takes it
+// out with a redirect, but a page the service worker served from its copy keeps it in the address: never keep it there.
+if (new URLSearchParams(location.search).has('taskdesk-net')) {
+  const q = new URLSearchParams(location.search);
+  q.delete('taskdesk-net');
+  history.replaceState(history.state, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`);
+}
 
 // An error while rendering unmounts the whole app and leaves a white window. Show what happened instead, and load
 // again by itself once (most such errors come from a state that a fresh load no longer has); a second error within
@@ -107,3 +117,6 @@ createRoot(document.getElementById('root')!).render(
 try {
   sessionStorage.removeItem('taskdesk-boot-retries'); // the boot guard in index.html: the app runs
 } catch {}
+// The app's own files for a start without a connection (web/public/sw.js), once the page is up.
+if (document.readyState === 'complete') registerShell();
+else window.addEventListener('load', () => registerShell(), { once: true });

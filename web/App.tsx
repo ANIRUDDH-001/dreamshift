@@ -81,6 +81,7 @@ import { Dividers, resetWidths } from "./Dividers.tsx";
 import { SLASH_RUN, type SlashRunDetail } from "./SlashMenu.tsx";
 import type { BotStats, ChatSummary, Link, MacPage, Place, RemindFrom, SecretsNeeds, Sidebar, SystemStatus, WhatsAppSummary } from "./api.ts";
 import { abortStaleReads, NO_ANSWER_EVENT, nowLine, setViewOnly } from "./api.ts";
+import { BOOT_WAIT_MS, bootPlan, personOf, copyPossible, copyTime, createSaver, indexedKV, readCopy, shellReady, WRITE_EVERY_MS, type Saver } from "./offlinecache.ts";
 import { check as checkProbe, CHECK_MS as PROBE_CHECK_MS, fresh as freshProbe, pinged, received as receivedProbe } from "./liveprobe.ts";
 import { remindAtOf, whenText } from "./when.ts";
 import { archiveKey, botAway, fixedBotListed, needsYou, needsYouShown, quietAway, viewFor, viewOf, type View } from "./view.ts";
@@ -387,11 +388,13 @@ const PERSONAL_PROJECT = "Personal"; // i18n-ignore: an id, shown with tr()
 
 declare global {
   interface Window {
-    dreamshiftFirstList?: { at: number; me: Promise<unknown>; tasks: Promise<unknown> };
+    dreamshiftFirstList?: { at: number; me: Promise<unknown>; tasks: Promise<unknown>; status?: { me?: number | "net"; tasks?: number | "net" } };
   }
 }
 
 export function App() {
+  // The first reads of index.html, kept for the start without a connection below (loadMe takes them off the window).
+  const [boot] = useState(() => window.dreamshiftFirstList);
   // The service's task list lives in web/taskstore.ts: an unchanged task keeps its object, so only what shows a changed
   // task draws again (the memoized sidebar rows, the open chat).
   const serverTasks = useTaskList();
@@ -1082,6 +1085,50 @@ export function App() {
       window.removeEventListener(ME_EVENT, again);
     };
   }, [loadMe]);
+  // The start without a connection (web/offlinecache.ts): when the first reads fail (or bring nothing within a few
+  // seconds), the app shows the copy of the list and the recent chats this device kept, view only, and says how old
+  // it is (`copyAt`, the status bar). The desktop app then keeps the page instead of its start page (<html
+  // data-offline-copy>, electron/connect.cjs afterLoad). The live connection replaces it all once it opens.
+  const [copyAt, setCopyAt] = useState<number | null>(null);
+  const loadedNowRef = useRef(false);
+  useEffect(() => {
+    if (!boot || !copyPossible(inDemo())) return;
+    const kv = indexedKV();
+    if (!kv) return;
+    let over = false;
+    const decide = (timedOut: boolean, liveMe?: unknown) => {
+      if (over) return;
+      const plan = bootPlan(boot.status ?? {}, timedOut);
+      if (plan === "none") return;
+      over = true;
+      if (plan === "clear") return void kv.clear().catch(() => {});
+      void readCopy(kv).then((copy) => {
+        if (!copy || loadedNowRef.current || document.documentElement.dataset.live === "1") return;
+        // The service named someone else than the copy's person: never shown to them.
+        if (liveMe && typeof liveMe === "object" && personOf(liveMe as Me) !== personOf(copy.me)) return;
+        for (const [id, events] of copy.chats) if (!hasChat(id)) storeChat(id, events);
+        const m = copy.me as Me;
+        meRef.current = m;
+        setMe(m);
+        setMeState(m);
+        setTasks((live) => (live.length ? live : copy.tasks));
+        setLoaded(true);
+        setCopyAt(copy.savedAt);
+        document.documentElement.dataset.offlineCopy = "1";
+        setViewOnly(true);
+        document.body.classList.add("view-only");
+      });
+    };
+    void Promise.all([boot.me, boot.tasks]).then(([m, t]) => {
+      if (m && Array.isArray(t)) over = true;
+      else decide(false, m);
+    });
+    const timer = setTimeout(() => decide(true), BOOT_WAIT_MS);
+    return () => {
+      over = true;
+      clearTimeout(timer);
+    };
+  }, [boot]);
   const mp = !!me?.multiplayer && isMultiplayer();
   // One Active tab (default): Needs you on top, Working below it, then Archive. The person's setting "Working as its own
   // tab" (`workingChip`, the same one the phones use) brings back Needs you and Working as two tabs.
@@ -1365,6 +1412,38 @@ export function App() {
   const toastRef = useRef(toast);
   toastRef.current = toast;
   const [connected, setConnected] = useState(true);
+  loadedNowRef.current = loaded;
+  // Keeps the copy for the next start without a connection: only what came live, never the copy itself.
+  const saverRef = useRef<Saver | null>(null);
+  useEffect(() => {
+    if (!copyPossible(inDemo())) return;
+    const kv = indexedKV();
+    if (!kv) return;
+    const s = createSaver({
+      kv,
+      chatOf: storedChat,
+      // The desktop app may load this page again without a connection once the copy and the app's files are kept.
+      onSaved: () => {
+        if (shellReady()) document.documentElement.dataset.offlineSaved = "1";
+      },
+    });
+    saverRef.current = s;
+    return () => {
+      s.stop();
+      saverRef.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    if (connected && copyAt === null && me && loaded) saverRef.current?.list(me, serverTasks);
+  }, [connected, copyAt, me, loaded, serverTasks]);
+  useEffect(() => {
+    if (selected) saverRef.current?.opened(selected);
+  }, [selected]);
+  useEffect(() => {
+    if (!connected || copyAt !== null) return;
+    const t = setInterval(() => saverRef.current?.poke(), WRITE_EVERY_MS);
+    return () => clearInterval(t);
+  }, [connected, copyAt]);
   // Lost the service: since when, the next try and its number (the banner); null while connected.
   const [reconnect, setReconnect] = useState<{ since: number; nextAt: number | null; attempt: number } | null>(null);
   const retryNowRef = useRef<() => void>(() => {});
@@ -2886,6 +2965,11 @@ export function App() {
         setReconnect(null);
         setViewOnly(false);
         document.body.classList.remove("view-only");
+        // Live again: the copy shown without a connection is replaced by the loads below.
+        if (document.documentElement.dataset.offlineCopy) {
+          delete document.documentElement.dataset.offlineCopy;
+          setCopyAt(null);
+        }
         // Changes made while the connection was down (a restart) sent no live message: read the Inbox again.
         window.dispatchEvent(new Event(INBOX_EVENT));
         // The same for everything read once at start (settings, feature switches, keys): a start or reload while the
@@ -9793,7 +9877,7 @@ export function App() {
           onClose={() => setLinkPicker(false)}
         />
       )}
-      {reconnect && <ReconnectBanner key={reconnect.since} state={reconnect} onRetry={() => retryNowRef.current()} />}
+      {reconnect && <ReconnectBanner key={reconnect.since} state={reconnect} copyAt={copyAt} onRetry={() => retryNowRef.current()} />}
       {!inPractice() && <KeyHint below={!!toast} />}
       <RecordingPill onOpen={chromeOn.recording} />
       <Peek
@@ -10122,13 +10206,14 @@ type NetReport = { verdict: string; title: string; hint: string; at: number; che
  *  (R while it shows is the reply key, so the button has no key of its own; Enter on it works). × hides it until the
  *  next outage; the sidebar still shows the server as offline (click it to reconnect). While the service restarts
  *  (it announced it, or its proxy answers 502/503/504) the bar says so calmly for up to 3 min (restartnotice.ts). */
-function ReconnectBanner({ state, onRetry }: { state: { since: number; nextAt: number | null; attempt: number }; onRetry: () => void }) {
+function ReconnectBanner({ state, copyAt, onRetry }: { state: { since: number; nextAt: number | null; attempt: number }; /** The app shows its saved copy (offlinecache.ts): from when. */ copyAt: number | null; onRetry: () => void }) {
   const [now, setNow] = useState(Date.now());
   const [hidden, setHidden] = useState(false);
   const [net, setNet] = useState<NetReport | null>(null);
   const [browserOffline, setBrowserOffline] = useState(typeof navigator !== "undefined" && navigator.onLine === false);
   const [serverAnswer, setServerAnswer] = useState<number | "none" | null>(null);
-  const shown = !hidden && now - state.since >= 3000;
+  // Showing the saved copy: at once, so nobody takes it for the live state.
+  const shown = !hidden && (copyAt !== null || now - state.since >= 3000);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(t);
@@ -10189,7 +10274,7 @@ function ReconnectBanner({ state, onRetry }: { state: { since: number; nextAt: n
       <div className="netbar calm" role="status" aria-live="polite" data-verdict="restart">
         <Shimmer className="netbar-title">{calm === "update" ? tr("Updating your server…") : tr("Dreamshift is restarting…")}</Shimmer>
         <span className="netbar-hint">{tr("It is back in a moment; nothing is lost.")}</span>
-        <span className="netbar-sub">{tr("View only")}</span>
+        <span className="netbar-sub">{tr("View only")}{copyAt !== null && <> · {tr("Chats are from {time}", { time: copyTime(copyAt, now, uiLocale()) })}</>}</span>
         <CloseX className="netbar-x" onClick={() => setHidden(true)} label={tr("Hide")} tip={tr("Hide until the next time the connection drops")} />
       </div>
     );
@@ -10213,7 +10298,7 @@ function ReconnectBanner({ state, onRetry }: { state: { since: number; nextAt: n
   const hint = shownNet ? shownNet.hint : "";
   const left = state.nextAt ? Math.max(0, Math.ceil((state.nextAt - now) / 1000)) : 0;
   return (
-    <div className={`netbar ${offline ? "off" : ""}`} role="status" aria-live="polite" data-verdict={verdict}>
+    <div className={`netbar ${offline ? "off" : ""} ${copyAt !== null ? "has-copy" : ""}`} role="status" aria-live="polite" data-verdict={verdict}>
       <Dot tone="accent" className="netbar-dot" />
       <strong>{title}</strong>
       {hint && <span className="netbar-hint">{hint}</span>}
@@ -10227,7 +10312,8 @@ function ReconnectBanner({ state, onRetry }: { state: { since: number; nextAt: n
         </span>
       )}
       <span className="netbar-sub">
-        {tr("View only")} · {left > 0 ? tr("trying again in {n} s", { n: left }) : tr("connecting…")}
+        {tr("View only")} · {copyAt !== null && tr("Chats are from {time}", { time: copyTime(copyAt, now, uiLocale()) })}
+        <span className="netbar-retry">{copyAt !== null && " · "}{left > 0 ? tr("trying again in {n} s", { n: left }) : tr("connecting…")}</span>
 
       </span>
       <Button variant="ghost" size="sm" className="netbar-btn" onClick={onRetry} data-tip={tr("Try to connect now")}>

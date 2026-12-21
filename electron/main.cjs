@@ -136,6 +136,10 @@ const URL = server.resolve({ file: SERVER_FILE });
 // The Dreamshift network (mesh.cjs, docs/mesh.md): a server joined with an invite link, reached through the app's own helper
 // (the one way to a server). URL is then the helper's proxy on this computer. TASKDESK_URL (development) wins.
 const MESH = process.env.TASKDESK_URL ? null : server.readMesh(SERVER_FILE);
+// A plain-http server on the tailnet: its page counts as a secure context, so its service worker (the app's files for a
+// start without a connection, web/public/sw.js) may run. Only that one origin; connect.cjs trustedInsecureOrigin says why.
+const TRUSTED_ORIGIN = connect.trustedInsecureOrigin(URL);
+if (TRUSTED_ORIGIN) app.commandLine.appendSwitch('unsafely-treat-insecure-origin-as-secure', TRUSTED_ORIGIN);
 // The Dreamshift service this app carries (macOS, Linux; localservice.cjs, scripts/desktop-service.mjs), null in a build
 // without it (Windows, `pnpm app`, install.sh's Mac app). TASKDESK_LOCAL_SERVICE=0 leaves it off.
 const BUNDLE = process.env.TASKDESK_LOCAL_SERVICE === '0' ? null : localService.bundleOf(process.resourcesPath);
@@ -1652,6 +1656,7 @@ async function load() {
   let answered = false;
   let removed = false;
   try {
+    await checkCopyOwner();
     await withTimeout(ensureMesh(), connect.MESH_WAIT_MS);
     if (!verifyLocalOwner()) throw new Error('Local service is not ready');
     const res = await fetch(`${URL}/`, { method: 'GET', headers: meshHeaders(), cache: 'no-store', signal: AbortSignal.timeout(PROBE_MS) });
@@ -1671,6 +1676,8 @@ async function load() {
     await withTimeout(win.loadURL(watch.withTask(meshNode ? mesh.firstPage(URL, meshNode.secret) : URL, openTask)), connect.loadTimeout(attempt), () => win?.webContents.stop());
     attempt = 0;
     showingOffline = false;
+    copyFailed = false;
+    copyLoad = false;
     void checkServiceVersion();
   } catch (err) {
     if (removed || err?.removed) {
@@ -1686,10 +1693,106 @@ async function load() {
     const reason = connect.reasonOf({ url: URL, online: net.isOnline(), status, mesh: !!MESH });
     // A server elsewhere: look whether the internet itself is gone (netcheck.cjs), so the page says which.
     if (connect.wantsNetCheck(reason, !!MESH)) reason.net = await netReport().catch(() => null);
+    // The page kept a copy of the chats: show it (view only, it connects again by itself) instead of the start page.
+    if (win && connect.copyFirst({ reason, saved: copySaved(), failed: copyFailed }) && (await showCopy())) return;
     if (win) scheduleRetry(reason);
   } finally {
     loading = false;
   }
+}
+
+// The page's copy for a start without a connection (web/offlinecache.ts, web/public/sw.js). The page marks <html
+// data-offline-saved> once it kept the chats and its files; the app notes it per server in offline-copy.json, so only
+// then a load that finds no server loads the page anyway (the service worker draws it from the copy). A copy that did
+// not draw (`copyFailed`) is not tried again until a live load worked: the start page as before.
+const COPY_FILE = path.join(app.getPath('userData'), 'offline-copy.json');
+const SERVER_KEY = MESH ? `mesh:${MESH.control}|${MESH.target}` : URL;
+let copyFailed = false;
+let copyLoad = false;
+let copyWatch = null;
+const pageOrigin = (u) => {
+  try {
+    return new globalThis.URL(u).origin;
+  } catch {
+    return '';
+  }
+};
+function readCopyFile() {
+  try {
+    const j = JSON.parse(fs.readFileSync(COPY_FILE, 'utf8'));
+    return j && typeof j.server === 'string' && typeof j.origin === 'string' ? j : null;
+  } catch {
+    return null;
+  }
+}
+const copySaved = () => readCopyFile()?.server === SERVER_KEY;
+function noteCopySaved() {
+  if (copySaved()) return;
+  try {
+    fs.writeFileSync(COPY_FILE, `${JSON.stringify({ server: SERVER_KEY, origin: pageOrigin(URL) })}\n`, { mode: 0o600 });
+  } catch (err) {
+    console.log('[copy]', err.message);
+  }
+}
+// Another server than the copy's (File › Server, a join): its copy goes, also when the new server shows at the same
+// address (the Dreamshift network's proxy port of another server), before the first page loads. Once per start.
+let copyOwnerCheck = null;
+function checkCopyOwner() {
+  copyOwnerCheck ??= (async () => {
+    const was = readCopyFile();
+    if (!was || was.server === SERVER_KEY) return;
+    console.log('[copy] another server: its saved copy goes');
+    const storages = ['indexdb', 'cachestorage', 'serviceworkers'];
+    for (const origin of new Set([was.origin, pageOrigin(URL)].filter(Boolean))) await session.defaultSession.clearStorageData({ origin, storages }).catch(() => {});
+    fs.rmSync(COPY_FILE, { force: true });
+  })();
+  return copyOwnerCheck;
+}
+async function showCopy() {
+  if (!win) return false;
+  console.log('[copy] no server: the page shows its saved copy');
+  copyLoad = true;
+  try {
+    // The plain address: the Dreamshift network's secret goes on every request anyway (webRequest), never in it.
+    await withTimeout(win.loadURL(watch.withTask(URL, takeOpen())), connect.loadTimeout(1), () => win?.webContents.stop());
+  } catch (err) {
+    console.log('[copy] it did not load:', err?.message || err);
+    copyFailed = true;
+    copyLoad = false;
+    return false;
+  }
+  ownPage = '';
+  showingOffline = false;
+  return true;
+}
+// A live page keeps its copy a few seconds after it reached the server: look a few times whether it did.
+let savedWatch = null;
+function watchSaved() {
+  clearInterval(savedWatch);
+  if (copySaved()) return;
+  let tries = 0;
+  savedWatch = setInterval(async () => {
+    const saved = win && sameOrigin(win.webContents.getURL()) && (await win.webContents.executeJavaScript(`document.documentElement.dataset.offlineSaved === '1'`).catch(() => false));
+    if (saved) noteCopySaved();
+    if (saved || ++tries >= 20) {
+      clearInterval(savedWatch);
+      savedWatch = null;
+    }
+  }, 15_000);
+}
+// While the copy shows: keep the Dreamshift network's helper starting, so the page's own reconnect finds its proxy.
+function startCopyWatch() {
+  clearInterval(copyWatch);
+  copyWatch = setInterval(async () => {
+    const still = win && sameOrigin(win.webContents.getURL()) && (await win.webContents.executeJavaScript(`document.documentElement.dataset.offlineCopy === '1'`).catch(() => false));
+    if (!still) {
+      clearInterval(copyWatch);
+      copyWatch = null;
+      copyLoad = false;
+      return;
+    }
+    if (MESH && !meshNode) void ensureMesh().catch(() => {});
+  }, 15_000);
 }
 
 /**
@@ -1871,7 +1974,8 @@ function createWindow() {
 
 // After each load of the server's page: did it draw, and did it reach the server? (connect.afterLoad decides.)
 // web/App.tsx marks <html data-live> once its live connection opened.
-const PAGE_STATE_JS = `({ drawn: document.getElementById('root')?.childElementCount || 0, live: document.documentElement.dataset.live === '1' })`;
+// <html data-offline-copy>: it shows its saved copy without a connection; data-offline-saved: it kept one (offlinecache.ts).
+const PAGE_STATE_JS = `({ drawn: document.getElementById('root')?.childElementCount || 0, live: document.documentElement.dataset.live === '1', copy: document.documentElement.dataset.offlineCopy === '1', saved: document.documentElement.dataset.offlineSaved === '1' })`;
 let pageWatch = null;
 function stopPageWatch() {
   clearInterval(pageWatch);
@@ -1890,9 +1994,14 @@ function watchPage() {
     const state = await win.webContents.executeJavaScript(PAGE_STATE_JS).catch(() => null);
     asking = false;
     if (!pageWatch || !win) return;
+    if (state?.saved) noteCopySaved();
     const plan = connect.afterLoad({ ...(state || {}), elapsed: Date.now() - since });
     if (plan === 'wait') return;
     stopPageWatch();
+    if (plan === 'done' && state?.copy && !state?.live) startCopyWatch();
+    else if (plan === 'done' && state?.live) watchSaved();
+    // The copy was loaded but did not draw it: the start page until a live load works (copyFirst).
+    else if (copyLoad && plan !== 'done') copyFailed = true;
     if (plan === 'reload') {
       console.log('[window] page drew nothing, loading again');
       void load();

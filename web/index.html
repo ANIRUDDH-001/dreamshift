@@ -7,16 +7,20 @@
     <script>
       // Start while the scripts and styles download. The first live connection still revalidates both
       // to cover changes since these requests. A failed or slow read never blocks that connection.
+      // `status`: how each read ended (the HTTP status, or 'net' when no answer came), for the start without a
+      // connection (web/offlinecache.ts bootPlan).
       (function () {
-        var read = function (url) {
+        var status = {};
+        var read = function (key, url) {
           return fetch(url, { headers: { 'x-taskdesk': '1' }, signal: AbortSignal.timeout(15000) })
-            .then(function (r) { return r.ok ? r.json() : null; })
-            .catch(function () { return null; });
+            .then(function (r) { status[key] = r.status; return r.ok ? r.json() : null; })
+            .catch(function () { if (!(key in status)) status[key] = 'net'; return null; });
         };
         window.dreamshiftFirstList = {
           at: Date.now(),
-          me: read('/api/me'),
-          tasks: read('/api/tasks?archived=none')
+          status: status,
+          me: read('me', '/api/me'),
+          tasks: read('tasks', '/api/tasks?archived=none')
         };
       })();
     </script>

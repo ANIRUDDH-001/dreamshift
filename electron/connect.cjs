@@ -340,9 +340,12 @@ const WATCH_MS = 60_000;
  * the start page when the server is gone), or offline (it drew its frame but its live connection never opened: show
  * the start page full screen instead of an empty app; main.cjs first checks that the server really does not answer,
  * so a slow connection or an older server's page without the mark stays as it is). Pure.
+ * `copy`: the page shows its saved copy of the chats without a connection (<html data-offline-copy>, web/offlinecache.ts):
+ * done too, the page connects again by itself (its live connection, web/App.tsx) and is never replaced by the start page.
  */
-function afterLoad({ drawn = 0, live = false, elapsed = 0 } = {}) {
+function afterLoad({ drawn = 0, live = false, copy = false, elapsed = 0 } = {}) {
   if (live) return 'done';
+  if (copy && drawn) return 'done';
   if (elapsed >= WATCH_MS) return 'done';
   if (!drawn) return elapsed >= DRAW_MS ? 'reload' : 'wait';
   return elapsed >= LIVE_MS ? 'offline' : 'wait';
@@ -355,4 +358,40 @@ function wantsNetCheck(reason, mesh = false) {
   return Boolean(mesh && reason.kind === 'error' && [502, 503, 504].includes(reason.status));
 }
 
-module.exports = { START_WATCH_MS, watchesStart, MESH_WAIT_MS, DRAW_MS, LIVE_MS, WATCH_MS, loadTimeout, afterLoad, wantsNetCheck, mayRetry, RETRY_URL, SERVER_URL, CHANGE_URL, SETUP_URL, DEMO_URL, DEMO_LEAVE_URL, pageAction, backoff, isLocal, reasonOf, pageState, offlinePage };
+/**
+ * Whether a load that found no server shows the page's saved copy (web/offlinecache.ts, the service worker's files)
+ * instead of the start page: only when this server's page said it kept one (`saved`), the last try with it did not fail
+ * (`failed`: it drew nothing or never marked the copy; then the start page as before until a live load works), and the
+ * server is away: no network, no answer, or a gateway's 502–504 (the Dreamshift network's proxy). Never the app's own
+ * starting service (its start page waits for it), a server that answered with another error, or a removed device. Pure.
+ */
+function copyFirst({ reason, saved = false, failed = false } = {}) {
+  if (!saved || failed || !reason) return false;
+  if (reason.kind === 'offline' || reason.kind === 'unreachable') return true;
+  return reason.kind === 'error' && [502, 503, 504].includes(reason.status);
+}
+
+/**
+ * The origin to treat as a secure context, so the page's service worker (its files for a start without a connection)
+ * may run there: only a plain-http server on the tailnet (a 100.64.0.0/10 address, a *.ts.net name, Tailscale's IPv6
+ * range), whose traffic WireGuard already encrypts. Loopback (the Dreamshift network's proxy, the local service) and
+ * https are secure anyway: null. Any other http address (a LAN IP, a plain host name) stays insecure: a worker that a
+ * man in the middle could plant there would outlive the attack, so such a server gets no offline copy. Pure.
+ */
+function trustedInsecureOrigin(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'http:') return null;
+  const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  const tailnetV4 = !!v4 && Number(v4[1]) === 100 && Number(v4[2]) >= 64 && Number(v4[2]) <= 127 && v4.slice(1).every((x) => Number(x) <= 255);
+  const tailnetName = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/.test(host);
+  const tailnetV6 = /^fd7a:115c:a1e0:/.test(host);
+  return tailnetV4 || tailnetName || tailnetV6 ? u.origin : null;
+}
+
+module.exports = { copyFirst, trustedInsecureOrigin, START_WATCH_MS, watchesStart, MESH_WAIT_MS, DRAW_MS, LIVE_MS, WATCH_MS, loadTimeout, afterLoad, wantsNetCheck, mayRetry, RETRY_URL, SERVER_URL, CHANGE_URL, SETUP_URL, DEMO_URL, DEMO_LEAVE_URL, pageAction, backoff, isLocal, reasonOf, pageState, offlinePage };

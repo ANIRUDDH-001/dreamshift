@@ -599,6 +599,7 @@ export const ES_APP: Record<string, string> = {
   "Your internet or the way to the server (the Dreamshift network or a VPN) is down. The desktop app tells which.": "Tu internet o la ruta al servidor (la red de Dreamshift o una VPN) se ha caído. La app de escritorio indica cuál.",
   "Network checks": "Comprobaciones de red",
   "View only": "Solo ver",
+  "Chats are from {time}": "Chats guardados: {time}",
   "Updating your server…": "Actualizando tu servidor…",
   "Dreamshift is restarting…": "Dreamshift se está reiniciando…",
   "It is back in a moment; nothing is lost.": "Vuelve en un momento; no se pierde nada.",

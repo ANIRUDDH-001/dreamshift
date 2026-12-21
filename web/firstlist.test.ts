@@ -38,3 +38,18 @@ test('a failed or interrupted deploy leaves the first list and viewer to the reg
     assert.equal(await first.tasks, null);
   }
 });
+
+test('the first reads say how they ended, for the start without a connection (offlinecache.ts bootPlan)', async () => {
+  const cases: [typeof globalThis.fetch, unknown][] = [
+    [async () => Response.json({}), { me: 200, tasks: 200 }],
+    [async () => new Response('', { status: 502 }), { me: 502, tasks: 502 }],
+    [async () => new Response('', { status: 401 }), { me: 401, tasks: 401 }],
+    [async () => { throw new Error('offline'); }, { me: 'net', tasks: 'net' }],
+  ];
+  for (const [f, want] of cases) {
+    const first = boot(f);
+    await first.me;
+    await first.tasks;
+    assert.deepEqual({ ...first.status }, want);
+  }
+});

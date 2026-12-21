@@ -1294,6 +1294,15 @@ body.has-netbar .app { height: calc(100% - var(--netbar-h)); }
 .netbar-x:hover { background: var(--bg); color: var(--ink); }
 .netbar-btn:focus-visible, .netbar-x:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
 @media (max-width: 900px) { .netbar-checks, .netbar-hint { display: none; } }
+/* A phone-wide window: the bar starts at the left edge and its status line shortens. Showing the saved copy
+   (offlinecache.ts), the time of the copy wins over the title and the countdown. */
+@media (max-width: 600px) {
+  .netbar { justify-content: flex-start; }
+  .netbar strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .netbar-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .netbar.has-copy strong, .netbar.has-copy .netbar-retry { display: none; }
+  .netbar.has-copy .netbar-sub { padding-left: 0; border-left: 0; }
+}
 @media (prefers-reduced-motion: reduce) { .netbar, .netbar-dot::after { animation: none; } }
 .sys-off { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; margin: 0 14px 6px; font-size: var(--fs-2xs); color: var(--ink-faint); }
 
