@@ -89,6 +89,7 @@ export const DE_SERVER: Record<string, string> = {
   'the server has room': 'der Server hat Platz',
   'you are closing your computer': 'du klappst deinen Computer zu',
   'Stays here, not on the Mac': 'Bleibt hier, nicht auf dem Mac',
+  'Stays on {place}: {reason}': 'Bleibt auf {place}: {reason}',
   'New chats run on {place}': 'Neue Chats laufen auf {place}',
   'New chats use {provider}': 'Neue Chats nutzen {provider}',
   'New chat day: new session (the chat log and open threads carry over)': 'Neuer Chattag: neue Sitzung (Chatverlauf und offene Themen bleiben erhalten)',
@@ -145,6 +146,7 @@ export const DE_SERVER: Record<string, string> = {
   '{name} said no to the handover': '{name} hat die Übergabe abgelehnt',
   '{to} took it over from {from}': '{to} hat es von {from} übernommen',
   '{to} took it over from {from}; its routines are paused until they resume them': '{to} hat es von {from} übernommen; seine Routinen sind pausiert, bis sie fortgesetzt werden',
+  '{name} takes it over: it moves when this turn ends': '{name} übernimmt es: Es wechselt am Ende dieses Durchgangs',
 
   // Activity rows: approvals (server/tools.ts: the Mac guard, protected connectors, website logins, cards, SMS codes)
   'Asked for the computer ({scopes}): {reason}': 'Computer angefragt ({scopes}): {reason}',
