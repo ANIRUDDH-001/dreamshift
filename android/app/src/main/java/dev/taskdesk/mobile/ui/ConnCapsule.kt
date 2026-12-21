@@ -38,12 +38,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.taskdesk.mobile.ConnState
@@ -57,11 +59,19 @@ import java.util.Date
  * The connection capsule in a top bar's actions (the Chats list and an open chat), left of the bar's buttons: only
  * while something is off (ConnStatus). A tap opens a small sheet with the reason, from when the chats are and
  * Retry now; Retry in the capsule tries at once. The iPhone's ConnCapsule (ConnStatus.swift) is the same.
+ *
+ * It takes only the room the bar has left: the screen's width less the bar's other [buttons] (48 dp each) and [lead]
+ * (the navigation icon and the least the title needs), so the title is never squeezed. Short of room, Retry moves
+ * into the sheet, then the text gets shorter, and on the tightest bars only the icon stays.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConnCapsule(maxText: androidx.compose.ui.unit.Dp = 200.dp, retryInBar: Boolean = true) {
+fun ConnCapsule(buttons: Int, lead: Dp = 96.dp, retryInBar: Boolean = true) {
     val p = LocalPalette.current
+    val room = LocalConfiguration.current.screenWidthDp.dp - 20.dp - 48.dp * buttons - lead - CHROME
+    val withRetry = retryInBar && room - RETRY >= 90.dp
+    val maxText = (if (withRetry) room - RETRY else room).coerceAtMost(200.dp)
+    val iconOnly = maxText < 44.dp
     val snap by ConnState.state.collectAsState()
     val path by ConnState.path.collectAsState()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -95,13 +105,13 @@ fun ConnCapsule(maxText: androidx.compose.ui.unit.Dp = 200.dp, retryInBar: Boole
         ) {
             if (s.spinner) CircularProgressIndicator(Modifier.size(10.dp), color = color, strokeWidth = 1.5.dp)
             else Icon(if (s.kind == ConnStatus.Kind.BACK) Icons.Filled.Check else if (s.kind == ConnStatus.Kind.NO_INTERNET) Glyphs.WifiOff else Icons.Filled.Warning, null, Modifier.size(12.dp), tint = color)
-            Text(
+            if (!iconOnly) Text(
                 when (level) { 0 -> sentence; 1 -> tr(s.short) + (s.seconds?.let { " · $it s" } ?: ""); else -> tr(s.short) },
                 color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = maxText),
                 onTextLayout = { if (level < 2 && it.hasVisualOverflow) level++ },
             )
-            if (s.retry && retryInBar) {
+            if (s.retry && withRetry) {
                 Text("·", color = color.copy(alpha = 0.6f), fontSize = 12.sp)
                 Text(tr("Retry"), color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                     modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button) { ConnState.retry() })
@@ -122,6 +132,10 @@ fun ConnCapsule(maxText: androidx.compose.ui.unit.Dp = 200.dp, retryInBar: Boole
         }
     }
 }
+
+/** The capsule's own padding, icon and gap; the "· Retry" part. */
+private val CHROME = 39.dp
+private val RETRY = 58.dp
 
 /** "Server not reachable · next try 8 s". */
 private fun line(text: String, s: ConnStatus.Status): String = s.seconds?.let { "$text · " + tr("next try {n} s", "n" to it) } ?: text

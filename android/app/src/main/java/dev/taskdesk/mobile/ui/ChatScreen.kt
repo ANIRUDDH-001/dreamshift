@@ -1311,7 +1311,12 @@ private fun ChatTopBar(
             },
             actions = {
                 // The connection capsule (ConnCapsule.kt): only while something is off; Retry is in its sheet here.
-                ConnCapsule(maxText = 120.dp, retryInBar = false)
+                ConnCapsule(
+                    buttons = listOf(setupAction != null, task != null && openPreview != null, openBrowser != null).count { it } +
+                        (if (task != null) 2 else 0) + (if (task?.placeWait != null && !archived) 2 else 0),
+                    lead = 48.dp + 80.dp,
+                    retryInBar = false,
+                )
                 setupAction?.invoke()
                 if (task != null && openPreview != null) PreviewsButton(task.effectiveLocalBrowserPages, unseen, previewApi, task.id, onOpenServer = { pv -> openPreview(pv) }) { pv -> showPreview(pv) }
                 openBrowser?.let { IconButton(onClick = it) { Icon(Glyphs.Globe, tr("Server browser")) } }

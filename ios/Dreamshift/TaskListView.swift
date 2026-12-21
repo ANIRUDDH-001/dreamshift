@@ -812,7 +812,8 @@ struct TaskListView: View {
         if store.shadowing || (store.flash != nil && !taskOpen) { return nil }
         if store.offline { return nil }
         if let since = store.staleSince() { return .stale(since) }
-        if store.updating { return slowUpdate ? .updating : nil }
+        // While the capsule says Reconnecting… (the first read after coming to the front) it says it alone.
+        if store.updating { return slowUpdate && !store.connShown ? .updating : nil }
         if let err = store.error { return .error(err) }
         return nil
     }
