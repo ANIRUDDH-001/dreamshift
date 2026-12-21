@@ -97,9 +97,11 @@ fun ConnCapsule(buttons: Int, lead: Dp = 96.dp, title: String? = null, retryInBa
     AnimatedVisibility(s.kind != ConnStatus.Kind.NONE, enter = fadeIn(), exit = fadeOut()) {
         val color = toneColor(s.tone, p)
         // The whole text where it fits, else the short one (German and French run long): narrow phones take the short;
-        // level 3: not even that fits, the icon alone.
+        // past the last: not even that fits, the icon alone. Only texts that differ count (Reconnecting… has one), else
+        // the next level would show the same text, which is never laid out again.
         var level by remember(s.kind, maxText) { mutableStateOf(0) }
         val sentence = line(tr(s.text), s)
+        val texts = listOf(sentence, tr(s.short) + (s.seconds?.let { " · $it s" } ?: ""), tr(s.short)).distinct()
         Row(
             Modifier
                 .padding(end = 4.dp)
@@ -108,17 +110,17 @@ fun ConnCapsule(buttons: Int, lead: Dp = 96.dp, title: String? = null, retryInBa
                 .clickable(role = Role.Button, onClickLabel = tr("Shows why and when it tries again")) { details = true }
                 .semantics { contentDescription = sentence }
                 .testTag("conn.capsule")
-                .padding(horizontal = 9.dp, vertical = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (s.spinner) CircularProgressIndicator(Modifier.size(10.dp), color = color, strokeWidth = 1.5.dp)
             else Icon(if (s.kind == ConnStatus.Kind.BACK) Icons.Filled.Check else if (s.kind == ConnStatus.Kind.NO_INTERNET) Glyphs.WifiOff else Icons.Filled.Warning, null, Modifier.size(12.dp), tint = color)
-            if (!iconOnly && level < 3) Text(
-                when (level) { 0 -> sentence; 1 -> tr(s.short) + (s.seconds?.let { " · $it s" } ?: ""); else -> tr(s.short) },
+            if (!iconOnly && level < texts.size) Text(
+                texts[level],
                 color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = maxText),
-                onTextLayout = { if (level < 3 && it.hasVisualOverflow) level++ },
+                onTextLayout = { if (it.hasVisualOverflow) level++ },
             )
             if (s.retry && withRetry) {
                 Text("·", color = color.copy(alpha = 0.6f), fontSize = 12.sp)
@@ -143,7 +145,7 @@ fun ConnCapsule(buttons: Int, lead: Dp = 96.dp, title: String? = null, retryInBa
 }
 
 /** The capsule's own padding, icon and gap; the "· Retry" part. */
-private val CHROME = 39.dp
+private val CHROME = 36.dp
 private val RETRY = 58.dp
 
 /** "Server not reachable · next try 8 s". */
