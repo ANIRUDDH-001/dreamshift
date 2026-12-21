@@ -1069,7 +1069,8 @@ const rawApi = {
   switchAccount: (email: string, chrome: boolean) => call<{ ok: boolean; message: string; resumed: number }>('POST', '/api/accounts/switch', { email, chrome }),
   /** Single computer: forget an account added with setup-token, with its token (a saved login of the kit stays). */
   removeAccount: (email: string) => call('POST', `/api/accounts/${encodeURIComponent(email)}/delete`, {}),
-  loginAccount: (email = '', method?: 'subscription' | 'console' | 'sso') => call<{ terminalId: string }>('POST', '/api/accounts/login', { email, method }),
+  /** `localLoopback`: the browser is on the computer that runs the sign-in, where Claude Code opens its own page. */
+  loginAccount: (email = '', method?: 'subscription' | 'console' | 'sso') => call<{ terminalId: string; localLoopback?: boolean }>('POST', '/api/accounts/login', { email, method }),
   /** Computer: what Dreamshift installs (server/installer.ts; Claude Code on the AI account step, the GitHub CLI on the GitHub step): its state, and the start of what is missing. */
   installStatus: () => call<InstallStatus>('GET', '/api/install'),
   install: (only?: InstallItem['id'][]) => call<InstallStatus>('POST', '/api/install', only ? { only } : {}),

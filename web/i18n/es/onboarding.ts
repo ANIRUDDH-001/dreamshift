@@ -141,6 +141,8 @@ export const ES_ONBOARDING: Record<string, string> = {
   "Sign-in didn’t finish. You can try again.": "El inicio de sesión no se completó. Puedes intentarlo de nuevo.",
   "Enter this one-time code on the sign-in page.": "Introduce este código de un solo uso en la página de inicio de sesión.",
   "Finish signing in on GitHub. Dreamshift continues automatically.": "Completa el inicio de sesión en GitHub. Dreamshift continúa automáticamente.",
+  "Claude opened its sign-in page in your browser. Allow access there; Dreamshift goes on by itself.": "Claude abrió su página de inicio de sesión en tu navegador. Permite el acceso allí; Dreamshift continúa por sí solo.",
+  "No page opened? Open sign-in page": "¿No se abrió ninguna página? Abrir la página de inicio de sesión",
   "Finish signing in in your browser. Dreamshift checks the connection automatically.": "Completa el inicio de sesión en tu navegador. Dreamshift comprueba la conexión automáticamente.",
   "Use a sign-in code instead": "Usar un código de inicio de sesión",
   "Authorization code": "Código de autorización",

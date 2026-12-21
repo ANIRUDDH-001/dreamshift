@@ -397,7 +397,7 @@ function SignInStep({
   const [status, setStatus] = useState<ProviderStatus | null>(prov);
   const [method, setMethod] = useState<string | null>(null);
   const [term, setTerm] = useState<TermSpec | null>(null);
-  const [login, setLogin] = useState<{ provider: 'claude' | 'codex' | 'antigravity'; spec: TermSpec; tab: Window | null } | null>(null);
+  const [login, setLogin] = useState<{ provider: 'claude' | 'codex' | 'antigravity'; spec: TermSpec; tab: Window | null; cliOpens?: boolean } | null>(null);
   const [showTerm, setShowTerm] = useState(false);
   const [key, setKey] = useState('');
   const [orUrl, setOrUrl] = useState<string | null>(null);
@@ -504,7 +504,10 @@ function SignInStep({
       setShowTerm(m.kind === 'device');
       if (lp) setLogin({ provider: lp, spec: { id: '', label }, tab });
       const r = claude ? await api.loginAccount('', m.id as 'subscription' | 'console' | 'sso') : await api.providerLogin(id, m.id);
-      if (lp) setLogin({ provider: lp, spec: { id: r.terminalId, label }, tab });
+      // Claude on the browser's own computer: Claude Code opens its one-click page there itself, so no tab of ours.
+      const cliOpens = lp === 'claude' && 'localLoopback' in r && !!r.localLoopback;
+      if (cliOpens) tab?.close();
+      if (lp) setLogin({ provider: lp, spec: { id: r.terminalId, label }, tab: cliOpens ? null : tab, cliOpens });
       else setTerm({ id: r.terminalId, label });
     } catch (e) {
       attempted.current = false;
@@ -636,7 +639,7 @@ function SignInStep({
               </div>
             ) : login ? (
               <>
-                <TourSignIn provider={login.provider} providerId={id ?? undefined} spec={login.spec} tab={login.tab} terminal={showTerm} cancel={cancelLogin} onConnected={onConnected} onHideTerminal={() => setShowTerm(false)} onRetry={() => void start()} />
+                <TourSignIn provider={login.provider} providerId={id ?? undefined} spec={login.spec} tab={login.tab} terminal={showTerm} openAutomatically={!login.cliOpens} cliOpens={login.cliOpens} cancel={cancelLogin} onConnected={onConnected} onHideTerminal={() => setShowTerm(false)} onRetry={() => void start()} />
                 <Button size="sm" variant="ghost" kbd="T" onClick={() => setShowTerm((s) => !s)}>{showTerm ? tr('Hide the terminal') : tr('Show the terminal')}</Button>
               </>
             ) : term ? (

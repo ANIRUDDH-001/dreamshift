@@ -24,7 +24,7 @@ const desktopLoopback = (): LoopbackOAuthApi | undefined => (window as unknown a
 /** `computer`: the person's paired computer while it is online (a server only, server/signinoncomputer.ts): Codex and
  *  Antigravity can open their page there; `onComputer`: open it there by itself once the link is known (the click that
  *  started the sign-in), instead of in this browser. */
-export function TourSignIn({ provider, providerId, spec, tab, terminal, openAutomatically = true, computer = null, onComputer = false, cancel, onConnected, onRetry, onHideTerminal }: {
+export function TourSignIn({ provider, providerId, spec, tab, terminal, openAutomatically = true, cliOpens = false, computer = null, onComputer = false, cancel, onConnected, onRetry, onHideTerminal }: {
   provider: BrowserProvider;
   providerId?: string;
   computer?: SignInComputer | null;
@@ -33,6 +33,9 @@ export function TourSignIn({ provider, providerId, spec, tab, terminal, openAuto
   tab: Window | null;
   terminal: boolean;
   openAutomatically?: boolean;
+  /** The sign-in command opened this computer's browser itself (Claude Code's one-click page, with its own localhost
+   *  listener). The printed link is then only the fallback: it ends in a code to paste. */
+  cliOpens?: boolean;
   cancel: React.RefObject<(() => void) | null>;
   onConnected: () => void;
   onRetry: () => void;
@@ -331,6 +334,10 @@ export function TourSignIn({ provider, providerId, spec, tab, terminal, openAuto
               <UiButton asChild variant="outline" size="sm" className={buttonClass("outline", "sm")}>
                 <a href={link.url} target="_blank" rel="noreferrer" data-here="" onClick={() => setManual(true)}>{tr('Open here instead')}</a>
               </UiButton>
+            ) : cliOpens && !manual ? (
+              <UiButton asChild variant="outline" size="sm" className={buttonClass("outline", "sm")}>
+                <a href={link.url} target="_blank" rel="noreferrer" data-here="" onClick={() => setManual(true)}>{tr('No page opened? Open sign-in page')}</a>
+              </UiButton>
             ) : (
               <UiButton asChild variant="default" className={buttonClass("primary")}>
                 <a href={link.url} target="_blank" rel="noreferrer" data-here="" onClick={() => setManual(true)}>{tr('Open sign-in page')}</a>
@@ -355,7 +362,9 @@ export function TourSignIn({ provider, providerId, spec, tab, terminal, openAuto
                     ? tr('Finish signing in on GitHub. Dreamshift continues automatically.')
                     : link.code
                       ? tr('Enter this one-time code on the sign-in page.')
-                      : tr('Finish signing in in your browser. Dreamshift checks the connection automatically.')}
+                      : cliOpens && !manual
+                        ? tr('Claude opened its sign-in page in your browser. Allow access there; Dreamshift goes on by itself.')
+                        : tr('Finish signing in in your browser. Dreamshift checks the connection automatically.')}
             </p>
           )}
           {codeError && <p className="tm-note err" role="alert">{codeError}</p>}
