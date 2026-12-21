@@ -686,7 +686,7 @@ struct TaskChat: View {
                 stackChatArea(allRows: allRows, findMatches: findMatches, rowCtx: rowCtx, rowInputs: rowInputs)
             }
             VStack(spacing: 6) {
-                if store.offline { OfflineNote().padding(.horizontal, 12).padding(.top, 6) }
+                // Offline: the connection capsule in the top bar says it (ConnStatus.swift); no line here.
                 // The agent's newest page, until it is opened here (#1413). Not while the keyboard is up: with it, the
                 // step list and a card the row could push the reply box behind the keyboard; it comes back after.
                 if let p = unseenPreview, !focused {
@@ -799,6 +799,8 @@ struct TaskChat: View {
             if #unavailable(iOS 18) {
                 ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
             }
+            // The connection capsule (ConnStatus.swift): only while something is off, left of the bar's buttons.
+            if store.connShown { ConnToolbarItem(maxText: 130, retryInBar: false) }
             // Later and Archive: small buttons in the top bar (the bottom holds only the reply box and the mic).
             if own, let t = task {
                 ToolbarItem(placement: .topBarTrailing) { laterButton(t) }
@@ -2056,7 +2058,7 @@ struct TaskChat: View {
                 Haptics.error()
                 repliedCards.remove(p.id)
                 self.error = error.localizedDescription
-                if moved { st.notice = error.localizedDescription }
+                if moved { st.failed(error) }
             }
         }
         decided(SuggestBar.result(p, i))
@@ -2118,7 +2120,7 @@ struct TaskChat: View {
                 Haptics.error()
                 repliedCards.remove(p.id)
                 self.error = error.localizedDescription
-                if moved { st.notice = error.localizedDescription }
+                if moved { st.failed(error) }
             }
         }
         decided(SuggestBar.result(p, i))
@@ -2982,7 +2984,7 @@ struct TaskChat: View {
                 outbox.removeAll { $0.id == local.id }
                 repliedCards.subtract(answers)
                 Haptics.error()
-                if st.task(id) != nil, moved { st.notice = tr("Not sent: {error}", ["error": error.localizedDescription]) }
+                if st.task(id) != nil, moved { st.failed(error) { tr("Not sent: {error}", ["error": $0]) } }
             } catch {
                 MessageOutbox.shared.remove(kept.id)
                 // Not sent: take it out of the chat and put the text back into the box. When the screen already
@@ -2997,7 +2999,7 @@ struct TaskChat: View {
                 files.putBack(takenFiles)
                 Haptics.error()
                 self.error = error.localizedDescription
-                if st.task(id) != nil, moved { st.notice = tr("Not sent: {error}", ["error": error.localizedDescription]) }
+                if st.task(id) != nil, moved { st.failed(error) { tr("Not sent: {error}", ["error": $0]) } }
             }
         }
         // A card was answered and the agent goes on: on to the next task that waits (inbox style). The option

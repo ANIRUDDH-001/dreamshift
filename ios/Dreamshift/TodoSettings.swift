@@ -376,7 +376,7 @@ struct TodoGroupView: View {
                         let n = try await api.addIssueGroup(["name": g.name, "color": g.color, "shared": g.shared == true, "key": g.key])
                         for id in members { try await api.editIssue(id, ["group": n.id]) }
                     } catch {
-                        store.notice = error.localizedDescription
+                        store.failed(error)
                     }
                     await store.loadIssues()
                 }

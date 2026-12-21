@@ -333,6 +333,8 @@ fun TaskListScreen(
                 title = { Text(subTitle(segment), fontWeight = FontWeight.SemiBold) },
                 navigationIcon = { IconButton(onClick = { closeSearch(); onSegment(Segment.ACTIVE) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
                 actions = {
+                    // The connection capsule (ConnStatus.kt): only while something is off, left of the bar's buttons.
+                    ConnCapsule()
                     IconButton(onClick = { if (searching) closeSearch() else searching = true }) {
                         Icon(if (searching) Icons.Filled.Close else Icons.Filled.Search, tr("Search chats"), tint = if (searching) p.info else p.inkMuted)
                     }
@@ -341,6 +343,8 @@ fun TaskListScreen(
             ) else TopAppBar(
                 title = { if (servers != null) ServerSwitcher(servers) else Text(tr("Chats"), fontWeight = FontWeight.SemiBold) },
                 actions = {
+                    // The connection capsule (ConnStatus.kt): only while something is off, left of the bar's buttons.
+                    ConnCapsule()
                     IconButton(onClick = { if (searching) closeSearch() else searching = true }) {
                         Icon(if (searching) Icons.Filled.Close else Icons.Filled.Search, tr("Search chats"), tint = if (searching) p.info else p.inkMuted)
                     }
@@ -413,10 +417,10 @@ fun TaskListScreen(
                 )
             }
             if (pick == null && meshNotice != null) MeshNoticeBanner(meshNotice, onCloseMesh)
-            // The first read after coming to the front (the iPhone's "Updating…"), else offline or the last error.
+            // The first read after coming to the front (the iPhone's "Updating…"), else the last error. Offline is not
+            // here: the connection capsule in the top bar says it (ConnCapsule.kt).
             if (updating && !offline && tasks.isNotEmpty()) ShimmerText(tr("Updating…"), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
-            else if (offline || dev.taskdesk.mobile.RestartNotice.demo) OfflineLine()
-            else if (error != null) Text(error, color = p.danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            else if (error != null && !offline) Text(error, color = p.danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             // The title the row shows is searched too (a Bot's name, #6395), so a title copied from the row finds its chat.
             val found = { t: TaskItem -> dev.taskdesk.mobile.SearchMatch.matchesTerms(listOf(t.title, dev.taskdesk.mobile.RowStatus.title(t), t.cwd), terms) }
             val rows = listFor(shown, segment, workingChip = workingChip, smartOrder = smartOrder, botsOn = botsOn, viewer = viewer).filter { it.second.id !in hidden && found(it.second) }

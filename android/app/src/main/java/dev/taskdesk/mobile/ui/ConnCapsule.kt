@@ -1,0 +1,149 @@
+package dev.taskdesk.mobile.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.taskdesk.mobile.ConnState
+import dev.taskdesk.mobile.ConnStatus
+import dev.taskdesk.mobile.tr
+import kotlinx.coroutines.delay
+import java.text.DateFormat
+import java.util.Date
+
+/**
+ * The connection capsule in a top bar's actions (the Chats list and an open chat), left of the bar's buttons: only
+ * while something is off (ConnStatus). A tap opens a small sheet with the reason, from when the chats are and
+ * Retry now; Retry in the capsule tries at once. The iPhone's ConnCapsule (ConnStatus.swift) is the same.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConnCapsule(maxText: androidx.compose.ui.unit.Dp = 200.dp, retryInBar: Boolean = true) {
+    val p = LocalPalette.current
+    val snap by ConnState.state.collectAsState()
+    val path by ConnState.path.collectAsState()
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // The seconds count down, Reconnecting… waits its second, Back online goes after two.
+    val watching = snap.offline || snap.connectingSince != null || snap.recoveredAt != null || path == false || ConnState.demo != null
+    LaunchedEffect(watching) {
+        while (watching) {
+            now = System.currentTimeMillis()
+            delay(500)
+        }
+        now = System.currentTimeMillis()
+    }
+    val s = ConnState.status(now)
+    var details by remember { mutableStateOf(false) }
+    AnimatedVisibility(s.kind != ConnStatus.Kind.NONE, enter = fadeIn(), exit = fadeOut()) {
+        val color = toneColor(s.tone, p)
+        // The whole text where it fits, else the short one (German and French run long): narrow phones take the short.
+        var level by remember(s.kind) { mutableStateOf(0) }
+        val sentence = line(tr(s.text), s)
+        Row(
+            Modifier
+                .padding(end = 4.dp)
+                .clip(CircleShape)
+                .background(color.copy(alpha = 0.14f))
+                .clickable(role = Role.Button, onClickLabel = tr("Shows why and when it tries again")) { details = true }
+                .semantics { contentDescription = sentence }
+                .testTag("conn.capsule")
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (s.spinner) CircularProgressIndicator(Modifier.size(10.dp), color = color, strokeWidth = 1.5.dp)
+            else Icon(if (s.kind == ConnStatus.Kind.BACK) Icons.Filled.Check else if (s.kind == ConnStatus.Kind.NO_INTERNET) Glyphs.WifiOff else Icons.Filled.Warning, null, Modifier.size(12.dp), tint = color)
+            Text(
+                when (level) { 0 -> sentence; 1 -> tr(s.short) + (s.seconds?.let { " · $it s" } ?: ""); else -> tr(s.short) },
+                color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = maxText),
+                onTextLayout = { if (level < 2 && it.hasVisualOverflow) level++ },
+            )
+            if (s.retry && retryInBar) {
+                Text("·", color = color.copy(alpha = 0.6f), fontSize = 12.sp)
+                Text(tr("Retry"), color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button) { ConnState.retry() })
+            }
+        }
+    }
+    if (details) {
+        val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(onDismissRequest = { details = false }, sheetState = sheet, containerColor = p.bg) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(tr(s.text.ifEmpty { "Connected again." }), color = toneColor(s.tone, p), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(reason(s.kind), color = p.ink, style = MaterialTheme.typography.bodyMedium)
+                snap.listAt?.let { at ->
+                    Text(tr("Chats are from {time}.", "time" to listTime(at)), color = p.inkMuted, style = MaterialTheme.typography.bodyMedium)
+                }
+                if (s.retry) Button(onClick = { ConnState.retry(); details = false }, modifier = Modifier.fillMaxWidth()) { Text(tr("Retry now")) }
+            }
+        }
+    }
+}
+
+/** "Server not reachable · next try 8 s". */
+private fun line(text: String, s: ConnStatus.Status): String = s.seconds?.let { "$text · " + tr("next try {n} s", "n" to it) } ?: text
+
+private fun toneColor(tone: ConnStatus.Tone, p: Palette): Color = when (tone) {
+    ConnStatus.Tone.WARN -> p.warn
+    ConnStatus.Tone.MUTED -> p.inkMuted
+    ConnStatus.Tone.OK -> p.live
+}
+
+private fun reason(kind: ConnStatus.Kind): String = when (kind) {
+    ConnStatus.Kind.NO_INTERNET -> tr("Your phone has no internet connection. What you see is the last copy; nothing is sent until it is back.")
+    ConnStatus.Kind.UNREACHABLE -> tr("Your phone is online, but {host} does not answer. What you see is the last copy; nothing is sent until it answers.",
+        "host" to if (ConnState.state.value.server) tr("the server") else "Dreamshift")
+    ConnStatus.Kind.UPDATING, ConnStatus.Kind.RESTARTING -> tr("It is back in a moment; nothing is lost.")
+    ConnStatus.Kind.RECONNECTING -> tr("Getting the newest chats. Messages you send wait until the connection is back.")
+    ConnStatus.Kind.BACK, ConnStatus.Kind.NONE -> tr("Connected again.")
+}
+
+/** The time of the list: today only the time, else the date and time (the saved list can be weeks old). */
+private fun listTime(at: Long): String {
+    val d = Date(at)
+    val today = android.text.format.DateUtils.isToday(at)
+    return if (today) DateFormat.getTimeInstance(DateFormat.SHORT).format(d) else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(d)
+}

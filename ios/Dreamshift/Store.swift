@@ -64,8 +64,21 @@ final class Store: ObservableObject {
             RestartNotice.outage(offline)
             // Online again: the replies that did not get through may go out once more (MessageOutbox).
             if oldValue, !offline { MessageOutbox.shared.connectionBack() }
+            if offline { outage = true }
         }
     }
+    /// The connection capsule in the top bar (ConnStatus.swift): a reconnect runs since then (the app came to the front,
+    /// the network changed, Retry) until the first list read answers or fails. Meanwhile the capsule says
+    /// "Reconnecting…": the app never looks online before the server answered.
+    @Published private(set) var connectingSince: Date? { didSet { if let at = connectingSince, at != oldValue { republish(at: at.addingTimeInterval(ConnStatus.reconnectingAfterMs / 1000)) } } }
+    /// When an outage the capsule showed ended: "Back online" for two seconds.
+    @Published private(set) var recoveredAt: Date? { didSet { if let at = recoveredAt, at != oldValue { republish(at: at.addingTimeInterval(ConnStatus.backMs / 1000)) } } }
+    /// While offline: when the app reads again by itself (ConnStatus.retryDelay), counted down in the capsule.
+    @Published private(set) var nextTryAt: Date?
+    /// Reads in a row that got no answer (the next try waits longer each time).
+    private var failedReads = 0
+    /// The capsule showed an outage that has not ended yet (the next good read says "Back online").
+    private var outage = false
     /// Where agents can run (from the Mac); loaded when needed.
     @Published var places: [PlaceItem] = []
     @Published var loaded = false
@@ -117,6 +130,8 @@ final class Store: ObservableObject {
 
     init() {
         Store.live = self
+        // This phone's own network (ConnStatus.swift): no path is view only at once, a path back reads at once.
+        NetPath.shared.onChange = { [weak self] up in self?.pathChanged(up) }
         MessageOutbox.shared.watch()
         loadSaved()
         removedObserver = NotificationCenter.default.addObserver(forName: MeshNet.removed, object: nil, queue: .main) { [weak self] note in
@@ -242,7 +257,7 @@ final class Store: ObservableObject {
             publish()
             return t
         } catch {
-            notice = error.localizedDescription
+            failed(error)
             return nil
         }
     }
@@ -619,6 +634,8 @@ final class Store: ObservableObject {
                 // The stream says when the list changed: the poll only catches what it might have missed, and brings
                 // the to-dos, issues and Bots, which the stream's list loads leave out.
                 if self.streaming, let at = self.fullAt, Date().timeIntervalSince(at) < Store.listFallback { return }
+                // Offline: the next read waits for its turn (the capsule counts it down; Retry reads at once).
+                if self.offline, let at = self.nextTryAt, Date() < at { return }
                 await self.refresh()
             }
         }
@@ -627,7 +644,15 @@ final class Store: ObservableObject {
         if !quick {
             // What the app knew before it went away is old: sends wait for the connection (API.perform) instead of
             // being refused as view only, until a list load that waited and failed says the server is really away.
-            if offline { offline = false }
+            // The capsule says "Reconnecting…" meanwhile (never online before the server answered). Without any
+            // network path on the phone it stays view only at once: no read could get through.
+            if NetPath.shared.up == false, pairing?.isDemo == false {
+                if !offline { offline = true }
+            } else {
+                if offline { offline = false }
+                connectingSince = Date()
+                nextTryAt = nil
+            }
         }
         // The app came to the front: the replies that did not get through may go out once more (MessageOutbox).
         MessageOutbox.shared.connectionBack()
@@ -672,6 +697,8 @@ final class Store: ObservableObject {
     private func afterNetworkChange() async {
         // The stream's connection may be on the old network: a new one at once.
         if timer != nil { stream.restart(api) }
+        if timer != nil, !offline, connectingSince == nil { connectingSince = Date() }
+        nextTryAt = nil
         for wait in [0.3, 1, 1.5, 2, 3] {
             try? await Task.sleep(for: .seconds(wait))
             guard timer != nil else { return }
@@ -700,6 +727,14 @@ final class Store: ObservableObject {
     @discardableResult
     func refresh(full: Bool = true) async -> Bool {
         guard let api else { return false }
+        // No network path on the phone: no read can get through, so none waits out its whole budget (view only now).
+        if NetPath.shared.up == false, !api.pairing.isDemo {
+            if !offline { offline = true }
+            if connectingSince != nil { connectingSince = nil }
+            if !loaded { loaded = true }
+            if updating { updating = false }
+            return false
+        }
         if inFlight { again = true; if full { againFull = true }; return false }
         inFlight = true
         defer {
@@ -736,6 +771,7 @@ final class Store: ObservableObject {
             // Only real changes: a @Published value fires on every set, also the same value, and redraws every screen.
             if error != nil { error = nil }
             if offline { offline = false }
+            readAnswered(ok: true)
             reportTimeZone(api)
             if updating { withAnimation(.snappy) { updating = false } }
             listAt = Date()
@@ -753,7 +789,10 @@ final class Store: ObservableObject {
             } else if case APIError.offline = error {
                 if self.error != nil { self.error = nil }
                 if !offline { offline = true }
+                readAnswered(ok: false)
             } else {
+                // The server answered (with an error): the reconnect is over.
+                if connectingSince != nil { connectingSince = nil }
                 let message = error.localizedDescription
                 if self.error != message { self.error = message }
             }
@@ -1322,6 +1361,101 @@ final class Store: ObservableObject {
         withAnimation(.snappy) { publish() }
     }
 
+    /// A list read answered (`ok`) or got no answer: the capsule's reconnect ends, and offline the next try is planned.
+    private func readAnswered(ok: Bool) {
+        if connectingSince != nil { connectingSince = nil }
+        if ok {
+            failedReads = 0
+            if nextTryAt != nil { nextTryAt = nil }
+            if outage { outage = false; recoveredAt = Date() }
+        } else {
+            failedReads += 1
+            nextTryAt = Date().addingTimeInterval(ConnStatus.retryDelay(failedReads) / 1000)
+        }
+    }
+
+    /// The phone's network path changed (NetPath): gone is view only at once ("No internet"); back reads at once.
+    private func pathChanged(_ up: Bool) {
+        guard let p = pairing, !p.isDemo else { return }
+        if !up {
+            if !offline { offline = true }
+            if connectingSince != nil { connectingSince = nil }
+            return
+        }
+        guard timer != nil else { return }
+        nextTryAt = nil
+        connectingSince = Date()
+        Task { await refresh() }
+    }
+
+    /// The capsule's Retry: read now, without waiting for the next try.
+    func retryNow() {
+        guard let api else { return }
+        nextTryAt = nil
+        if NetPath.shared.up == false { return }
+        if !offline { connectingSince = Date() }
+        stream.restart(api)
+        Task { await refresh() }
+    }
+
+    /// The capsule's place in the top bar is there (an empty bar item would show as an empty glass circle). The views
+    /// read it again when the store publishes: `republish` does that at the rule's own moments (Reconnecting… after a
+    /// second, Back online gone after two).
+    var connShown: Bool { connStatus().kind != .none }
+
+    private func republish(at: Date) {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(max(0, at.timeIntervalSinceNow) + 0.05))
+            self?.objectWillChange.send()
+        }
+    }
+
+    /// What the connection capsule shows now (ConnStatus.swift).
+    func connStatus(now: Date = Date()) -> ConnStatus.Status {
+        let ms = { (d: Date?) -> Double? in d.map { $0.timeIntervalSince1970 * 1000 } }
+        let t = now.timeIntervalSince1970 * 1000
+        #if DEBUG
+        // Screenshots (scripts/ios-shots.sh, SHOTS_ONLY=conn): each state of the capsule with the demo's list.
+        if let demo = UserDefaults.standard.string(forKey: "demoConn") ?? (UserDefaults.standard.string(forKey: "demoRestart") != nil ? "restart" : nil) {
+            var i = ConnStatus.Input(path: true, offline: false, connectingSince: nil, calm: nil, server: true, nextTryAt: nil, recoveredAt: nil, now: t)
+            switch demo {
+            case "reconnecting": i.connectingSince = t - 3000
+            case "unreachable": i.offline = true; i.nextTryAt = t + 8000
+            case "nointernet": i.path = false; i.offline = true
+            case "restart": i.offline = true; i.calm = "update"
+            case "back": i.recoveredAt = t - 500
+            default: break
+            }
+            return ConnStatus.of(i)
+        }
+        #endif
+        guard let p = pairing, !p.isDemo else { return ConnStatus.none }
+        let calm = RestartNotice.now(now).map { $0 == .update ? "update" : "restart" }
+        return ConnStatus.of(ConnStatus.Input(path: NetPath.shared.up, offline: offline, connectingSince: ms(connectingSince), calm: calm,
+                                              server: Host.isServer, nextTryAt: ms(nextTryAt), recoveredAt: ms(recoveredAt), now: t))
+    }
+
+    /// A call that did not go through. A refusal (403) is the one alert ("Not allowed"); every other failure, being
+    /// offline above all, is a short note at the bottom that does not stop the person (the text they typed stays).
+    /// `say`: the sentence around the error's text (e.g. "Not sent: {error}").
+    func failed(_ error: Error, say: ((String) -> String)? = nil) {
+        if error is CancellationError { return }
+        if case let APIError.http(403, msg) = error {
+            notice = msg.isEmpty ? tr("Only the owner can do this.") : msg
+            return
+        }
+        let text = Store.isOffline(error) ? tr("You are offline. Try again when the connection is back.") : error.localizedDescription
+        show(say?(text) ?? text, icon: "exclamationmark.circle")
+    }
+
+    /// The error says the server was out of reach (view only, no answer, the network), not that it refused.
+    nonisolated static func isOffline(_ error: Error) -> Bool {
+        switch error {
+        case APIError.viewOnly, APIError.offline, APIError.mesh: return true
+        default: return ConnectionRules.failure(of: error) != nil
+        }
+    }
+
     /// Shows the change at once, then runs the call in the background. A failed call takes the change back and throws.
     func mutate(_ id: String, _ patch: TaskPatch?, _ call: () async throws -> Void) async throws {
         // Offline: no local change at all (it could not reach the server, and would only have to be taken back).
@@ -1356,8 +1490,9 @@ final class Store: ObservableObject {
             return true
         } catch let APIError.http(403, msg) {
             notice = msg.isEmpty ? tr("Only the owner can do this.") : msg
-        } catch APIError.viewOnly {
-            notice = APIError.viewOnly.errorDescription
+        } catch let error where Store.isOffline(error) {
+            // Out of reach: the change was taken back quietly above; a note at the bottom says so, no alert.
+            failed(error)
         } catch is CancellationError {
             // The caller went away (its view closed) while the call was under way: nothing failed that the list
             // should show; the local change was taken back above and the next list load shows the truth.

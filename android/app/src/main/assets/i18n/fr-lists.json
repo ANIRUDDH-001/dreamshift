@@ -676,5 +676,20 @@
   "Add a to-do it waits for": "Ajouter une tâche qu’elle attend",
   "Don't start it by itself": "Ne pas la démarrer toute seule",
   "Let an agent do it when ready": "Confier à un agent le moment venu",
-  "An agent starts it when {keys} is done": "Un agent la commence dès que {keys} est terminée"
+  "An agent starts it when {keys} is done": "Un agent la commence dès que {keys} est terminée",
+  "No internet": "Pas d’internet",
+  "Restarting…": "Redémarrage…",
+  "Server not reachable": "Serveur inaccessible",
+  "Dreamshift not reachable": "Dreamshift inaccessible",
+  "Reconnecting…": "Reconnexion…",
+  "Back online": "De nouveau en ligne",
+  "Retry now": "Réessayer maintenant",
+  "next try {n} s": "prochain essai {n} s",
+  "Shows why and when it tries again": "Indique pourquoi et quand il réessaie",
+  "Chats are from {time}.": "Les chats datent de {time}.",
+  "Your phone has no internet connection. What you see is the last copy; nothing is sent until it is back.": "Votre téléphone n’a pas de connexion internet. Vous voyez la dernière copie ; rien n’est envoyé avant son retour.",
+  "Your phone is online, but {host} does not answer. What you see is the last copy; nothing is sent until it answers.": "Votre téléphone est en ligne, mais {host} ne répond pas. Vous voyez la dernière copie ; rien n’est envoyé avant sa réponse.",
+  "Getting the newest chats. Messages you send wait until the connection is back.": "Chargement des chats les plus récents. Ce que vous envoyez attend le retour de la connexion.",
+  "Connected again.": "Reconnecté.",
+  "You are offline. Try again when the connection is back.": "Vous êtes hors ligne. Réessayez quand la connexion sera revenue."
 }

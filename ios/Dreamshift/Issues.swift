@@ -452,7 +452,7 @@ extension Store {
             await refresh()
             return t.id
         } catch {
-            notice = error.localizedDescription
+            failed(error)
             await loadIssues()
             return nil
         }
@@ -472,7 +472,7 @@ extension Store {
         show(text, undo: { [weak self] in
             guard let self, let api = self.api else { return }
             Task {
-                do { try await action(api) } catch { self.notice = error.localizedDescription }
+                do { try await action(api) } catch { self.failed(error) }
                 await self.loadIssues()
             }
         }, reopen: nil)
@@ -484,7 +484,7 @@ extension Store {
             try await api.deleteIssue(i.id)
             await loadIssues()
             issueUndo(tr("Deleted “{text}”", ["text": i.text])) { try await $0.restoreIssue(i.id) }
-        } catch { notice = error.localizedDescription }
+        } catch { failed(error) }
     }
 
     func newIssueGroup(_ name: String) async -> String? {
@@ -495,7 +495,7 @@ extension Store {
             await loadIssues()
             issueUndo(tr("New group")) { try await $0.deleteIssueGroup(g.id) }
             return g.id
-        } catch { notice = error.localizedDescription; return nil }
+        } catch { failed(error); return nil }
     }
 
     func changeTag(_ before: IssueLabel?, to after: IssueLabel?) async throws {
@@ -548,7 +548,7 @@ extension Store {
             issueUndo(tr("Saved")) { try await $0.editIssue(i.id, old) }
             return true
         } catch {
-            notice = error.localizedDescription
+            failed(error)
             await loadIssues()
             return false
         }
@@ -562,7 +562,7 @@ extension Store {
             issueUndo(tr("{key} added", ["key": i.key])) { try await $0.deleteIssue(i.id) }
             return i
         } catch {
-            notice = error.localizedDescription
+            failed(error)
             return nil
         }
     }
@@ -945,7 +945,7 @@ struct IssuesView: View {
         guard parts.count == 3, parts[0] == dragSession, parts[1] != before,
               let i = shown.first(where: { $0.id == parts[1] }) else { return false }
         if parts[2] == col.key && orderBy != .manual {
-            store.notice = tr("To drag into your own order, pick Display › Ordering › Manual")
+            store.show(tr("To drag into your own order, pick Display › Ordering › Manual"), icon: "info.circle")
             return false
         }
         let fields = IssueRules.moveFields(i, by: groupBy, from: parts[2], to: col.key, name: col.name, me: me,
@@ -1181,7 +1181,7 @@ struct IssuesView: View {
     /// To-dos › To-do style changes.
     private func setStyle(_ v: String) async {
         guard let api = store.api else { return }
-        do { store.personal = try await api.setPersonal("todoStyle", v) } catch { store.notice = error.localizedDescription }
+        do { store.personal = try await api.setPersonal("todoStyle", v) } catch { store.failed(error) }
     }
 }
 

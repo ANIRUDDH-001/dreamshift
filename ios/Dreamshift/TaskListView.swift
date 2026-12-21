@@ -804,17 +804,15 @@ struct TaskListView: View {
     @State private var slowUpdate = false
 
     /// What the status bar says (nil: nothing); one value, so the bar fades between them instead of jumping.
-    private enum Status: Equatable { case stale(Date), updating, offline(Date?), error(String) }
+    /// Offline is not here: the connection capsule in the top bar says it (ConnStatus.swift), with the list's time in
+    /// its sheet.
+    private enum Status: Equatable { case stale(Date), updating, error(String) }
     private var status: Status? {
         // The shadow rows say it already; the list's bar at the bottom shows the note after a decision instead.
         if store.shadowing || (store.flash != nil && !taskOpen) { return nil }
-        #if DEBUG
-        // Screenshots (scripts/ios-shots.sh): the server updates itself (RestartNotice), the note says so calmly.
-        if UserDefaults.standard.string(forKey: "demoRestart") != nil { return .offline(nil) }
-        #endif
-        if !store.offline, let since = store.staleSince() { return .stale(since) }
+        if store.offline { return nil }
+        if let since = store.staleSince() { return .stale(since) }
         if store.updating { return slowUpdate ? .updating : nil }
-        if store.offline { return .offline(store.staleSince()) }
         if let err = store.error { return .error(err) }
         return nil
     }
@@ -829,7 +827,6 @@ struct TaskListView: View {
                     .padding(.horizontal, 12).padding(.vertical, 6)
                     .background(Palette.surfaceStrong, in: Capsule())
                     .transition(.opacity)
-            case .offline(let since)?: OfflineNote(since: since).transition(.opacity)
             case .error(let err)?:
                 Label(err, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Palette.danger)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1329,6 +1326,8 @@ struct TaskListView: View {
                     // Two or more saved servers: the current one's name, a tap lists them all (switch, Add server…).
                     ToolbarItem(placement: .topBarLeading) { serverSwitcher }
                 }
+                // The connection capsule (ConnStatus.swift): only while something is off, left of the bar's buttons.
+                if store.connShown { ConnToolbarItem() }
                 if !onTilePage && ListFilterMenu.shown(store) {
                     // Whose chats show and how they sort, like the desktop sidebar's filter (web/SideSort.tsx).
                     ToolbarItem(placement: .topBarTrailing) { ListFilterMenu(onNewProject: { creatingProject = true }) }
@@ -2526,6 +2525,7 @@ private struct TaskListNoticeAlerts: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            // Only a refusal (403, Store.failed): being offline or any other failure is a note at the bottom instead.
             .alert(tr("Not allowed"), isPresented: hasNotice) {
                 Button("OK", role: .cancel) {}
             } message: { Text(store.notice ?? "") }

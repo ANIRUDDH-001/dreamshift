@@ -27,6 +27,7 @@ OUT="$ROOT/ios-shots"; DATA="$(mktemp -d)"; IP="${SHOTS_IP:-127.0.0.1}"; PORT="$
 # SHOTS_ONLY=preview for the pages an agent opened in the preview, and elements picked in it (Previews.swift).
 # SHOTS_ONLY=quote for a reply that quotes an earlier message, and a quote above the reply box.
 # SHOTS_ONLY=outbox for a reply that did not get through: "Not sent" with Retry and Edit (MessageOutbox).
+# SHOTS_ONLY=conn for the connection capsule in the top bar: Reconnecting, not reachable, no internet, restart, back.
 # SHOTS_ONLY=store for the raw App Store screenshots: the in-app demo (Demo.swift, DemoLive.swift), the same story as
 # Android's. Named store-*; store/compose.py frames them.
 # SHOTS_ONLY=german for the app in German (the person's setting `language`), shots named de-*.
@@ -804,8 +805,23 @@ if [ "${SHOTS_ONLY:-}" = german ]; then
   shot de-6-behavior 8 -demoSettings 1 -demoBehavior 1
   shot de-7-bot-tiles 10 -demoOpen demo-bot
   shot de-8-preview-new 10 -demoOpen demo-preview -previewSeenSince 0
+  # The connection capsule in German (the longest words): the bar picks the short text where the whole one does not fit.
+  shot de-9-conn-unreachable 8 -demoConn unreachable
+  shot de-9-conn-unreachable-chat 10 -demoOpen demo-ask -demoConn unreachable
+  shot de-9-conn-reconnecting 8 -demoConn reconnecting
   kill %1 2>/dev/null || true; exit 0
 fi
+# SHOTS_ONLY=conn: the connection capsule in the top bar (ConnStatus.swift), each state, on the list and in a chat.
+conn_shots() {
+  shot 94-conn-reconnecting 8 -demoConn reconnecting
+  shot 94-conn-unreachable 8 -demoConn unreachable
+  shot 94-conn-nointernet 8 -demoConn nointernet
+  shot 94-conn-restart 8 -demoConn restart
+  shot 94-conn-back 8 -demoConn back
+  shot 94-conn-unreachable-chat 10 -demoOpen demo-ask -demoConn unreachable
+  shot 94-conn-nointernet-chat 10 -demoOpen demo-ask -demoConn nointernet
+}
+if [ "${SHOTS_ONLY:-}" = conn ]; then conn_shots; kill %1 2>/dev/null || true; exit 0; fi
 # SHOTS_ONLY=settings: the Settings tab, Sessions, Profile, and the Settings tab in dark mode.
 if [ "${SHOTS_ONLY:-}" = settings ]; then
   shot 4b-settings 8 -demoSettings 1
@@ -999,8 +1015,10 @@ if full; then shot 84-preview-new 10 -demoOpen demo-preview -previewSeenSince 0;
 shot 93-environments-map 10 -demoSettings 1 -demoEnvironments 1
 # The list while the app cannot reach Dreamshift yet: the note says from when the list on screen is.
 shot 4f-task-list-stale 8 -demoStaleList 1
-# The server updates itself (it said so on the push stream before it stopped): the calm note instead of "Offline".
+# The server updates itself (it said so on the push stream before it stopped): the capsule says so calmly.
+# The connection capsule's states (ConnStatus.swift), on the list and in a chat.
 shot 4h-task-list-updating 8 -demoRestart 1
+conn_shots
 # Opening on an old list: shadow rows in its place until the new list is in.
 shot 4g-task-list-shadow 8 -demoShadow 1
 if full; then voice_shots; fi

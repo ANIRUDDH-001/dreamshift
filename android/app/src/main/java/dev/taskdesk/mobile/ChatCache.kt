@@ -22,6 +22,9 @@ class ChatCache(ctx: Context) {
     fun encodeTasks(list: List<TaskItem>): String = json.encodeToString(ListSerializer(TaskItem.serializer()), list)
     fun saveTasksText(text: String) = write("tasks.json", text)
     /** Who the phone acted as when the list was saved: the next start filters Mine before GET /api/me answers. */
+    /** When the saved list was written (the connection capsule's "Chats are from …"); null without one. */
+    fun tasksAt(): Long? = File(dir, "tasks.json").takeIf { it.exists() }?.lastModified()
+
     fun me(): Me? = read("me.json") { json.decodeFromString(Me.serializer(), it) }
     fun saveMe(me: Me) = write("me.json", json.encodeToString(Me.serializer(), me))
 

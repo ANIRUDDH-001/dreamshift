@@ -1310,6 +1310,8 @@ private fun ChatTopBar(
                 else IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) }
             },
             actions = {
+                // The connection capsule (ConnCapsule.kt): only while something is off; Retry is in its sheet here.
+                ConnCapsule(maxText = 120.dp, retryInBar = false)
                 setupAction?.invoke()
                 if (task != null && openPreview != null) PreviewsButton(task.effectiveLocalBrowserPages, unseen, previewApi, task.id, onOpenServer = { pv -> openPreview(pv) }) { pv -> showPreview(pv) }
                 openBrowser?.let { IconButton(onClick = it) { Icon(Glyphs.Globe, tr("Server browser")) } }
@@ -1525,7 +1527,7 @@ private fun ChatBottomBar(
         if (error != null && !(loadState == dev.taskdesk.mobile.ChatLoad.State.FAILED && error == loadError)) {
             Text(error, color = p.danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
         }
-        if (offline) OfflineLine()
+        // Offline: the connection capsule in the top bar says it (ConnCapsule.kt); no line here.
         if (unseen != null && openPreview != null) PreviewPending(unseen, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { showPreview(unseen) }
         if (task != null && (task.busy || task.status == "working") && PlanRules.shows(steps)) StepStrip(steps!!, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         cardTarget?.let { t ->

@@ -37,6 +37,11 @@ object Glyphs {
 
     val InboxTab = icon("Inbox", "M4,4V20H20V4ZM6,6V13H9L11,15H13L15,13H18V6ZM6,15V18H18V15H16L14,17H10L8,15Z")
     val Minus = icon("Minus", "M19,13H5v-2h14v2z")
+    /** wifi_off: the connection capsule's No internet (ConnCapsule.kt). */
+    val WifiOff = icon(
+        "WifiOff",
+        "M22.99,9C19.15,5.16 13.8,3.76 8.84,4.78l2.52,2.52c3.47,-0.17 6.99,1.05 9.63,3.7l2,-2zM18.99,13c-1.29,-1.29 -2.84,-2.13 -4.49,-2.56l3.53,3.53 0.96,-0.97zM2,3.05L5.07,6.1C3.6,6.82 2.22,7.78 1,9l1.99,2c1.24,-1.24 2.67,-2.16 4.2,-2.77l2.24,2.24C7.81,10.89 6.27,11.73 5,13v0.01L6.99,15c1.36,-1.36 3.14,-2.04 4.92,-2.06L18.98,20l1.27,-1.26L3.29,1.79 2,3.05zM9,17l3,3 3,-3c-1.65,-1.66 -4.34,-1.66 -6,0z",
+    )
     /** An arrow in a circle (arrow_circle_right, outlined): a handover offered to me in the task list. */
     val Handover = icon("Handover", "M2,12c0,5.52 4.48,10 10,10s10,-4.48 10,-10S17.52,2 12,2S2,6.48 2,12zM20,12c0,4.42 -3.58,8 -8,8s-8,-3.58 -8,-8s3.58,-8 8,-8S20,7.58 20,12zM12,8l-1.41,1.41L12.17,11H8v2h4.17l-1.59,1.59L12,16l4,-4L12,8z")
     /** Outlined calendar (event): the Chats screen's Scheduled tile. */

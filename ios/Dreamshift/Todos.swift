@@ -167,7 +167,7 @@ extension Store {
             await refresh()
             return true
         } catch {
-            notice = error.localizedDescription
+            failed(error)
             return false
         }
     }
@@ -179,7 +179,7 @@ extension Store {
             await refresh()
             return true
         } catch {
-            notice = error.localizedDescription
+            failed(error)
             return false
         }
     }
@@ -191,7 +191,7 @@ extension Store {
             await refresh()
             return group
         } catch {
-            notice = error.localizedDescription
+            failed(error)
             return nil
         }
     }
@@ -203,7 +203,7 @@ extension Store {
             await refresh()
             return true
         } catch {
-            notice = error.localizedDescription
+            failed(error)
             return false
         }
     }
@@ -223,7 +223,7 @@ extension Store {
             await refresh()
             return t.id
         } catch {
-            notice = error.localizedDescription
+            failed(error)
             return nil
         }
     }
@@ -233,7 +233,7 @@ extension Store {
         do {
             if let own = e.own { try await api.editTodo(own.id, ["done": done]) }
             else if let t = e.task, let i = e.index { try await api.action(t.id, "todo", body: ["index": i, "done": done]) }
-        } catch { notice = error.localizedDescription }
+        } catch { failed(error) }
         await refresh()
     }
 }
@@ -256,7 +256,7 @@ struct TodoGroupChips: View {
                     try await api.editTodoGroup(group.id, name: group.name, color: group.color)
                     await store.refresh()
                 }
-            } catch { store.notice = error.localizedDescription }
+            } catch { store.failed(error) }
         }
     }
 

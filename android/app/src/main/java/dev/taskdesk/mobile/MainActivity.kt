@@ -1404,6 +1404,9 @@ class MainActivity : ComponentActivity() {
         intent?.getStringExtra("demoLang")?.let { I18n.set(this, it) }
         // `--ez demoRestart true` (CI screenshots): the task list while the server updates itself.
         if (intent?.getBooleanExtra("demoRestart", false) == true) RestartNotice.demo = true
+        // `--es demoConn unreachable` (CI screenshots): the connection capsule in that state (reconnecting, unreachable,
+        // nointernet, restart, back; ConnState.status).
+        intent?.getStringExtra("demoConn")?.let { ConnState.demo = it }
         if (intent?.getBooleanExtra("demo", false) == true && store.pairing.value == null) store.tryDemo()
         // A connector's sign-in page is done (server googlesignin.ts / oauthcallback: taskdesk://logins?connectorLogin=…&ok=1
         // or &error=…): bringing the app back closed the in-app tab; the Connectors page says how it went.
