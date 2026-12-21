@@ -101,12 +101,14 @@ final class PhoneConnectionTests: XCTestCase {
         store.pairing = Pairing(host: "127.0.0.1", port: server.port, token: String(repeating: "c", count: 32))
         let failed = await store.deleteTodo("todo-1")
         XCTAssertFalse(failed)
-        XCTAssertNotNil(store.notice)
+        // A failure that is not a refusal (403) is a toast, never the "Not allowed" alert (ConnStatus.swift, Store.failed).
+        XCTAssertNotNil(store.flash)
+        XCTAssertNil(store.notice)
         XCTAssertNil(store.error)
         XCTAssertEqual(state.value.requests.map { $0.method }, ["DELETE"])
 
         state.withLock { $0.deleteStatus = 200 }
-        store.notice = nil
+        store.flash = nil
         let succeeded = await store.deleteTodo("todo-1")
         XCTAssertTrue(succeeded)
         XCTAssertEqual(state.value.requests.map { $0.method }, ["DELETE", "DELETE", "GET"])
