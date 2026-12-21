@@ -39,11 +39,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -61,14 +63,20 @@ import java.util.Date
  * Retry now; Retry in the capsule tries at once. The iPhone's ConnCapsule (ConnStatus.swift) is the same.
  *
  * It takes only the room the bar has left: the screen's width less the bar's other [buttons] (48 dp each) and [lead]
- * (the navigation icon and the least the title needs), so the title is never squeezed. Short of room, Retry moves
- * into the sheet, then the text gets shorter, and on the tightest bars only the icon stays.
+ * (the navigation icon and the least the title needs; with [title] its measured width), so the title is never
+ * squeezed. Short of room, Retry moves into the sheet, then the text gets shorter, and where not even the short word
+ * fits only the icon stays (never a cut word; the sheet says it whole).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConnCapsule(buttons: Int, lead: Dp = 96.dp, retryInBar: Boolean = true) {
+fun ConnCapsule(buttons: Int, lead: Dp = 96.dp, title: String? = null, retryInBar: Boolean = true) {
     val p = LocalPalette.current
-    val room = LocalConfiguration.current.screenWidthDp.dp - 20.dp - 48.dp * buttons - lead - CHROME
+    val titleWidth = title?.let { t ->
+        val measurer = rememberTextMeasurer()
+        val style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
+        with(LocalDensity.current) { measurer.measure(t, style, maxLines = 1).size.width.toDp() } + 8.dp
+    }
+    val room = LocalConfiguration.current.screenWidthDp.dp - 20.dp - 48.dp * buttons - (titleWidth ?: lead) - CHROME
     val withRetry = retryInBar && room - RETRY >= 90.dp
     val maxText = (if (withRetry) room - RETRY else room).coerceAtMost(200.dp)
     val iconOnly = maxText < 44.dp
@@ -88,8 +96,9 @@ fun ConnCapsule(buttons: Int, lead: Dp = 96.dp, retryInBar: Boolean = true) {
     var details by remember { mutableStateOf(false) }
     AnimatedVisibility(s.kind != ConnStatus.Kind.NONE, enter = fadeIn(), exit = fadeOut()) {
         val color = toneColor(s.tone, p)
-        // The whole text where it fits, else the short one (German and French run long): narrow phones take the short.
-        var level by remember(s.kind) { mutableStateOf(0) }
+        // The whole text where it fits, else the short one (German and French run long): narrow phones take the short;
+        // level 3: not even that fits, the icon alone.
+        var level by remember(s.kind, maxText) { mutableStateOf(0) }
         val sentence = line(tr(s.text), s)
         Row(
             Modifier
@@ -105,11 +114,11 @@ fun ConnCapsule(buttons: Int, lead: Dp = 96.dp, retryInBar: Boolean = true) {
         ) {
             if (s.spinner) CircularProgressIndicator(Modifier.size(10.dp), color = color, strokeWidth = 1.5.dp)
             else Icon(if (s.kind == ConnStatus.Kind.BACK) Icons.Filled.Check else if (s.kind == ConnStatus.Kind.NO_INTERNET) Glyphs.WifiOff else Icons.Filled.Warning, null, Modifier.size(12.dp), tint = color)
-            if (!iconOnly) Text(
+            if (!iconOnly && level < 3) Text(
                 when (level) { 0 -> sentence; 1 -> tr(s.short) + (s.seconds?.let { " · $it s" } ?: ""); else -> tr(s.short) },
                 color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = maxText),
-                onTextLayout = { if (level < 2 && it.hasVisualOverflow) level++ },
+                onTextLayout = { if (level < 3 && it.hasVisualOverflow) level++ },
             )
             if (s.retry && withRetry) {
                 Text("·", color = color.copy(alpha = 0.6f), fontSize = 12.sp)

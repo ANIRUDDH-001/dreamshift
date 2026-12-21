@@ -78,7 +78,10 @@ final class Store: ObservableObject {
     /// Reads in a row that got no answer (the next try waits longer each time).
     private var failedReads = 0
     /// The capsule showed an outage that has not ended yet (the next good read says "Back online").
-    private var outage = false
+    private var outage = false { didSet { if outage && !oldValue { outageSince = Date() } } }
+    /// When the outage began: one shorter than a second (a first read while the network still forms) was never
+    /// shown, so its end says nothing either.
+    private var outageSince = Date.distantPast
     /// Where agents can run (from the Mac); loaded when needed.
     @Published var places: [PlaceItem] = []
     @Published var loaded = false
@@ -1367,7 +1370,10 @@ final class Store: ObservableObject {
         if ok {
             failedReads = 0
             if nextTryAt != nil { nextTryAt = nil }
-            if outage { outage = false; recoveredAt = Date() }
+            if outage {
+                outage = false
+                if Date().timeIntervalSince(outageSince) * 1000 >= ConnStatus.reconnectingAfterMs { recoveredAt = Date() }
+            }
         } else {
             failedReads += 1
             nextTryAt = Date().addingTimeInterval(ConnStatus.retryDelay(failedReads) / 1000)

@@ -96,6 +96,10 @@ class Store(app: Application) : AndroidViewModel(app) {
     }
     /** The capsule showed an outage that has not ended yet (the next good read says "Back online", ConnStatus). */
     private var outage = false
+        set(v) { if (v && !field) outageSince = System.currentTimeMillis(); field = v }
+    /** When the outage began: one shorter than a second (a first read while the network node still starts) was never
+     *  shown, so its end says nothing either. */
+    private var outageSince = 0L
     /** Reads in a row that got no answer (the next try waits longer each time, ConnStatus.retryDelay). */
     private var failedReads = 0
     val tab = MutableStateFlow(Tab.TASKS)
@@ -2414,7 +2418,7 @@ class Store(app: Application) : AndroidViewModel(app) {
     private fun readAnswered(ok: Boolean, at: Long = System.currentTimeMillis()) {
         if (ok) {
             failedReads = 0
-            val back = outage
+            val back = outage && System.currentTimeMillis() - outageSince >= ConnStatus.RECONNECTING_AFTER_MS
             outage = false
             ConnState.update { it.copy(connectingSince = null, nextTryAt = null, listAt = at, recoveredAt = if (back) System.currentTimeMillis() else it.recoveredAt) }
         } else {

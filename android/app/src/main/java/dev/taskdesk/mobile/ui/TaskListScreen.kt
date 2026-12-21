@@ -345,7 +345,7 @@ fun TaskListScreen(
                 title = { if (servers != null) ServerSwitcher(servers) else Text(tr("Chats"), fontWeight = FontWeight.SemiBold) },
                 actions = {
                     // The connection capsule (ConnStatus.kt): only while something is off, left of the bar's buttons.
-                    ConnCapsule(buttons = if (onBrowser != null) 3 else 2)
+                    ConnCapsule(buttons = if (onBrowser != null) 3 else 2, title = if (servers != null) null else tr("Chats"))
                     IconButton(onClick = { if (searching) closeSearch() else searching = true }) {
                         Icon(if (searching) Icons.Filled.Close else Icons.Filled.Search, tr("Search chats"), tint = if (searching) p.info else p.inkMuted)
                     }
