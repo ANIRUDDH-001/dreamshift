@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,9 +43,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -97,11 +96,13 @@ fun ConnCapsule(buttons: Int, lead: Dp = 96.dp, title: String? = null, retryInBa
     AnimatedVisibility(s.kind != ConnStatus.Kind.NONE, enter = fadeIn(), exit = fadeOut()) {
         val color = toneColor(s.tone, p)
         // The whole text where it fits, else the short one (German and French run long): narrow phones take the short;
-        // past the last: not even that fits, the icon alone. Only texts that differ count (Reconnecting… has one), else
-        // the next level would show the same text, which is never laid out again.
-        var level by remember(s.kind, maxText) { mutableStateOf(0) }
+        // when not even that fits, the icon alone. Measured before it is drawn, so no frame shows a cut word.
         val sentence = line(tr(s.text), s)
-        val texts = listOf(sentence, tr(s.short) + (s.seconds?.let { " · $it s" } ?: ""), tr(s.short)).distinct()
+        val measurer = rememberTextMeasurer()
+        val textStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        val maxPx = with(LocalDensity.current) { maxText.roundToPx() }
+        val shown = if (iconOnly) null else listOf(sentence, tr(s.short) + (s.seconds?.let { " · $it s" } ?: ""), tr(s.short))
+            .firstOrNull { measurer.measure(it, textStyle, maxLines = 1).size.width <= maxPx }
         Row(
             Modifier
                 .clip(CircleShape)
@@ -120,11 +121,9 @@ fun ConnCapsule(buttons: Int, lead: Dp = 96.dp, title: String? = null, retryInBa
                 ConnStatus.Kind.RECONNECTING, ConnStatus.Kind.UPDATING, ConnStatus.Kind.RESTARTING -> Icons.Filled.Refresh
                 else -> Icons.Filled.Warning
             }, null, Modifier.size(IconSize.inline), tint = color)
-            if (!iconOnly && level < texts.size) Text(
-                texts[level],
-                color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = maxText).then(if (s.spinner) Modifier.shimmer() else Modifier),
-                onTextLayout = { if (it.hasVisualOverflow) level++ },
+            if (shown != null) Text(
+                shown, color = color, style = textStyle, maxLines = 1,
+                modifier = if (s.spinner) Modifier.shimmer() else Modifier,
             )
             if (s.retry && withRetry) {
                 Text("·", color = color.copy(alpha = 0.6f), fontSize = 12.sp)
