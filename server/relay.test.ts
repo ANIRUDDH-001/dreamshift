@@ -22,7 +22,7 @@ const FAKE = `const rl=require('readline').createInterface({input:process.stdin}
 rl.on('line',(l)=>{process.stdout.write(JSON.stringify({echo:JSON.parse(l)})+'\\n'); if(l.includes('err')) process.stderr.write('oops\\n');});
 rl.on('close',()=>{process.stdout.write('{"bye":1}\\n',()=>process.exit(3));});`;
 
-const env = { ...process.env, RELAY_CONNECT_MS: '800' };
+const env = { ...process.env, RELAY_CONNECT_MS: '800', RELAY_START_MS: '800' };
 // Which relay runs each half: the Node one, or a built Go one (native/go, RELAY_SERVE_BIN / RELAY_ATTACH_BIN), so the
 // same tests check both and their mix (a deploy can pair an old Node relay with a new Go attach, and the other way).
 const half = (bin: string | undefined) => (args: string[]): [string, string[]] => (bin ? [bin, args] : [process.execPath, [RELAY, ...args]]);
@@ -32,8 +32,8 @@ function serve(sock: string, extra: Record<string, string> = {}) {
   const p = spawn(...serveCmd(['serve', sock, '--', process.execPath, '-e', FAKE]), { stdio: 'ignore', env: { ...env, ...extra } });
   return p;
 }
-function attach(sock: string, from: number, replay?: string[]) {
-  const proc = spawn(...attachCmd(['attach', sock, String(from)]), { stdio: ['pipe', 'pipe', 'pipe'], env });
+function attach(sock: string, from: number, replay?: string[], extra: Record<string, string> = {}) {
+  const proc = spawn(...attachCmd(['attach', sock, String(from)]), { stdio: ['pipe', 'pipe', 'pipe'], env: { ...env, ...extra } });
   const errs: string[] = [];
   let stopped = 0;
   const child = new RelayChild(proc, { from, replay, onStderr: (d) => errs.push(d), stopUnit: () => stopped++ });
@@ -134,6 +134,28 @@ test('relay: an offset it no longer has, or no relay, is "gone" (exit 75)', asyn
   const c = attach(path.join(dir, 'none.sock'), 0);
   assert.equal(await exited(c.child), RELAY_GONE);
   assert.equal(c.child.gone, true, 'missing relay marks gone');
+});
+
+test('relay: an attach waits for a relay that is slow to start while its folder is there (#6924)', async () => {
+  // systemd makes the unit's RuntimeDirectory before the relay runs and removes it when the unit ends. On a server under
+  // heavy load the relay may listen only after RELAY_CONNECT_MS: the unit is alive, so the session is not gone.
+  const folder = path.join(dir, 'slow');
+  fs.mkdirSync(folder);
+  const sock = path.join(folder, 'sock');
+  const relay = spawn('sh', ['-c', 'sleep 1.5; exec "$@"', 'slow', ...serveCmd(['serve', sock, '--', process.execPath, '-e', FAKE]).flat()], { stdio: 'ignore', env });
+  const a = attach(sock, 0, undefined, { RELAY_CONNECT_MS: '200', RELAY_START_MS: '20000' });
+  const got = lines(a.child);
+  a.child.stdin.write('{"n":1}\n');
+  await until('the slow relay answers', () => got.length === 1, 10_000);
+  assert.deepEqual(got, ['{"echo":{"n":1}}']);
+  a.child.stdin.end();
+  assert.equal(await exited(a.child), 3);
+  await until('relay.exitCode !== null', () => relay.exitCode !== null, 5000);
+  // No folder: the unit has ended, so the longer wait does not apply.
+  const b = attach(path.join(dir, 'ended', 'sock'), 0, undefined, { RELAY_CONNECT_MS: '200', RELAY_START_MS: '20000' });
+  const t = Date.now();
+  assert.equal(await exited(b.child), RELAY_GONE);
+  assert.ok(Date.now() - t < 10_000, 'gone after RELAY_CONNECT_MS');
 });
 
 test('relay: what the session writes to stderr right before it exits arrives before the exit code', async () => {

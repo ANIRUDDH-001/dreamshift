@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"sync"
@@ -516,7 +517,11 @@ func handle(conn *net.UnixConn, mu *sync.Mutex, spool *Spool, cl **client, misse
 }
 
 func attach(sockPath string, from string) {
-	until := time.Now().Add(envMs("RELAY_CONNECT_MS", 15_000))
+	began := time.Now()
+	connect := envMs("RELAY_CONNECT_MS", 15_000)
+	// While the socket's folder is there (the unit's RuntimeDirectory: systemd removes it when the unit ends) the relay
+	// may still be starting on a busy server, so an attach waits this long instead.
+	start := max(connect, envMs("RELAY_START_MS", 60_000))
 	var conn *net.UnixConn
 	for {
 		c, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: sockPath, Net: "unix"})
@@ -524,7 +529,11 @@ func attach(sockPath string, from string) {
 			conn = c
 			break
 		}
-		if time.Now().After(until) {
+		limit := connect
+		if _, err := os.Stat(filepath.Dir(sockPath)); err == nil {
+			limit = start
+		}
+		if time.Since(began) > limit {
 			fmt.Fprintln(os.Stderr, "taskdesk-relay: the session is gone")
 			os.Exit(75)
 		}

@@ -24,6 +24,7 @@
 // no client for DETACHED_MS (the service never came back) gets SIGTERM.
 import net from 'node:net';
 import fs from 'node:fs';
+import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:os';
 
@@ -31,6 +32,9 @@ export const KEEP = Number(process.env.RELAY_KEEP ?? 64 * 1024 * 1024);
 const LINGER_MS = Number(process.env.RELAY_LINGER_MS ?? 10 * 60_000);
 const DETACHED_MS = Number(process.env.RELAY_DETACHED_MS ?? 30 * 60_000);
 const CONNECT_MS = Number(process.env.RELAY_CONNECT_MS ?? 15_000);
+// While the socket's folder is there (the unit's RuntimeDirectory: systemd removes it when the unit ends) the relay may
+// still be starting on a busy server, so an attach waits this long instead.
+const START_MS = Number(process.env.RELAY_START_MS ?? 60_000);
 const STDERR_KEEP = 64 * 1024;
 
 /** The child's stdout as lines with their end offsets; the oldest go once more than `keep` bytes are held. */
@@ -267,11 +271,11 @@ function serve(sockPath, argv) {
 }
 
 function attach(sockPath, from) {
-  const until = Date.now() + CONNECT_MS;
+  const began = Date.now();
   const tryConnect = () => {
     const sock = net.connect({ path: sockPath, allowHalfOpen: true });
     sock.once('error', () => {
-      if (Date.now() > until) {
+      if (Date.now() - began > (fs.existsSync(path.dirname(sockPath)) ? Math.max(START_MS, CONNECT_MS) : CONNECT_MS)) {
         process.stderr.write('taskdesk-relay: the session is gone\n');
         process.exit(75);
       }
