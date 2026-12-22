@@ -292,10 +292,13 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         model.busy = true
         defer { model.busy = false }
         let rec = "\(v.slug)/\(it.id)"
+        // The site of a use (ranking only) may fall back to the login's own host; a grant never does (grantSite).
         let fillSite = site ?? it.hosts.first
         // One unlock per sign-in: a password or code of the login this sign-in already unlocked, on the same site, within
-        // its 90 s. Passkeys (their signature says the person was verified) and text to insert always ask.
-        let granted = it.kind == "login" && mode != .text ? PwShared.grantToken(vault: v.slug, item: it.id, site: fillSite) : nil
+        // its 90 s. Only the request's own site counts: a request without a service identifier neither uses nor keeps a
+        // grant, so it always asks. Passkeys (their signature says the person was verified) and text to insert always ask.
+        let grantSite = PwShared.grantSite(site)
+        let granted = it.kind == "login" && mode != .text && grantSite != nil ? PwShared.grantToken(vault: v.slug, item: it.id, site: grantSite) : nil
         if granted == nil { PwShared.dropGrant() }
         let ctx = LAContext()
         let token: String
@@ -332,7 +335,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
                     other.slug != v.slug && PwShared.lacksUsers(other, users: knownUsers, passkeys: knownPasskeys)
                 }
                 keys[v.slug] = key
-                if fills { PwShared.keepGrant(vault: v.slug, item: it.id, site: fillSite, token: token) }
+                if fills, let grantSite { PwShared.keepGrant(vault: v.slug, item: it.id, site: grantSite, token: token) }
                 return PwShared.rememberUsers(page: page, keys: keys, all: false)
             }
             if it.kind == "passkey" {

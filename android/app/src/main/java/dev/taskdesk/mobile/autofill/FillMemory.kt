@@ -8,7 +8,7 @@ import dev.taskdesk.mobile.vault.PwRef
  * One sign-in across its pages (docs/passwords.md, "On the phone"): the login picked on a site, kept in this process
  * only (never on disk). For [REMEMBER_MS] it is ranked first on the next fill request of the same site (email page →
  * password page → code page); for [HOLD_MS] after its fingerprint the same login on the same site fills without a new
- * prompt (FillActivity, while `Passwords` still holds the vault's key). A site is a page's registrable domain
+ * prompt (FillActivity, with the grant `Passwords.unlockFill` keeps for that login and site, [grantSite]). A site is a page's registrable domain
  * ("accounts.google.com" → "google.com") or an app's package. Plain rules, tested in FillMemoryTest.
  */
 object FillMemory {
@@ -21,6 +21,9 @@ object FillMemory {
     /** A one-time code copied by a fill stays in the clipboard this long. */
     const val CLIP_MS = 90_000L
 
+    /** The clock of these times: monotonic, so a change of the phone's clock cannot stretch or cut a window. */
+    fun now(): Long = android.os.SystemClock.elapsedRealtime()
+
     /** The last fill: `unlockedAt` is the time of its fingerprint (a fill without a prompt keeps the earlier one). */
     data class Last(val site: String, val vault: String, val item: String, val filledAt: Long, val unlockedAt: Long)
 
@@ -32,6 +35,14 @@ object FillMemory {
         domain?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { d -> return PwMatch.registrableOrNull(d) ?: PwMatch.cleanHost(d) }
         return pkg?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
     }
+
+    /**
+     * The site a sign-in's fill grant is kept for (Passwords.unlockFill): [siteOf], but none for a browser without a
+     * page address (a whole browser is not one site; its next request could be any page) and none without either: such
+     * a fill asks every time.
+     */
+    fun grantSite(domain: String?, pkg: String?, browser: Boolean): String? =
+        if (domain.isNullOrBlank() && browser) null else siteOf(domain, pkg)
 
     /** True when this fill may skip the fingerprint: the same login on the same site inside [HOLD_MS] of its prompt. */
     fun canSkip(last: Last?, site: String?, vault: String, item: String, now: Long): Boolean =

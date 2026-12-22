@@ -543,7 +543,9 @@ object Passwords {
     val error = MutableStateFlow<String?>(null)
     /** The vaults open now (their keys in memory), for the page to show. */
     val open = MutableStateFlow<Set<String>>(emptySet())
-    private val keys = mutableMapOf<String, Pair<PwKeys.VaultKey, Long>>()
+    /** The open vaults' keys: the page's holds, and apart from them one sign-in's fill grant (KeyHolds). */
+    private val keys = KeyHolds<PwKeys.VaultKey>()
+    private fun clock() = android.os.SystemClock.elapsedRealtime()
     private val lock = Mutex()
     private var loaded = false
     /** Counts server switches ([reset]): a refresh that started for the server before drops its answer. */
@@ -759,16 +761,17 @@ object Passwords {
     /** Only the items that fit (the suggestions; 1Password caps mobile suggestions at 20). */
     fun matches(pkg: String?, webDomain: String?, max: Int = 20): List<PwRef> = logins(pkg, webDomain).filter { it.score > 0 }.take(max)
 
-    /** The key of an open vault, while it is held. */
+    /** The key of a vault the Passwords page opened, while it is held. Never a sign-in's fill grant ([fillKey]). */
     fun key(slug: String): PwKeys.VaultKey? {
-        val k = keys[slug] ?: return null
-        if (System.currentTimeMillis() > k.second) { keys.remove(slug); open.value = keys.keys.toSet(); return null }
-        return k.first
+        val k = keys.get(slug, clock())
+        if (k == null && slug in open.value) open.value = keys.slugs
+        return k
     }
 
     /**
      * Opens vaults with the person's approval: one prompt, then this phone's keep copy of each key. `holdMs`: how long
-     * the keys stay in memory (0: only for this call's result). Needs an activity in front (Auth.attach).
+     * the Passwords page holds the keys (0: only for this call's result). A fill never holds this way ([unlockFill]).
+     * Needs an activity in front (Auth.attach).
      */
     suspend fun unlock(slugs: List<String>, title: String, subtitle: String, holdMs: Long = HOLD_MS): Map<String, PwKeys.VaultKey> {
         val l = list.value ?: throw IllegalStateException(tr("The vaults are not loaded yet."))
@@ -785,13 +788,27 @@ object Passwords {
         }
         runCatching { rememberUsers(out) }
         if (holdMs > 0) {
-            val until = System.currentTimeMillis() + holdMs
-            // A shorter hold (a fill's 90 s) never cuts a longer one the Passwords page holds.
-            out.forEach { (s, k) -> keys[s] = k to maxOf(until, keys[s]?.second ?: 0L) }
-            open.value = keys.keys.toSet()
+            val until = clock() + holdMs
+            out.forEach { (s, k) -> keys.put(s, k, until) }
+            open.value = keys.slugs
         }
         return out
     }
+
+    /**
+     * One sign-in's approval (FillActivity): opens `slug` with the prompt and grants that one login (`item`) on that one
+     * `site` (FillMemory.siteOf) its key for FillMemory.HOLD_MS from now, never longer, so the next page of the same
+     * sign-in fills without a new prompt. The grant is not an open vault: the Passwords page, other items and other
+     * sites still ask. No site, no grant.
+     */
+    suspend fun unlockFill(slug: String, item: String, site: String?, title: String, subtitle: String): PwKeys.VaultKey {
+        val k = unlock(listOf(slug), title, subtitle, holdMs = 0).getValue(slug)
+        keys.grantFill(slug, item, site, k, clock(), dev.taskdesk.mobile.autofill.FillMemory.HOLD_MS)
+        return k
+    }
+
+    /** The fill grant's key, only for the same login on the same site inside its 90 s; else null (ask again). */
+    fun fillKey(slug: String, item: String, site: String?): PwKeys.VaultKey? = keys.fillKey(slug, item, site, clock())
 
     /**
      * Demo only: the run-time keys of the demo's vaults (DemoVaults), without a fingerprint or face, so the demo opens
@@ -811,8 +828,15 @@ object Passwords {
         return PwKeys.secrets(k, v.publicKey, item)
     }
 
-    /** Closes every open vault (leaving the page, the app going to the background). */
+    /** Closes every open vault (Lock, unpair, another server, a deleted vault): a sign-in's fill grant too. */
     fun lock() { keys.clear(); open.value = emptySet() }
+
+    /**
+     * The Passwords page went (another app came to the front, also for a moment, or the page closed): the vaults it
+     * opened close; a sign-in's fill grant keeps its own 90 s, so the next page of that sign-in still fills without a
+     * new prompt.
+     */
+    fun closePage() { keys.closePage(); open.value = keys.slugs }
 
     /**
      * A new level. More protection needs nothing from the phone; less needs the vault's key, which only this phone

@@ -23,6 +23,8 @@ struct VaultView: View {
     /// The vaults as the web lists them, the devices and the connected managers (GET /api/passwords); nil: not loaded,
     /// or a server before the phone could read it.
     @State private var overview: PwOverview?
+    /// The overview was asked for once (Your devices shows its shimmer until then, not a gap the page fills later).
+    @State private var overviewTried = false
     /// Dreamshift's own vaults, opened with this phone's sealed copy of their keys.
     @StateObject private var vaults = PwSession()
     @State private var error: String?
@@ -70,7 +72,11 @@ struct VaultView: View {
                 let available = overview?.available == true
                 let computerLogins = mac.map(ComputerLoginsRows.shows) == true
                 if available || computerLogins {
-                    PwDevicesSection(overview: available ? overview : nil, mac: computerLogins ? mac : nil, logins: logins, reload: { await load(quiet: true) })
+                    // After this phone's Set up the vaults come again (their keep copies are sealed to the new key now): AutoFill
+                    // gets them at once (PwSession.load → PwShared.save) and the phone's row stops offering Set up.
+                    PwDevicesSection(overview: available ? overview : nil, mac: computerLogins ? mac : nil, logins: logins, reload: { await load(quiet: true); await loadVaults() })
+                } else if !overviewTried {
+                    Section { SkeletonRows(count: 2, leading: .icon) } header: { Text(tr(SettingsTree.Passwords.devices)) }
                 }
                 // AutoFill in Chrome on the person's computer: its one switch (ChromeAutofill.swift).
                 if overview?.available == true, !isDemo { ChromeAutofillSection() }
@@ -79,7 +85,8 @@ struct VaultView: View {
                 }
                 if let logins { WebLoginsSections(page: logins, reload: { await load(quiet: true) }) }
                 SMSSections(requests: page.sms ?? [], reload: { await load(quiet: true) })
-                if vaults.page != nil { FillOtherAppsSection() }
+                // Made again when this phone's key is set up, so it stops saying "Set up website logins above first".
+                if vaults.page != nil { FillOtherAppsSection().id(overview?.phone == true) }
             } else if error == nil && vaults.page == nil {
                 Section { SkeletonRows(count: 4, leading: .icon, trailing: .chevron) }
             }
@@ -142,6 +149,7 @@ struct VaultView: View {
     private func loadVaults() async {
         await vaults.load(store.api)
         if let api = store.api { overview = try? await api.passwordsOverview() }
+        overviewTried = true
     }
 }
 

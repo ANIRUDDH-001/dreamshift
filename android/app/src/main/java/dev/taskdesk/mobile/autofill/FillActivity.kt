@@ -78,9 +78,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  * The one screen behind every fill from Dreamshift's vaults in another app (docs/passwords.md, "On the phone"): the
  * autofill service's suggestions and the Credential Manager's entries open it, with one login (then it asks for the
  * approval at once) or without (then the person picks one from the list, which names the app or site). A fill asks
- * for the fingerprint, face or screen lock once per sign-in: the vault's key stays in memory for 90 s, and the same
- * login on the same site (the next page of the sign-in) fills without a new prompt in that time (FillMemory). A code
- * page (only one-time code fields) offers only logins with a code and fills just the code.
+ * for the fingerprint, face or screen lock once per sign-in: that one login on that one site (the next page of the
+ * sign-in) fills without a new prompt for 90 s after the approval (Passwords.unlockFill, a grant kept apart from the
+ * open vaults, so the Passwords page and every other login still ask). A code page (only one-time code fields) offers
+ * only logins with a code and fills just the code; it shows a live code only for the login of that grant.
  */
 class FillActivity : ComponentActivity() {
     companion object {
@@ -200,9 +201,11 @@ class FillActivity : ComponentActivity() {
         if (Passwords.cacheAgeMs() >= FillMemory.FRESH_MS) Passwords.api(this)?.let { a -> withTimeoutOrNull(4_000) { runCatching { Passwords.refreshVault(this@FillActivity, a, slug) } } }
         val item = Passwords.item(slug, id) ?: throw IllegalStateException(tr("This login is gone from the vault."))
         val site = FillMemory.siteOf(domain, pkg)
-        val held = Passwords.key(slug)?.takeIf { FillMemory.canSkip(FillMemory.last, site, slug, id, System.currentTimeMillis()) }
+        // Only this sign-in's grant (the same login on the same site inside 90 s of its approval) skips the prompt.
+        val grantSite = FillMemory.grantSite(domain, pkg, PwMatch.isBrowser(pkg))
+        val held = Passwords.fillKey(slug, id, grantSite)?.takeIf { FillMemory.canSkip(FillMemory.last, site, slug, id, FillMemory.now()) }
         val title = PwMatch.displayTitle(item.title, item.urls)
-        val key = held ?: Passwords.unlock(listOf(slug), tr("Fill {title}", "title" to title), tr("into {target}", "target" to target), holdMs = FillMemory.HOLD_MS)[slug]
+        val key = held ?: Passwords.unlockFill(slug, id, grantSite, tr("Fill {title}", "title" to title), tr("into {target}", "target" to target))
         val s = Passwords.secrets(slug, item, key)
         val code = s.otp?.let { runCatching { Totp.code(it) }.getOrNull() }
         val result = Intent()
@@ -214,7 +217,8 @@ class FillActivity : ComponentActivity() {
             if (code == null) throw IllegalStateException(tr("{title} has no one-time code.", "title" to title))
             @Suppress("DEPRECATION")
             val b = Dataset.Builder(row(this, title, s.username.orEmpty(), "", false))
-            ids(OTP).orEmpty().forEach { @Suppress("DEPRECATION") b.setValue(it, AutofillValue.forText(code)) }  // i18n-ignore: annotation
+            val otp = ids(OTP).orEmpty()
+            otp.zip(Fields.codeValues(otp.size, code)).forEach { (id, v) -> @Suppress("DEPRECATION") b.setValue(id, AutofillValue.forText(v)) }  // i18n-ignore: annotation
             result.putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, b.build())
         } else {
             if (s.username.isNullOrEmpty() && s.password.isNullOrEmpty()) throw IllegalStateException(tr("{title} has no username or password.", "title" to title))
@@ -224,13 +228,13 @@ class FillActivity : ComponentActivity() {
             fun put(ids: List<AutofillId>?, v: String?) { if (v.isNullOrEmpty()) return; ids.orEmpty().forEach { @Suppress("DEPRECATION") b.setValue(it, AutofillValue.forText(v)); any = true } }  // i18n-ignore: annotation
             put(ids(USER), s.username)
             put(ids(PASS), s.password)
-            put(ids(OTP), code)
+            if (code != null) ids(OTP).orEmpty().let { otp -> otp.zip(Fields.codeValues(otp.size, code)).forEach { (id, v) -> @Suppress("DEPRECATION") b.setValue(id, AutofillValue.forText(v)); any = true } }  // i18n-ignore: annotation
             if (!any) throw IllegalStateException(tr("Nothing of {title} fits these fields.", "title" to title))
             result.putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, b.build())
         }
         if (mode != CREDENTIAL) result.putExtra(AutofillManager.EXTRA_CLIENT_STATE, Bundle().apply { putString(STATE_VAULT, slug); putString(STATE_ITEM, id) })
         // This sign-in's memory (the next page ranks it first, no new prompt in 90 s), the ranking here and on the server.
-        FillMemory.record(site, slug, id, System.currentTimeMillis(), unlocked = held == null)
+        FillMemory.record(site, slug, id, FillMemory.now(), unlocked = held == null)
         Passwords.recordUse(this, slug, id, domain ?: pkg)
         Passwords.sendUsed(this, slug, id)
         // The code also into the clipboard (a code page, or a password page of a login with 2FA), cleared after 90 s.
@@ -264,7 +268,9 @@ class FillActivity : ComponentActivity() {
         var query by remember { mutableStateOf("") }
         val list by Passwords.list.collectAsState()
         val loaded by Passwords.items.collectAsState()
-        val open by Passwords.open.collectAsState()
+        // The demo's code page: its example vaults' keys, for the live codes (never a real pairing's; see [demo]).
+        var demoKeys by remember { mutableStateOf<Map<String, dev.taskdesk.mobile.vault.PwKeys.VaultKey>>(emptyMap()) }
+        val fillSite = remember(domain, pkg) { FillMemory.grantSite(domain, pkg, PwMatch.isBrowser(pkg)) }
         fun go(slug: String, id: String) {
             busy = true; error = null
             scope.launch {
@@ -282,7 +288,7 @@ class FillActivity : ComponentActivity() {
                 // earlier page would have (no prompt in the demo), so the live codes show.
                 dev.taskdesk.mobile.Demo.lists = true
                 dev.taskdesk.mobile.Pairing.load(this@FillActivity)?.let { pr -> runCatching { Passwords.refresh(this@FillActivity, dev.taskdesk.mobile.api.Api(pr)) } }
-                if (codeOnly) runCatching { Passwords.unlock(Passwords.list.value?.vaults.orEmpty().filter { it.keep != null }.map { it.slug }, "", "", holdMs = FillMemory.HOLD_MS) }
+                if (codeOnly) runCatching { demoKeys = Passwords.unlock(Passwords.list.value?.vaults.orEmpty().filter { it.keep != null }.map { it.slug }, "", "", holdMs = 0) }
             }
             // The list: the newest copy from the server behind the cached one.
             else Passwords.api(this@FillActivity)?.let { a -> runCatching { Passwords.refresh(this@FillActivity, a) } }
@@ -290,7 +296,7 @@ class FillActivity : ComponentActivity() {
         }
         val site = remember(domain, pkg) { domain?.let { PwMatch.registrableOrNull(it) ?: it } ?: target }
         val all = remember(list, loaded, pkg, domain) {
-            val recent = FillMemory.recent(FillMemory.last, FillMemory.siteOf(domain, pkg), System.currentTimeMillis())
+            val recent = FillMemory.recent(FillMemory.last, FillMemory.siteOf(domain, pkg), FillMemory.now())
             val got = Passwords.logins(pkg, domain).filter { !codeOnly || "otp" in it.item.has }
             // The login picked on this site a moment ago (the sign-in's earlier page) first.
             FillMemory.first(got, recent?.vault, recent?.item)
@@ -345,7 +351,7 @@ class FillActivity : ComponentActivity() {
                         SectionHead(if (codeOnly) tr("One-time codes for {site}", "site" to site) else tr("Suggestions for {site}", "site" to site), top = 4)
                     }
                     items(suggested, key = { "s:" + it.vault.slug + "/" + it.item.id }) { r ->
-                        PickRow(r, codeOnly, r.vault.slug in open, loaded) { go(r.vault.slug, r.item.id) }
+                        PickRow(r, codeOnly, fillSite, demoKeys, loaded) { go(r.vault.slug, r.item.id) }
                     }
                     if (codeOnly) item(key = "ftr-code") {
                         Text(tr("Tap to fill the code."), style = MaterialTheme.typography.bodySmall, color = p.inkFaint, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
@@ -354,7 +360,7 @@ class FillActivity : ComponentActivity() {
                 if (rest.isNotEmpty()) {
                     item(key = "hdr-all") { SectionHead(if (query.isBlank()) tr("All logins") else tr("Found"), top = 8) }
                     items(rest, key = { "a:" + it.vault.slug + "/" + it.item.id }) { r ->
-                        PickRow(r, codeOnly, r.vault.slug in open, loaded) {
+                        PickRow(r, codeOnly, fillSite, demoKeys, loaded) {
                             if (r.score <= 0 && (domain != null || pkg != null)) mismatch = r else go(r.vault.slug, r.item.id)
                         }
                     }
@@ -371,10 +377,10 @@ class FillActivity : ComponentActivity() {
      * A login in the list (docs/passwords.md, the picker row of every app): its tile, line 1 the title as
      * PwMatch.displayTitle shows it (a star for a favorite), line 2 the username in the text's own color (cut in the
      * middle), line 3 the site · vault and "2FA" / "Passkey". On a code page the live code and its ring instead of the
-     * badges (once the vault is open, else dots).
+     * badges (only for the login this sign-in already approved on this site, else dots).
      */
     @Composable
-    private fun PickRow(r: PwRef, code: Boolean, unlocked: Boolean, loaded: Any?, onClick: () -> Unit) {
+    private fun PickRow(r: PwRef, code: Boolean, site: String?, demoKeys: Map<String, dev.taskdesk.mobile.vault.PwKeys.VaultKey>, loaded: Any?, onClick: () -> Unit) {
         val p = LocalPalette.current
         val title = remember(r.item.title, r.item.urls) { PwMatch.displayTitle(r.item.title, r.item.urls) }
         val passkey = remember(r.vault.slug, r.item.id, loaded) { Passwords.hasPasskey(r.vault.slug, r.item) }
@@ -397,17 +403,23 @@ class FillActivity : ComponentActivity() {
                     if (!code) FillMemory.badges(r.item, passkey).forEach { Badge(it, BadgeTone.outline, size = BadgeSize.sm) }
                 }
             }
-            if (code) LiveCode(r, unlocked)
+            if (code) LiveCode(r, site, demoKeys[r.vault.slug])
         }
     }
 
-    /** A code row's trailing part: the live code and its countdown ring once the vault is open, else dots. */
+    /**
+     * A code row's trailing part: the live code and its countdown ring only for the login of this sign-in's grant (the
+     * same login on the same site inside its 90 s, Passwords.fillKey), else dots; it turns to dots once the grant ends.
+     * Every other login stays masked until it is picked and approved. Never the Passwords page's open vaults.
+     */
     @Composable
-    private fun LiveCode(r: PwRef, unlocked: Boolean) {
+    private fun LiveCode(r: PwRef, site: String?, demoKey: dev.taskdesk.mobile.vault.PwKeys.VaultKey?) {
         val p = LocalPalette.current
-        val secret = remember(r.vault.slug, r.item.id, unlocked) { if (unlocked) runCatching { Passwords.secrets(r.vault.slug, r.item).otp }.getOrNull() else null }
         var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-        if (secret != null) LaunchedEffect(secret) { while (true) { delay(1000); now = System.currentTimeMillis() } }
+        LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
+        // Asked again every tick (it reads `now`), so the code turns to dots the moment the grant ends.
+        val key = (demoKey ?: Passwords.fillKey(r.vault.slug, r.item.id, site)).takeIf { now > 0 }
+        val secret = remember(r.vault.slug, r.item.id, key) { key?.let { k -> runCatching { Passwords.secrets(r.vault.slug, r.item, k).otp }.getOrNull() } }
         val code = secret?.let { runCatching { Totp.code(it, now) }.getOrNull() }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(code?.chunked(3)?.joinToString(" ") ?: "••• •••", style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace, color = if (code != null) p.ink else p.inkFaint)  // i18n-ignore: code dots

@@ -27,6 +27,37 @@ final class AutoFillTests: XCTestCase {
         XCTAssertEqual(PwShared.siteKey("192.168.1.1"), "192.168.1.1")
     }
 
+    /// L10: a grant is kept and used only for the request's own site. A request without a service identifier has no
+    /// grant site (never the login's own host), so a second such request, from any app, asks for Face ID again.
+    func testNoGrantWithoutTheRequestsSite() {
+        XCTAssertNil(PwShared.grantSite(nil))
+        XCTAssertNil(PwShared.grantSite(""))
+        XCTAssertNil(PwShared.grantSite("   "))
+        XCTAssertEqual(PwShared.grantSite("https://accounts.example.com/login"), "example.com")
+        XCTAssertEqual(PwShared.grantSite("accounts.google.com"), "google.com")
+        XCTAssertNil(PwShared.grant(for: nil), "a request without a site never reads a grant")
+        XCTAssertNil(PwShared.grantToken(vault: "personal", item: "i1", site: nil))
+        PwShared.keepGrant(vault: "personal", item: "i1", site: nil, token: "tdv_test")
+        XCTAssertNil(PwShared.grantToken(vault: "personal", item: "i1", site: "example.com"), "nothing was kept for a request without a site")
+        XCTAssertNil(PwShared.grantToken(vault: "personal", item: "i1", site: nil))
+    }
+
+    /// The 90 s of a fill grant run on the monotonic clock of one boot: a wall-clock change does not touch them, a
+    /// restart or a clock reading before the grant ends it, an older build's grant (no `at`) counts as gone.
+    func testGrantWindowIsMonotonic() {
+        XCTAssertTrue(PwShared.grantHolds(at: 1000, boot: "b1", now: 1000, nowBoot: "b1"))
+        XCTAssertTrue(PwShared.grantHolds(at: 1000, boot: "b1", now: 1089.9, nowBoot: "b1"))
+        XCTAssertFalse(PwShared.grantHolds(at: 1000, boot: "b1", now: 1090.1, nowBoot: "b1"))
+        XCTAssertFalse(PwShared.grantHolds(at: 1000, boot: "b1", now: 999, nowBoot: "b1"))
+        XCTAssertFalse(PwShared.grantHolds(at: 1000, boot: "b1", now: 1010, nowBoot: "b2"))
+        XCTAssertFalse(PwShared.grantHolds(at: nil, boot: "b1", now: 1010, nowBoot: "b1"))
+        XCTAssertTrue(PwShared.grantHolds(at: 5, boot: nil, now: 50, nowBoot: nil), "no boot id on this system: the monotonic age alone")
+        let a = PwShared.monotonicNow(), b = PwShared.monotonicNow()
+        XCTAssertGreaterThan(a, 0)
+        XCTAssertGreaterThanOrEqual(b, a)
+        XCTAssertEqual(PwShared.bootSession(), PwShared.bootSession())
+    }
+
     /// The row's title and site come from the item's addresses (its hosts when it has none).
     func testRowTitleAndSite() {
         XCTAssertEqual(PwShared.displayTitle(item("accounts.google.com", urls: ["https://accounts.google.com/"])), "Google")
