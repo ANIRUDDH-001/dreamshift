@@ -1,0 +1,4 @@
+/* offline-part: loaded after styles.css (main.tsx imports every file in web/css). */
+/* A page that cannot load while the saved copy shows (web/lazypage.tsx). */
+.offline-part { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 240px; padding: 32px; color: var(--ink-muted); text-align: center; }
+.offline-part b { color: var(--ink); font-weight: 600; }
