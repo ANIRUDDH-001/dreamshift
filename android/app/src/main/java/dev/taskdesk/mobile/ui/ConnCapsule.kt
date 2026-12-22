@@ -104,7 +104,6 @@ fun ConnCapsule(buttons: Int, lead: Dp = 96.dp, title: String? = null, retryInBa
         val texts = listOf(sentence, tr(s.short) + (s.seconds?.let { " · $it s" } ?: ""), tr(s.short)).distinct()
         Row(
             Modifier
-                .padding(end = 4.dp)
                 .clip(CircleShape)
                 .background(color.copy(alpha = 0.14f))
                 .clickable(role = Role.Button, onClickLabel = tr("Shows why and when it tries again")) { details = true }
@@ -150,7 +149,7 @@ fun ConnCapsule(buttons: Int, lead: Dp = 96.dp, title: String? = null, retryInBa
 }
 
 /** The capsule's own padding, icon and gap; the "· Retry" part. */
-private val CHROME = 40.dp
+private val CHROME = 36.dp
 private val RETRY = 58.dp
 
 /** "Server not reachable · next try 8 s". */
