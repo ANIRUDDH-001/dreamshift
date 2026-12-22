@@ -49,18 +49,18 @@ const NONE: ConnStatus = { kind: 'none', text: '', short: '', tone: 'muted', spi
 
 export function connStatus(i: ConnInput): ConnStatus {
   if (i.path === false) {
-    return { kind: 'noInternet', text: 'No internet', short: 'No internet', tone: 'muted', spinner: false, retry: true, seconds: null };
+    return { kind: 'noInternet', text: 'No internet', short: 'No internet', tone: 'muted', spinner: false, retry: true, seconds: null }; // i18n-ignore: a key, each app translates it
   }
   if (i.calm && (i.offline || i.connectingSince !== null)) {
     return i.calm === 'update'
-      ? { kind: 'updating', text: 'Updating your server…', short: 'Updating…', tone: 'warn', spinner: true, retry: false, seconds: null }
-      : { kind: 'restarting', text: 'Dreamshift is restarting…', short: 'Restarting…', tone: 'warn', spinner: true, retry: false, seconds: null };
+      ? { kind: 'updating', text: 'Updating your server…', short: 'Updating…', tone: 'warn', spinner: true, retry: false, seconds: null } // i18n-ignore: a key, each app translates it
+      : { kind: 'restarting', text: 'Dreamshift is restarting…', short: 'Restarting…', tone: 'warn', spinner: true, retry: false, seconds: null }; // i18n-ignore: a key, each app translates it
   }
   if (i.offline) {
     const seconds = i.nextTryAt !== null && i.nextTryAt > i.now ? Math.ceil((i.nextTryAt - i.now) / 1000) : null;
     return {
       kind: 'unreachable',
-      text: i.server ? 'Server not reachable' : 'Dreamshift not reachable',
+      text: i.server ? 'Server not reachable' : 'Dreamshift not reachable', // i18n-ignore: a key, each app translates it
       short: 'Not reachable',
       tone: 'warn',
       spinner: seconds === null,
@@ -69,10 +69,10 @@ export function connStatus(i: ConnInput): ConnStatus {
     };
   }
   if (i.connectingSince !== null && i.now - i.connectingSince >= RECONNECTING_AFTER_MS) {
-    return { kind: 'reconnecting', text: 'Reconnecting…', short: 'Reconnecting…', tone: 'warn', spinner: true, retry: false, seconds: null };
+    return { kind: 'reconnecting', text: 'Reconnecting…', short: 'Reconnecting…', tone: 'warn', spinner: true, retry: false, seconds: null }; // i18n-ignore: a key, each app translates it
   }
   if (i.recoveredAt !== null && i.now >= i.recoveredAt && i.now - i.recoveredAt < BACK_MS) {
-    return { kind: 'back', text: 'Back online', short: 'Back online', tone: 'ok', spinner: false, retry: false, seconds: null };
+    return { kind: 'back', text: 'Back online', short: 'Back online', tone: 'ok', spinner: false, retry: false, seconds: null }; // i18n-ignore: a key, each app translates it
   }
   return NONE;
 }

@@ -17,9 +17,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -114,12 +114,17 @@ fun ConnCapsule(buttons: Int, lead: Dp = 96.dp, title: String? = null, retryInBa
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (s.spinner) CircularProgressIndicator(Modifier.size(10.dp), color = color, strokeWidth = 1.5.dp)
-            else Icon(if (s.kind == ConnStatus.Kind.BACK) Icons.Filled.Check else if (s.kind == ConnStatus.Kind.NO_INTERNET) Glyphs.WifiOff else Icons.Filled.Warning, null, Modifier.size(12.dp), tint = color)
+            // Waiting shimmers (docs/ui.md: no spinners); the icon stays still.
+            Icon(when (s.kind) {
+                ConnStatus.Kind.BACK -> Icons.Filled.Check
+                ConnStatus.Kind.NO_INTERNET -> Glyphs.WifiOff
+                ConnStatus.Kind.RECONNECTING, ConnStatus.Kind.UPDATING, ConnStatus.Kind.RESTARTING -> Icons.Filled.Refresh
+                else -> Icons.Filled.Warning
+            }, null, Modifier.size(IconSize.inline), tint = color)
             if (!iconOnly && level < texts.size) Text(
                 texts[level],
                 color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = maxText),
+                modifier = Modifier.widthIn(max = maxText).then(if (s.spinner) Modifier.shimmer() else Modifier),
                 onTextLayout = { if (it.hasVisualOverflow) level++ },
             )
             if (s.retry && withRetry) {
@@ -145,7 +150,7 @@ fun ConnCapsule(buttons: Int, lead: Dp = 96.dp, title: String? = null, retryInBa
 }
 
 /** The capsule's own padding, icon and gap; the "· Retry" part. */
-private val CHROME = 36.dp
+private val CHROME = 40.dp
 private val RETRY = 58.dp
 
 /** "Server not reachable · next try 8 s". */

@@ -150,10 +150,10 @@ struct ConnCapsule: View {
         let color = Self.color(s.tone)
         let fit = Self.fit(s, room: room, retryInBar: retryInBar)
         return HStack(spacing: 5) {
-            if s.spinner { ProgressView().controlSize(.mini).tint(color) }
-            else { Image(systemName: Self.icon(s.kind)).font(.caption2.weight(.bold)) }
+            // Waiting shimmers (docs/ui.md: no spinners); the icon stays still.
+            Image(systemName: Self.icon(s.kind)).font(.caption2.weight(.bold))
             if let text = fit.text {
-                Text(text).lineLimit(1).fixedSize().font(.caption.weight(.semibold)).monospacedDigit()
+                Text(text).lineLimit(1).fixedSize().font(.caption.weight(.semibold)).monospacedDigit().shimmer(s.spinner)
             }
             if fit.retry {
                 Text("·").foregroundStyle(color.opacity(0.6))
@@ -221,6 +221,7 @@ struct ConnCapsule: View {
         switch kind {
         case .noInternet: "wifi.slash"
         case .back: "checkmark"
+        case .reconnecting, .updating, .restarting: "arrow.triangle.2.circlepath"
         default: "exclamationmark.triangle"
         }
     }
@@ -258,8 +259,7 @@ struct ConnDetails: View {
             Spacer(minLength: 0)
             if status.retry {
                 Button { store.retryNow(); dismiss() } label: { Text(tr("Retry now")).frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                    .buttonStyle(InkButtonStyle(large: true))
             }
         }
         .padding(20)
