@@ -371,6 +371,39 @@ function copyFirst({ reason, saved = false, failed = false } = {}) {
   return reason.kind === 'error' && [502, 504].includes(reason.status);
 }
 
+/** How old a kept copy may be: the page itself drops older ones (web/offlinecache.ts MAX_AGE_MS). */
+const COPY_MAX_AGE_MS = 14 * 24 * 3600_000;
+
+/**
+ * Whether offline-copy.json (`entry`) says this server's page kept a copy worth loading without a connection: the same
+ * server, and its copy not older than the page would show (`savedAt`; none yet: a live page loaded here, try it once,
+ * copyFirst's `failed` stops a try that draws nothing). Pure.
+ */
+function copyUsable(entry, serverKey, now = Date.now()) {
+  if (!entry || entry.server !== serverKey) return false;
+  if (typeof entry.savedAt !== 'number') return true;
+  return now - entry.savedAt < COPY_MAX_AGE_MS && entry.savedAt <= now + 60_000;
+}
+
+/** How often the app looks while the copy shows, and how many looks without the Dreamshift network's helper before
+ *  the start page shows instead (it says why and what to do). */
+const COPY_WATCH_MS = 15_000;
+const COPY_MESH_TRIES = 8;
+
+/**
+ * One look while the page shows its copy (main.cjs startCopyWatch): `probe` is what `${URL}/` answered ('ok', 'removed'
+ * for a device taken off the Dreamshift network, 'down'), `meshFails` the looks in a row the network's helper did not
+ * start, `okLooks` the looks in a row the server answered while the page still shows the copy. 'removed' shows that
+ * page; 'startpage' when the helper keeps failing (the start page says why and retries); 'reload' when the server
+ * answers but the page did not go live by itself; else 'stay' (the page reconnects by itself). Pure.
+ */
+function copyWatchStep({ probe, meshFails = 0, okLooks = 0 }) {
+  if (probe === 'removed') return 'removed';
+  if (meshFails >= COPY_MESH_TRIES) return 'startpage';
+  if (probe === 'ok' && okLooks >= 2) return 'reload';
+  return 'stay';
+}
+
 /**
  * The origin to treat as a secure context, so the page's service worker (its files for a start without a connection)
  * may run there: only a plain-http server on the tailnet (a 100.64.0.0/10 address, a *.ts.net name, Tailscale's IPv6
@@ -394,4 +427,4 @@ function trustedInsecureOrigin(url) {
   return tailnetV4 || tailnetName || tailnetV6 ? u.origin : null;
 }
 
-module.exports = { copyFirst, trustedInsecureOrigin, START_WATCH_MS, watchesStart, MESH_WAIT_MS, DRAW_MS, LIVE_MS, WATCH_MS, loadTimeout, afterLoad, wantsNetCheck, mayRetry, RETRY_URL, SERVER_URL, CHANGE_URL, SETUP_URL, DEMO_URL, DEMO_LEAVE_URL, pageAction, backoff, isLocal, reasonOf, pageState, offlinePage };
+module.exports = { copyFirst, copyUsable, copyWatchStep, COPY_WATCH_MS, COPY_MESH_TRIES, COPY_MAX_AGE_MS, trustedInsecureOrigin, START_WATCH_MS, watchesStart, MESH_WAIT_MS, DRAW_MS, LIVE_MS, WATCH_MS, loadTimeout, afterLoad, wantsNetCheck, mayRetry, RETRY_URL, SERVER_URL, CHANGE_URL, SETUP_URL, DEMO_URL, DEMO_LEAVE_URL, pageAction, backoff, isLocal, reasonOf, pageState, offlinePage };

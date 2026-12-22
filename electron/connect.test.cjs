@@ -216,7 +216,7 @@ test('the start page recovers after a service swap, even after a manual retry (#
         },
         checkServiceVersion: async () => {},
         // No saved copy of the page here (the copy's own cases are copyFirst's).
-        checkCopyOwner: async () => {}, copySaved: () => false, showCopy: async () => false, copyFailed: false, copyLoad: false,
+        checkCopyOwner: async () => {}, copySaved: () => false, noteCopySaved: () => {}, showCopy: async () => false, copyFailed: false, copyLoad: false,
         setTimeout: (fn) => (timers.add(fn), fn), clearTimeout: (fn) => timers.delete(fn),
         setInterval: (fn) => (watchers.add(fn), fn), clearInterval: (fn) => watchers.delete(fn),
       });
@@ -405,4 +405,23 @@ test('only a plain-http server on the tailnet counts as a secure context; everyt
   assert.equal(c.trustedInsecureOrigin('http://127.0.0.1:41234'), null);
   // Outside the tailnet: a LAN, the internet, a look-alike name.
   for (const u of ['http://192.0.2.10:5270', 'http://100.63.0.1', 'http://100.128.0.1', 'http://box.example.com', 'http://ts.net.example.com', 'http://evil-ts.net', 'not a url', '']) assert.equal(c.trustedInsecureOrigin(u), null, u); // private-scan: allow range boundaries, not real hosts
+});
+
+test('the copy is tried only for the server that kept it, and not once it is older than the page would show', () => {
+  const now = Date.UTC(2026, 11, 22);
+  assert.equal(c.copyUsable({ server: 'a', origin: 'o', savedAt: now - 3600_000 }, 'a', now), true);
+  assert.equal(c.copyUsable({ server: 'a', origin: 'o', savedAt: null }, 'a', now), true); // a live load, no mark yet
+  assert.equal(c.copyUsable({ server: 'b', origin: 'o', savedAt: now }, 'a', now), false);
+  assert.equal(c.copyUsable({ server: 'a', origin: 'o', savedAt: now - c.COPY_MAX_AGE_MS - 1 }, 'a', now), false); // readCopy drops it: a bare page
+  assert.equal(c.copyUsable({ server: 'a', origin: 'o', savedAt: now + 3600_000 }, 'a', now), false);
+  assert.equal(c.copyUsable(null, 'a', now), false);
+});
+
+test('while the copy shows: the removed page, the start page after the helper kept failing, a load once the server answers', () => {
+  assert.equal(c.copyWatchStep({ probe: 'removed' }), 'removed');
+  assert.equal(c.copyWatchStep({ probe: 'down', meshFails: c.COPY_MESH_TRIES }), 'startpage');
+  assert.equal(c.copyWatchStep({ probe: 'down', meshFails: c.COPY_MESH_TRIES - 1 }), 'stay');
+  assert.equal(c.copyWatchStep({ probe: 'ok', okLooks: 1 }), 'stay'); // the page reconnects by itself first
+  assert.equal(c.copyWatchStep({ probe: 'ok', okLooks: 2 }), 'reload');
+  assert.equal(c.copyWatchStep({ probe: 'down' }), 'stay');
 });

@@ -258,13 +258,50 @@ export function createSaver(opts: {
   };
 }
 
-/** What the start does when its first reads of /api/me and the list did not bring them. */
+/**
+ * What the start does when its first reads of /api/me and the list did not bring them. `timedOut`: BOOT_WAIT_MS passed;
+ * it counts only while a read has not ended at all (a server that does not answer). Reads that ended with an answer
+ * that is not the app's (a page that is not JSON, a 404) leave the app as before.
+ */
 export function bootPlan(status: { me?: number | 'net'; tasks?: number | 'net' }, timedOut: boolean): 'copy' | 'clear' | 'none' {
   const all = [status.me, status.tasks];
   // Signed out (an auth proxy, a hosted account): the copy goes, it is nobody's to see now.
   if (all.some((s) => s === 401 || s === 403)) return 'clear';
   if (all.some((s) => s === 'net' || (typeof s === 'number' && s >= 500))) return 'copy';
-  return timedOut ? 'copy' : 'none';
+  return timedOut && all.some((s) => s === undefined) ? 'copy' : 'none';
+}
+
+/**
+ * Whether the saver may keep what the app shows now: live (connected, not the copy itself) and both who I am and the
+ * list came live since the last (re)connect. Right after a reconnect the app still shows the copy's list until the
+ * first live load lands: that is never written back with a fresh time.
+ */
+export function mayKeepCopy(s: { connected: boolean; showingCopy: boolean; loaded: boolean; me: unknown; liveMe: boolean; liveTasks: boolean }): boolean {
+  return s.connected && !s.showingCopy && s.loaded && !!s.me && s.liveMe && s.liveTasks;
+}
+
+/** Whether the app shows its saved copy right now (<html data-offline-copy>, set by App). */
+export const offlineCopyShown = () => typeof document !== 'undefined' && document.documentElement.dataset.offlineCopy === '1';
+
+/**
+ * Whether a page the service worker served from its copy is an older build than the server's (`/api/build`, a hash of
+ * index.html): then it loads once more, once live, so nobody keeps working on an old build. `tried`: it reloaded for
+ * this build already (sessionStorage), never a loop.
+ */
+export function staleCopyBuild(copyBuild: string | null | undefined, liveBuild: string | null | undefined, tried: boolean): boolean {
+  return !!copyBuild && !!liveBuild && liveBuild !== '0' && copyBuild !== liveBuild && !tried;
+}
+
+/**
+ * The list after the first live load that followed a start from the copy: tasks only the copy had (deleted, moved to
+ * the archive or no longer shown meanwhile) go, so nothing of the copy stays behind the live list. Tasks the live list
+ * has, and tasks that came live since (not in the copy), stay.
+ */
+export function dropCopyOnly<T extends { id: string }>(list: T[], loaded: readonly { id: string }[], copyIds: ReadonlySet<string>): T[] {
+  if (!copyIds.size) return list;
+  const live = new Set(loaded.map((t) => t.id));
+  const out = list.filter((t) => live.has(t.id) || !copyIds.has(t.id));
+  return out.length === list.length ? list : out;
 }
 
 /** The copy's time as the status bar says it: "17:17" today, else "Mon 17:17" within a week, else the date. */

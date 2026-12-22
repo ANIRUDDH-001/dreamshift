@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ChatEvent, Task } from './api.ts';
 import type { Me } from './team.ts';
-import { bootPlan, COPY_VERSION, copyTime, createSaver, FIRST_WRITE_MS, MAX_AGE_MS, MAX_CHATS, MAX_EVENTS, readCopy, slimMe, touchChat, WRITE_EVERY_MS, type KV } from './offlinecache.ts';
+import { bootPlan, COPY_VERSION, copyTime, createSaver, dropCopyOnly, mayKeepCopy, staleCopyBuild, FIRST_WRITE_MS, MAX_AGE_MS, MAX_CHATS, MAX_EVENTS, readCopy, slimMe, touchChat, WRITE_EVERY_MS, type KV } from './offlinecache.ts';
 
 function memKV() {
   const m = new Map<string, unknown>();
@@ -214,6 +214,36 @@ test('the start shows the copy only when the server is away, and clears it when 
   // The server answered (an old one without the route, a page that is not JSON): the app as before.
   assert.equal(bootPlan({ me: 404, tasks: 200 }, false), 'none');
   assert.equal(bootPlan({ me: 200, tasks: 200 }, false), 'none');
+  // Both answered 200 (also a page that is not JSON) before the wait ran out: the wait never turns it into the copy.
+  assert.equal(bootPlan({ me: 200, tasks: 200 }, true), 'none');
+  assert.equal(bootPlan({ me: 200 }, true), 'copy');
+});
+
+test('right after a reconnect the copy is not written back with a fresh time until both live loads landed', () => {
+  const live = { connected: true, showingCopy: false, loaded: true, me: { person: null }, liveMe: true, liveTasks: true };
+  assert.equal(mayKeepCopy(live), true);
+  assert.equal(mayKeepCopy({ ...live, liveTasks: false }), false); // the list shown is still the copy's
+  assert.equal(mayKeepCopy({ ...live, liveMe: false }), false);
+  assert.equal(mayKeepCopy({ ...live, showingCopy: true }), false);
+  assert.equal(mayKeepCopy({ ...live, connected: false }), false);
+  assert.equal(mayKeepCopy({ ...live, me: null }), false);
+});
+
+test('a page from the copy of an older build reloads once, live, for the server\'s build', () => {
+  assert.equal(staleCopyBuild('aaaa', 'bbbb', false), true);
+  assert.equal(staleCopyBuild('aaaa', 'bbbb', true), false); // reloaded for it already: never a loop
+  assert.equal(staleCopyBuild('aaaa', 'aaaa', false), false);
+  assert.equal(staleCopyBuild(null, 'bbbb', false), false); // a page from the network
+  assert.equal(staleCopyBuild('aaaa', '0', false), false); // the server has no build yet
+  assert.equal(staleCopyBuild('aaaa', null, false), false);
+});
+
+test('the first live load drops the tasks only the copy had, also archived ones and another person\'s', () => {
+  const list = [{ id: 'a' }, { id: 'gone' }, { id: 'new' }];
+  const out = dropCopyOnly(list, [{ id: 'a' }], new Set(['a', 'gone']));
+  assert.deepEqual(out.map((t) => t.id), ['a', 'new']);
+  assert.equal(dropCopyOnly(list, [], new Set()), list);
+  assert.equal(dropCopyOnly(list, list, new Set(['a'])), list);
 });
 
 test('the copy time: the time today, the weekday within a week, else the date', () => {

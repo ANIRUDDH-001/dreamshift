@@ -81,7 +81,7 @@ import { Dividers, resetWidths } from "./Dividers.tsx";
 import { SLASH_RUN, type SlashRunDetail } from "./SlashMenu.tsx";
 import type { BotStats, ChatSummary, Link, MacPage, Place, RemindFrom, SecretsNeeds, Sidebar, SystemStatus, WhatsAppSummary } from "./api.ts";
 import { abortStaleReads, NO_ANSWER_EVENT, nowLine, setViewOnly } from "./api.ts";
-import { BOOT_WAIT_MS, bootPlan, personOf, copyPossible, copyTime, createSaver, indexedKV, readCopy, shellReady, WRITE_EVERY_MS, type Saver } from "./offlinecache.ts";
+import { BOOT_WAIT_MS, bootPlan, dropCopyOnly, mayKeepCopy, personOf, staleCopyBuild, copyPossible, copyTime, createSaver, indexedKV, readCopy, shellReady, WRITE_EVERY_MS, type Saver } from "./offlinecache.ts";
 import { check as checkProbe, CHECK_MS as PROBE_CHECK_MS, fresh as freshProbe, pinged, received as receivedProbe } from "./liveprobe.ts";
 import { remindAtOf, whenText } from "./when.ts";
 import { archiveKey, botAway, fixedBotListed, needsYou, needsYouShown, quietAway, viewFor, viewOf, type View } from "./view.ts";
@@ -385,6 +385,8 @@ function ChatLogo({ id }: { id: "whatsapp" | "telegram" | "slack" | "discord" | 
 
 /** The project of Dreamshift's fixed Bots in the sidebar's Bots view (an id, kept in English like All Bots' group). */
 const PERSONAL_PROJECT = "Personal"; // i18n-ignore: an id, shown with tr()
+/** The build a page served from the offline copy reloaded for (once per build, offlinecache.ts staleCopyBuild). */
+const COPY_RELOAD_KEY = "dreamshift-copy-reload";
 
 declare global {
   interface Window {
@@ -1036,6 +1038,15 @@ export function App() {
   // must not leave the app in single-user mode (no Mine / Everyone, no owners) until the next app restart.
   const [me, setMeState] = useState<Me | null>(null);
   const meRef = useRef<Me | null>(null);
+  // What came live since the last (re)connect: who I am and the list. Only then the saver keeps a copy
+  // (offlinecache.ts), never the copy shown without a connection itself, nor a list that has not been loaded again yet.
+  const liveRef = useRef({ me: false, tasks: false });
+  const [liveData, setLiveData] = useState(0);
+  const noteLive = useCallback((what: "me" | "tasks") => {
+    if (liveRef.current[what]) return;
+    liveRef.current = { ...liveRef.current, [what]: true };
+    setLiveData((n) => n + 1);
+  }, []);
   const loadMe = useCallback((first?: Window["dreamshiftFirstList"]) => {
     let tries = 0;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -1052,12 +1063,14 @@ export function App() {
           meRef.current = m;
           setMe(m);
           setMeState(m);
+          noteLive("me");
           // Wait for the Mine filter. The first connect stops this load before revalidating, so a
           // late boot response can never undo a live delete or overwrite a newer list.
           if (first) first.tasks.then((list) => {
             if (stopped || !Array.isArray(list)) return;
             setTasks((live) => mergeLoaded(live, list, first.at, false));
             setLoaded(true);
+            noteLive("tasks");
           });
         })
         .catch(() => {
@@ -1091,26 +1104,35 @@ export function App() {
   // data-offline-copy>, electron/connect.cjs afterLoad). The live connection replaces it all once it opens.
   const [copyAt, setCopyAt] = useState<number | null>(null);
   const loadedNowRef = useRef(false);
+  // The tasks of the copy shown at start: the first live load drops those it does not have (dropCopyOnly).
+  const copyIdsRef = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
     if (!boot || !copyPossible(inDemo())) return;
     const kv = indexedKV();
     if (!kv) return;
     let over = false;
-    const decide = (timedOut: boolean, liveMe?: unknown) => {
+    // The first /api/me, once it ended (an object when it brought who I am).
+    let bootMe: unknown = null;
+    void boot.me.then((m) => (bootMe = m));
+    const decide = (timedOut: boolean) => {
       if (over) return;
+      over = true;
       const plan = bootPlan(boot.status ?? {}, timedOut);
       if (plan === "none") return;
-      over = true;
       if (plan === "clear") return void kv.clear().catch(() => {});
       void readCopy(kv).then((copy) => {
         if (!copy || loadedNowRef.current || document.documentElement.dataset.live === "1") return;
-        // The service named someone else than the copy's person: never shown to them.
-        if (liveMe && typeof liveMe === "object" && personOf(liveMe as Me) !== personOf(copy.me)) return;
+        // The service named someone else than the copy's person: never shown to them. A live answer of who I am stays.
+        const liveMe = liveRef.current.me ? meRef.current : bootMe && typeof bootMe === "object" ? (bootMe as Me) : null;
+        if (liveMe && personOf(liveMe) !== personOf(copy.me)) return;
         for (const [id, events] of copy.chats) if (!hasChat(id)) storeChat(id, events);
-        const m = copy.me as Me;
-        meRef.current = m;
-        setMe(m);
-        setMeState(m);
+        if (!liveRef.current.me) {
+          const m = copy.me as Me;
+          meRef.current = m;
+          setMe(m);
+          setMeState(m);
+        }
+        copyIdsRef.current = new Set(copy.tasks.map((t) => t.id));
         setTasks((live) => (live.length ? live : copy.tasks));
         setLoaded(true);
         setCopyAt(copy.savedAt);
@@ -1121,7 +1143,7 @@ export function App() {
     };
     void Promise.all([boot.me, boot.tasks]).then(([m, t]) => {
       if (m && Array.isArray(t)) over = true;
-      else decide(false, m);
+      else decide(false);
     });
     const timer = setTimeout(() => decide(true), BOOT_WAIT_MS);
     return () => {
@@ -1424,7 +1446,8 @@ export function App() {
       chatOf: storedChat,
       // The desktop app may load this page again without a connection once the copy and the app's files are kept.
       onSaved: () => {
-        if (shellReady()) document.documentElement.dataset.offlineSaved = "1";
+        // The time of the copy: the desktop app does not try a copy that is too old (electron/main.cjs copySaved).
+        if (shellReady()) document.documentElement.dataset.offlineSaved = String(Date.now());
       },
     });
     saverRef.current = s;
@@ -1434,14 +1457,14 @@ export function App() {
     };
   }, []);
   useEffect(() => {
-    if (connected && copyAt === null && me && loaded) saverRef.current?.list(me, serverTasks);
-  }, [connected, copyAt, me, loaded, serverTasks]);
+    if (me && mayKeepCopy({ connected, showingCopy: copyAt !== null, loaded, me, liveMe: liveRef.current.me, liveTasks: liveRef.current.tasks })) saverRef.current?.list(me, serverTasks);
+  }, [connected, copyAt, me, loaded, serverTasks, liveData]);
   useEffect(() => {
     if (selected) saverRef.current?.opened(selected);
   }, [selected]);
   useEffect(() => {
     if (!connected || copyAt !== null) return;
-    const t = setInterval(() => saverRef.current?.poke(), WRITE_EVERY_MS);
+    const t = setInterval(() => liveRef.current.me && liveRef.current.tasks && saverRef.current?.poke(), WRITE_EVERY_MS);
     return () => clearInterval(t);
   }, [connected, copyAt]);
   // Lost the service: since when, the next try and its number (the banner); null while connected.
@@ -2829,6 +2852,23 @@ export function App() {
       api
         .build()
         .then(({ build }) => {
+          // A page the service worker served from its copy (offlinecache.ts) is maybe an older build: once the server
+          // answers, the server's build loads, once (not as the baseline the reload below waits for).
+          const copyBuild = document.querySelector<HTMLMetaElement>('meta[name="dreamshift-copy-build"]')?.content;
+          const tried = (() => {
+            try {
+              return sessionStorage.getItem(COPY_RELOAD_KEY) === build;
+            } catch {
+              return true;
+            }
+          })();
+          if (first === null && staleCopyBuild(copyBuild, build, tried)) {
+            try {
+              sessionStorage.setItem(COPY_RELOAD_KEY, build);
+            } catch {}
+            location.reload();
+            return;
+          }
           if (first === null) first = build;
           else if (build !== first && !ready) {
             ready = true;
@@ -2846,11 +2886,14 @@ export function App() {
     const away = () => setTimeout(tryReload, 500);
     check();
     const t = setInterval(check, 15_000);
+    // Back from a start without a connection: look at once (a page from the copy may be an older build).
+    window.addEventListener("taskdesk:connected", check);
     for (const ev of ["keydown", "pointerdown", "pointermove", "wheel"]) window.addEventListener(ev, touch, { passive: true });
     document.addEventListener("visibilitychange", away);
     window.addEventListener("blur", away);
     return () => {
       clearInterval(t);
+      window.removeEventListener("taskdesk:connected", check);
       if (tick) clearInterval(tick);
       for (const ev of ["keydown", "pointerdown", "pointermove", "wheel"]) window.removeEventListener(ev, touch);
       document.removeEventListener("visibilitychange", away);
@@ -2936,8 +2979,12 @@ export function App() {
         .tasks()
         .then((t) => {
           loadTry = 0;
-          setTasks((live) => mergeLoaded(live, t, askedAt, false));
+          // After a start from the copy: what only the copy had goes with this first live list.
+          const copyIds = copyIdsRef.current;
+          copyIdsRef.current = new Set();
+          setTasks((live) => dropCopyOnly(mergeLoaded(live, t, askedAt, false), t, copyIds));
           setLoaded(true);
+          noteLive("tasks");
         })
         .catch(() => {
           if (closed || ws.readyState !== WebSocket.OPEN) return; // the next connect loads again
@@ -2965,6 +3012,8 @@ export function App() {
         setReconnect(null);
         setViewOnly(false);
         document.body.classList.remove("view-only");
+        // Nothing counts as live until the loads below land again (the saver waits for them).
+        liveRef.current = { me: false, tasks: false };
         // Live again: the copy shown without a connection is replaced by the loads below.
         if (document.documentElement.dataset.offlineCopy) {
           delete document.documentElement.dataset.offlineCopy;

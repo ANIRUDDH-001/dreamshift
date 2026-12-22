@@ -80,8 +80,25 @@ async function currentAssets() {
   return build ? caches.open(cacheName(build)) : null;
 }
 
+/** The kept page as it is served without a connection: marked with its build (the same hash as the server's
+ *  /api/build: the first 16 hex digits of SHA-256 of index.html), so the app, once live again, loads the server's
+ *  build if it is a newer one (web/offlinecache.ts staleCopyBuild). Pure. */
+function markCopy(html, build) {
+  const meta = `<meta name="dreamshift-copy-build" content="${String(build).replace(/[^0-9a-f]/g, '')}">`;
+  return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + meta) : meta + html;
+}
+
+async function servedCopy() {
+  const kept = await caches.match('/', { cacheName: SHELL });
+  if (!kept) return null;
+  const bytes = await kept.arrayBuffer();
+  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+  const html = markCopy(new TextDecoder().decode(bytes), hash);
+  return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
 async function shell(e) {
-  const kept = () => caches.match('/', { cacheName: SHELL });
+  const kept = servedCopy;
   let res;
   try {
     res = await fetch(e.request);

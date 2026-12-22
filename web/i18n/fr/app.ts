@@ -599,6 +599,8 @@ export const FR_APP: Record<string, string> = {
   "Network checks": "Vérifications réseau",
   "View only": "Lecture seule",
   "Chats are from {time}": "Discussions enregistrées\u00a0: {time}",
+  "Not available offline": "Indisponible hors ligne",
+  "This page opens once Dreamshift is connected again.": "Cette page s’ouvrira dès que Dreamshift sera de nouveau connecté.",
   "Updating your server…": "Mise à jour de votre serveur…",
   "Dreamshift is restarting…": "Dreamshift redémarre…",
   "It is back in a moment; nothing is lost.": "Il revient dans un instant ; rien n’est perdu.",

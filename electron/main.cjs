@@ -1678,6 +1678,7 @@ async function load() {
     showingOffline = false;
     copyFailed = false;
     copyLoad = false;
+    noteCopySaved();
     void checkServiceVersion();
   } catch (err) {
     if (removed || err?.removed) {
@@ -1725,11 +1726,15 @@ function readCopyFile() {
     return null;
   }
 }
-const copySaved = () => readCopyFile()?.server === SERVER_KEY;
-function noteCopySaved() {
-  if (copySaved()) return;
+const copySaved = () => connect.copyUsable(readCopyFile(), SERVER_KEY);
+/** A live load of this server's page (`savedAt` undefined), or the page's mark of the copy it kept (its time). */
+function noteCopySaved(savedAt) {
+  const was = readCopyFile();
+  const same = was?.server === SERVER_KEY;
+  const at = typeof savedAt === 'number' && savedAt > 0 ? savedAt : same && typeof was.savedAt === 'number' ? was.savedAt : null;
+  if (same && was.savedAt === at) return;
   try {
-    fs.writeFileSync(COPY_FILE, `${JSON.stringify({ server: SERVER_KEY, origin: pageOrigin(URL) })}\n`, { mode: 0o600 });
+    fs.writeFileSync(COPY_FILE, `${JSON.stringify({ server: SERVER_KEY, origin: pageOrigin(URL), savedAt: at })}\n`, { mode: 0o600 });
   } catch (err) {
     console.log('[copy]', err.message);
   }
@@ -1765,34 +1770,61 @@ async function showCopy() {
   showingOffline = false;
   return true;
 }
-// A live page keeps its copy a few seconds after it reached the server: look a few times whether it did.
+// A live page keeps its copy a second after it reached the server and then as it changes: the app notes the copy's
+// time every half minute while the server's page shows (offline-copy.json savedAt), so an old copy is never tried.
 let savedWatch = null;
 function watchSaved() {
   clearInterval(savedWatch);
-  if (copySaved()) return;
-  let tries = 0;
   savedWatch = setInterval(async () => {
-    const saved = win && sameOrigin(win.webContents.getURL()) && (await win.webContents.executeJavaScript(`document.documentElement.dataset.offlineSaved === '1'`).catch(() => false));
-    if (saved) noteCopySaved();
-    if (saved || ++tries >= 20) {
-      clearInterval(savedWatch);
-      savedWatch = null;
-    }
-  }, 15_000);
+    if (!win || !sameOrigin(win.webContents.getURL())) return;
+    const saved = Number(await win.webContents.executeJavaScript(`document.documentElement.dataset.offlineSaved || 0`).catch(() => 0)) || 0;
+    if (saved) noteCopySaved(saved);
+  }, 30_000);
 }
-// While the copy shows: keep the Dreamshift network's helper starting, so the page's own reconnect finds its proxy.
-function startCopyWatch() {
+// While the copy shows, the app keeps looking (connect.copyWatchStep): it keeps the Dreamshift network's helper
+// starting (the page's own reconnect needs its proxy), shows the removed page for a device taken off the network, the
+// start page when the helper keeps failing, and loads the page again when the server answers but the page stayed on
+// its copy.
+function stopCopyWatch() {
   clearInterval(copyWatch);
+  copyWatch = null;
+}
+function startCopyWatch() {
+  stopCopyWatch();
+  let meshFails = 0;
+  let okLooks = 0;
+  let busy = false;
   copyWatch = setInterval(async () => {
-    const still = win && sameOrigin(win.webContents.getURL()) && (await win.webContents.executeJavaScript(`document.documentElement.dataset.offlineCopy === '1'`).catch(() => false));
-    if (!still) {
-      clearInterval(copyWatch);
-      copyWatch = null;
+    if (busy) return;
+    busy = true;
+    try {
+      const still = win && sameOrigin(win.webContents.getURL()) && (await win.webContents.executeJavaScript(`document.documentElement.dataset.offlineCopy === '1'`).catch(() => false));
+      if (!still || loading || retryTimer) {
+        stopCopyWatch();
+        if (!still) copyLoad = false;
+        return;
+      }
+      if (MESH && !meshNode) await withTimeout(ensureMesh(), connect.MESH_WAIT_MS).catch(() => {});
+      meshFails = MESH && !meshNode ? meshFails + 1 : 0;
+      let probe = 'down';
+      try {
+        const res = await fetch(`${URL}/`, { headers: meshHeaders(), cache: 'no-store', signal: AbortSignal.timeout(PROBE_MS) });
+        if (res.status === 502 && MESH && res.headers.get('x-taskdesk-net-error') === 'removed') probe = 'removed';
+        else if (res.ok) probe = 'ok';
+      } catch {}
+      okLooks = probe === 'ok' ? okLooks + 1 : 0;
+      const step = connect.copyWatchStep({ probe, meshFails, okLooks });
+      if (step === 'stay' || !win) return;
+      stopCopyWatch();
       copyLoad = false;
-      return;
+      console.log(`[copy] ${step}`);
+      if (step === 'removed') showOffline(connect.pageState({ url: URL, reason: { kind: 'removed' }, mac: MAC, mesh: MESH }));
+      else if (step === 'reload') void load();
+      else scheduleRetry(connect.reasonOf({ url: URL, online: net.isOnline(), mesh: !!MESH }));
+    } finally {
+      busy = false;
     }
-    if (MESH && !meshNode) void ensureMesh().catch(() => {});
-  }, 15_000);
+  }, connect.COPY_WATCH_MS);
 }
 
 /**
@@ -1975,7 +2007,7 @@ function createWindow() {
 // After each load of the server's page: did it draw, and did it reach the server? (connect.afterLoad decides.)
 // web/App.tsx marks <html data-live> once its live connection opened.
 // <html data-offline-copy>: it shows its saved copy without a connection; data-offline-saved: it kept one (offlinecache.ts).
-const PAGE_STATE_JS = `({ drawn: document.getElementById('root')?.childElementCount || 0, live: document.documentElement.dataset.live === '1', copy: document.documentElement.dataset.offlineCopy === '1', saved: document.documentElement.dataset.offlineSaved === '1' })`;
+const PAGE_STATE_JS = `({ drawn: document.getElementById('root')?.childElementCount || 0, live: document.documentElement.dataset.live === '1', copy: document.documentElement.dataset.offlineCopy === '1', saved: Number(document.documentElement.dataset.offlineSaved) || 0 })`;
 let pageWatch = null;
 function stopPageWatch() {
   clearInterval(pageWatch);
@@ -1994,7 +2026,7 @@ function watchPage() {
     const state = await win.webContents.executeJavaScript(PAGE_STATE_JS).catch(() => null);
     asking = false;
     if (!pageWatch || !win) return;
-    if (state?.saved) noteCopySaved();
+    if (state?.saved) noteCopySaved(state.saved);
     const plan = connect.afterLoad({ ...(state || {}), elapsed: Date.now() - since });
     if (plan === 'wait') return;
     stopPageWatch();

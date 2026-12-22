@@ -1304,6 +1304,9 @@ body.has-netbar .app { height: calc(100% - var(--netbar-h)); }
   .netbar.has-copy .netbar-sub { padding-left: 0; border-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .netbar, .netbar-dot::after { animation: none; } }
+/* A page that cannot load while the saved copy shows (web/lazypage.tsx). */
+.offline-part { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 240px; padding: 32px; color: var(--ink-muted); text-align: center; }
+.offline-part b { color: var(--ink); font-weight: 600; }
 .sys-off { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; margin: 0 14px 6px; font-size: var(--fs-2xs); color: var(--ink-faint); }
 
 /* The chat: one column, one stream. */

@@ -9,7 +9,7 @@ const listeners = new Map<string, unknown>();
 const ctx = createContext({ URL, self: { addEventListener: (type: string, fn: unknown) => listeners.set(type, fn), location: { origin: 'https://box.example.com' } } });
 runInContext(source, ctx);
 type Fn = (...a: unknown[]) => unknown;
-const sw = ctx as unknown as { routeOf: Fn; useCopyFor: Fn; buildOf: Fn; assetsOf: Fn };
+const sw = ctx as unknown as { routeOf: Fn; useCopyFor: Fn; buildOf: Fn; assetsOf: Fn; markCopy: Fn };
 const O = 'https://box.example.com';
 const route = (url: string, mode = 'cors', method = 'GET') => sw.routeOf(method, url, mode, O);
 
@@ -66,6 +66,18 @@ test('a page names its files under /assets/, and its build is a hash of them', (
   assert.deepEqual([...(sw.assetsOf(html) as string[])], ['/assets/index-B9x_1.js', '/assets/vendor-Q2.js', '/assets/index-C3.css']);
   // A page that is not the app (a proxy's sign-in page) has no build and is never kept.
   assert.equal(sw.buildOf('<html><body>Sign in</body></html>'), null);
+});
+
+test('the page served from the copy names its build, the same hash as the server\'s /api/build, so it reloads once live', () => {
+  const html = '<!doctype html><html><head><meta charset="utf-8"><script src="/assets/index-a.js"></script></head></html>';
+  const marked = sw.markCopy(html, '0123456789abcdef') as string;
+  assert.match(marked, /<head><meta name="dreamshift-copy-build" content="0123456789abcdef"><meta charset/);
+  assert.match(sw.markCopy('<html><body></body></html>', 'ab') as string, /^<meta name="dreamshift-copy-build" content="ab">/);
+  // Only hex goes into the page.
+  assert.match(sw.markCopy(html, 'ab"><script>x') as string, /content="abc"/);
+  // servedCopy hashes the kept page as server/routes/system.ts uiBuild() hashes index.html.
+  assert.match(source, /digest\('SHA-256'[\s\S]*?slice\(0, 16\)/);
+  assert.match(readFileSync(new URL('../server/routes/system.ts', import.meta.url), 'utf8'), /createHash\('sha256'\)\.update\(fs\.readFileSync\(file\)\)\.digest\('hex'\)\.slice\(0, 16\)/);
 });
 
 test('the worker still handles Web Push and its clicks, and answers fetches', () => {
