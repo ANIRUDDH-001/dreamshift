@@ -18,7 +18,7 @@
 // use the same GitHub App sign-in.
 import fs from 'node:fs'
 import path from 'node:path'
-import { createDecipheriv, createHash } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 import { CONFIG_DIR, HOME, fill, readJson, writeJson } from './util.mjs'
 import { ms365EmailOf, tokenFile } from './signin.mjs'
 
@@ -230,7 +230,8 @@ export function importCred(name, c, bundle, { dir = CONFIG_DIR, connectors } = {
   const place = f => files.find(x => x.env === f.env && (x.name ?? null) === (f.name ?? null))
   const lost = (bundle.files ?? []).filter(f => !place(f) || typeof f.content !== 'string')
   if (lost.length) throw new Error(`${name} changed since its sign-in was sealed (${lost.map(f => f.env).join(', ')})`)
-  for (const f of bundle.files ?? []) {
+  for (const sealed of bundle.files ?? []) {
+    const f = { ...sealed, content: withRotated(sealed, c, bundle, dir) }
     const to = place(f)
     fs.mkdirSync(path.dirname(to.path), { recursive: true, mode: 0o700 })
     if (f.env === 'MS365_MCP_TOKEN_CACHE_PATH' && isSharedPath(name, to.path, dir, connectors) && fs.existsSync(to.path)) {
@@ -254,18 +255,45 @@ export function importCred(name, c, bundle, { dir = CONFIG_DIR, connectors } = {
 
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 
+const ms365Key = (cachePath, dir) => Buffer.from(fs.readFileSync(path.join(path.dirname(expand(cachePath, dir)), '.cache-key'), 'utf8').trim(), 'base64')
+
 function openMs365(raw, c, purpose, dir) {
   const j = JSON.parse(raw)
   const cachePath = c?.env?.MS365_MCP_TOKEN_CACHE_PATH
   if (j?._cacheEnvelope !== true || typeof cachePath !== 'string' || !cachePath) return j
   try {
-    const key = Buffer.from(fs.readFileSync(path.join(path.dirname(expand(cachePath, dir)), '.cache-key'), 'utf8').trim(), 'base64')
+    const key = ms365Key(cachePath, dir)
     const d = createDecipheriv('aes-256-gcm', key, Buffer.from(j.iv, 'base64'))
     d.setAAD(Buffer.from(`ms365:v${j.v}:${j.alg}:${purpose}`, 'utf8'))
     d.setAuthTag(Buffer.from(j.tag, 'base64'))
     return JSON.parse(Buffer.concat([d.update(Buffer.from(j.data, 'base64')), d.final()]).toString('utf8'))
   } catch {
     return j
+  }
+}
+
+/**
+ * A bundle's file with the refresh token of its mint part. An approving device rotates the token but cannot open an
+ * encrypted Microsoft cache (its key stays here), so only `mint` has the new one (#6776). Only the entry the mint was
+ * made from changes. Without the key, or with nothing rotated, the content is as it was sealed.
+ */
+function withRotated(f, c, bundle, dir) {
+  const rt = bundle.mint?.refreshToken
+  if (f.env !== 'MS365_MCP_TOKEN_CACHE_PATH' || !rt) return f.content
+  try {
+    const j = JSON.parse(f.content)
+    if (j?._cacheEnvelope !== true) return f.content
+    const cache = openMs365(f.content, c, 'token-cache', dir)
+    const old = mintOf(c, bundle, { dir })?.refreshToken
+    if (!old || old === rt || !cache?.RefreshToken) return f.content
+    for (const e of Object.values(cache.RefreshToken)) if (e?.secret === old) e.secret = rt
+    const iv = randomBytes(12)
+    const e = createCipheriv('aes-256-gcm', ms365Key(c.env.MS365_MCP_TOKEN_CACHE_PATH, dir), iv)
+    e.setAAD(Buffer.from(`ms365:v${j.v}:${j.alg}:token-cache`, 'utf8'))
+    const data = Buffer.concat([e.update(JSON.stringify(cache), 'utf8'), e.final()])
+    return JSON.stringify({ ...j, iv: iv.toString('base64'), tag: e.getAuthTag().toString('base64'), data: data.toString('base64') })
+  } catch {
+    return f.content
   }
 }
 
