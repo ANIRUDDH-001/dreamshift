@@ -5,6 +5,7 @@
 // the same API routes as the app, in process (no HTTP call to the service itself) and with the agent's Ctx: in
 // multiplayer that is the task's owner with actor { kind: 'agent' }, so the same rules apply as for the owner's own
 // clicks, and settings, places and accounts are the owner's. In single-user mode the Ctx is LOCAL_CTX, as for the app.
+import { closeOpenBugOffers } from './bugreport.ts';
 import { changeStack, currentStack, stacksOf, stackUnfinished } from './stackflow.ts';
 import { stackSummary } from './stack.ts';
 import { mayRetitle } from './firsttitle.ts';
@@ -742,6 +743,7 @@ function dreamshiftToolDefs(taskId: string, outcome: () => ToolOutcome): ToolDef
         // Done means no question is left: open cards from before would show an outdated "Needs you" next to it.
         const stale = closableAsks(taskId);
         for (const a of stale) closeAsk(taskId, a.id, 'Closed with the done report.');
+        closeOpenBugOffers(taskId, 'Closed with the done report.', ev.id);
         outcome().ask = null;
         const unseenDone = cardNeedsText(taskId) ? writeTextNow(n) : '';
         return text(`Reported to ${n}. End your turn now.${unseenDone}${stale.length ? `\nClosed ${stale.length} open question card(s) with it: ${stale.map((a) => `"${a.question}"`).join(', ')}.${ownTodos ? ` Anything still needed from ${n} belongs in open_todos.` : ''}` : ''}`);
@@ -1474,7 +1476,7 @@ export function reactTool(taskId: string, n: string): ToolDef {
       const target = reactTarget(getEvents(taskId), args.message);
       if (!target) return text(args.message ? `No message of ${n} contains "${args.message}".` : `${n} has written no message yet.`, true);
       patchEvent(taskId, target.id, { reactions: toggleReaction(target.reactions, { emoji: args.emoji, by: 'agent' }, !args.remove, Date.now()) });
-      return text(`${args.remove ? 'Took back' : 'Reacted with'} ${args.emoji} on "${('text' in target ? target.text : '').slice(0, 60)}".`);
+      return text(`${args.remove ? 'Took back' : 'Reacted with'} ${args.emoji} on "${('text' in target ? clip(target.text, 60) : '')}".`);
     },
   );
 }

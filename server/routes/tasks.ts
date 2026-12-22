@@ -1310,7 +1310,7 @@ export function register(router: Router) {
     if (parts[1] === 'tasks' && parts[2] === 'archive' && parts.length === 3 && method === 'GET') {
       const list = listFor(ctx);
       if (url.searchParams.get('counts') === '1') return jsonCached(req, res, archiveCounts(list, ctx.person, isAdmin(ctx)));
-      const page = archivePage(list, archiveQuery(url));
+      const page = archivePage(list, { ...archiveQuery(url), person: ctx.person });
       return jsonCached(req, res, { tasks: page.tasks.map(slimTask), next: page.next, total: page.total });
     }
     if (parts[1] === 'tasks' && parts[2]) {
@@ -1918,7 +1918,7 @@ export function register(router: Router) {
             if (task.status === 'archived') return json(res, 200, { ok: true });
             const closedCard = closeOpenDone(task.id, 'Back to Bots');
             // Already idle and nothing open: a second click (a stale card, a double tap) changes and writes nothing.
-            if (!closedCard && task.status === 'input' && !task.pending && !task.busy) return json(res, 200, { ok: true, already: true });
+            if (!closedCard && task.status === 'input' && !task.pending && !task.asking && !task.busy) return json(res, 200, { ok: true, already: true });
             stop(task.id);
             updateTask(task.id, backToBots());
             // The row first: Undo brings back the side chats archived at its time or later (undoBackToBots).
@@ -2306,7 +2306,7 @@ export function register(router: Router) {
           const session = await forkAt(task.id, ev.id);
           const next = createTask({ id: typeof body.id === 'string' ? body.id : undefined, prompt: task.prompt, cwd: task.cwd, provider: task.provider ?? 'claude', model: task.model, title: forkedTitle(task.title), place: task.place, parentTaskId: task.id, ...origin(ctx, task.owner) });
           copyEvents(task.id, next.id, ev.id);
-          addEvent(next.id, { kind: 'status', text: `Forked from “${task.title}” before “${ev.text.split('\n')[0].slice(0, 80)}”.` });
+          addEvent(next.id, { kind: 'status', text: `Forked from “${task.title}” before “${clip(ev.text.split('\n')[0], 80)}”.` });
           updateTask(next.id, {
             status: 'input',
             pending: 'reply',

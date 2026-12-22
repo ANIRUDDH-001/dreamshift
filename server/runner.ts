@@ -6,7 +6,7 @@ import { parseDecision, type Decision } from './decision.ts';
 import { SESSION_FILE_CAP, capOutput } from './capout.ts';
 import { codexRewindPoint, compactCodexThread, compactRequest, forkCodexThread, lastCodexTurn, readCodexContext, revertCodexThread } from './codexcontext.ts';
 import { BRIEF_TITLE_SYSTEM, briefTitlePrompt, mayRetitle, parseBriefTitle } from './firsttitle.ts';
-import { notABug, offerReport, reportRepo } from './bugreport.ts';
+import { closeOpenBugOffers, notABug, offerReport, reportRepo } from './bugreport.ts';
 import { REPAIR_WAIT_MS, addFailure, careForJob, jobRanFine, loadCare, queueRepair, queuedRepairs, saveCare, setRepair, wantsRepair, withCare, type FailureInput } from './care.ts';
 import { isRetroJob, nightSignals, nightWork, retroKit } from './retro.ts';
 import { openModel } from './openmodels.ts';
@@ -140,6 +140,7 @@ import {
   type WorkflowJob,
   type Subagent,
   addEvent,
+  askEvents,
   retryNote,
   broadcast,
   DATA_DIR,
@@ -2070,7 +2071,10 @@ export const openAsks = (taskId: string) => getEvents(taskId).filter((e): e is A
 function markAnswered(taskId: string, askId: string | undefined, who: string, text: string | null, msgId?: string): string {
   const open = openAsks(taskId);
   const ev = askId ? open.find((e) => e.id === askId) : open[open.length - 1];
-  if (!ev) return '';
+  if (!ev) {
+    if (text !== null && !askId) closeOpenBugOffers(taskId, 'No longer needed.');
+    return '';
+  }
   patchEvent(taskId, ev.id, { answered: true });
   // The message answered a card: it is never stamped `asks` at the turn's end (that stamp marks a question the card
   // stayed open for in older chats, web/dock.ts cardAnswers).
@@ -2382,7 +2386,9 @@ async function runTurn(task0: Task, text: string, mode: Mode, by: UserBy, askId?
       if (what) message = `[Dreamshift: since your last turn, scheduled runs of this chat ran in their own short sessions. What they did (oldest first, long parts cut):\n${what}\n]\n\n${message}`;
     }
   }
-  if (!command && !explain && (!fresh || engineOf(provider) === 'codex')) {
+  // An Explain or a question on a card is kept too: a session that fails before it reads it (a busy unit, a crash at
+  // the start) leaves it "Queued" for the next turn instead of dropping it (settleTurn's keepUnread).
+  if (!command && (!fresh || engineOf(provider) === 'codex')) {
     const mine = (parts ?? [{ text, evIds: ownIds }]).map((p) => ({ ...p, note: by === 'system' }));
     mine[mine.length - 1].text += turnText.slice(text.length); // the notes behind the text go with the last message
     run.first = { text: own, evIds, keep: [...taken, ...mine] };
@@ -9388,10 +9394,16 @@ function cachedRead<T>(cache: Map<string, { at: number; p: Promise<T> }>, key: s
   return p;
 }
 
+/** The question cards of a task, for the card polls below (every 5 and 10 s over every task with an open card): the
+ *  store's card index (askEvents), not the whole chat. A busy Bot's chat runs to tens of MB, all open cards' chats
+ *  together were more than the events cache holds, so each round read them from disk again and held the service for
+ *  seconds: every request (a card's screenshots, the list, the chat) waited behind it. */
+export const cardEvents = (taskId: string): ChatEvent[] => askEvents(taskId).filter((e) => e.kind === 'ask');
+
 /** Approval cards (approval.ts): Dreamshift asks each open card's `check`; a yes answers the card and the agent goes on. */
 export const watchDeps: WatchDeps = {
   tasks: listTasks,
-  events: getEvents,
+  events: cardEvents,
   run: async (taskId, cmd) => {
     const t = getTask(taskId);
     // Only for tasks on this machine (the tool refuses the rest); a person who is gone gets no run as someone else.
@@ -9448,7 +9460,7 @@ export const watchDeps: WatchDeps = {
 
 export const approvalDeps: ApprovalDeps = {
   tasks: listTasks,
-  events: getEvents,
+  events: cardEvents,
   approved: (taskId, ask) => {
     patchEvent(taskId, ask.id, { approval: { ...ask.approval, done: Date.now() } });
     void send(taskId, approvedNote(ask, ownerName(getTask(taskId))), 'continue', 'system', ask.id);

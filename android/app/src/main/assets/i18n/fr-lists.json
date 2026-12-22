@@ -691,5 +691,6 @@
   "Your phone is online, but {host} does not answer. What you see is the last copy; nothing is sent until it answers.": "Votre téléphone est en ligne, mais {host} ne répond pas. Vous voyez la dernière copie ; rien n’est envoyé avant sa réponse.",
   "Getting the newest chats. Messages you send wait until the connection is back.": "Chargement des chats les plus récents. Ce que vous envoyez attend le retour de la connexion.",
   "Connected again.": "Reconnecté.",
-  "You are offline. Try again when the connection is back.": "Vous êtes hors ligne. Réessayez quand la connexion sera revenue."
+  "You are offline. Try again when the connection is back.": "Vous êtes hors ligne. Réessayez quand la connexion sera revenue.",
+  "Connecting to {host}… Showing the list from {time}.": "Connexion à {host}… Affichage de la liste de {time}."
 }
