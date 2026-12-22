@@ -383,7 +383,8 @@ test('a load that finds no server shows the saved copy only when one was kept, i
   const saved = true;
   assert.equal(c.copyFirst({ reason: { kind: 'offline' }, saved }), true);
   assert.equal(c.copyFirst({ reason: { kind: 'unreachable' }, saved }), true);
-  for (const status of [502, 503, 504]) assert.equal(c.copyFirst({ reason: { kind: 'error', status }, saved }), true);
+  for (const status of [502, 504]) assert.equal(c.copyFirst({ reason: { kind: 'error', status }, saved }), true);
+  assert.equal(c.copyFirst({ reason: { kind: 'error', status: 503 }, saved }), false); // the service rebuilding its page
   // Nothing kept, or the last copy drew nothing: the start page.
   assert.equal(c.copyFirst({ reason: { kind: 'offline' }, saved: false }), false);
   assert.equal(c.copyFirst({ reason: { kind: 'offline' }, saved, failed: true }), false);

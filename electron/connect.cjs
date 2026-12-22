@@ -362,13 +362,13 @@ function wantsNetCheck(reason, mesh = false) {
  * Whether a load that found no server shows the page's saved copy (web/offlinecache.ts, the service worker's files)
  * instead of the start page: only when this server's page said it kept one (`saved`), the last try with it did not fail
  * (`failed`: it drew nothing or never marked the copy; then the start page as before until a live load works), and the
- * server is away: no network, no answer, or a gateway's 502–504 (the Dreamshift network's proxy). Never the app's own
+ * server is away: no network, no answer, or a gateway's 502 or 504 (the Dreamshift network's proxy; a 503 is the service rebuilding its page). Never the app's own
  * starting service (its start page waits for it), a server that answered with another error, or a removed device. Pure.
  */
 function copyFirst({ reason, saved = false, failed = false } = {}) {
   if (!saved || failed || !reason) return false;
   if (reason.kind === 'offline' || reason.kind === 'unreachable') return true;
-  return reason.kind === 'error' && [502, 503, 504].includes(reason.status);
+  return reason.kind === 'error' && [502, 504].includes(reason.status);
 }
 
 /**

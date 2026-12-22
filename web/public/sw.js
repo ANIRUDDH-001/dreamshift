@@ -2,7 +2,7 @@
 // 1. Web Push (server/webpush.ts): shows notifications while no Dreamshift tab is open, and opens the task on a click.
 // 2. The app's own files for a start without a connection (web/offlinecache.ts keeps the chats): the page (`/`) comes
 //    from the network first and from the kept copy only when the network fails (or a gateway such as the Dreamshift
-//    network's proxy says the server does not answer, 502–504); the built files (/assets/<name>-<hash>) are kept per
+//    network's proxy says the server does not answer, 502 or 504; a 503 is the service's own page while it rebuilds); the built files (/assets/<name>-<hash>) are kept per
 //    build and served from the copy first, since a hashed file never changes. Nothing else is touched: /api/,
 //    /preview/, /mcp/, the live connection, sign-in pages and every other address go to the network as if there were
 //    no worker (`routeOf`).
@@ -34,7 +34,7 @@ function routeOf(method, url, mode, origin) {
 /** Whether an answer of the network to the page means "show the kept copy": a gateway (the Dreamshift network's proxy)
  *  saying the server does not answer. A device removed from the network never gets it (the app says why instead). */
 function useCopyFor(status, netError) {
-  return (status === 502 || status === 503 || status === 504) && netError !== 'removed';
+  return (status === 502 || status === 504) && netError !== 'removed';
 }
 
 /** The build of a page: a short hash of the hashed files it names (any of them changes with a new build), or null

@@ -43,7 +43,8 @@ test('the worker keeps only the app page and its files; everything else goes to 
 
 test('the copy of the page stands in only when the network fails or a gateway says the server is away', () => {
   assert.equal(sw.useCopyFor(502, null), true);
-  assert.equal(sw.useCopyFor(503, null), true);
+  // 503 is the service's own "Loading the new version…" page while it rebuilds: never the old copy.
+  assert.equal(sw.useCopyFor(503, null), false);
   assert.equal(sw.useCopyFor(504, null), true);
   // A device removed from the Dreamshift network: the app says why, never the copy.
   assert.equal(sw.useCopyFor(502, 'removed'), false);
