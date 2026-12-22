@@ -172,6 +172,16 @@ test('browser words: English and German, the first prompt and the new message', 
   assert.match(serverNeed(task({ sessionId: 's' }), clean, true, 'go on', { ...NO_WORK, browser: true })!, /works in the server browser/);
 });
 
+test('browser words: German as people ask for it, Spanish and French', () => {
+  for (const words of ['Buche einen Tisch für zwei', 'Bestelle zwei Pizzen', 'Bestell mir Kaffee', 'Kaufe das blaue Kabel', 'Kauf die Tickets', 'Melde dich im Portal an', 'Melde dich bitte bei meinem Konto an.', 'Logge dich im Portal ein', 'Log dich bitte ein', 'Versuch dich dort anzumelden', 'Bist du noch angemeldet?', 'Bin ich eingeloggt?', 'Vergleiche die Preise auf diesen Webseiten',
+    'Inicia sesión en el portal', 'inicia sesion en el portal', 'Iniciar sesión y bajar la factura', 'Abre el navegador', 'Mira en la página web', 'Busca en el sitio web', 'Reserva una mesa para dos', 'Reservar un vuelo', 'Compra el cable azul', 'Comprar entradas', 'Revisa mi pedido', 'Cambia la contraseña',
+    'Connecte-toi au portail', 'Se connecter au portail', 'Ouvre le navigateur', 'Regarde sur le site web', 'Réserve une table pour deux', 'Réserver un vol', 'Achète le câble bleu', 'Acheter des billets', 'Commander deux pizzas', 'Change le mot de passe'])
+    assert.match(serverNeed(task({ prompt: words }), clean, true) ?? 'may go to the computer', /server browser/, words);
+  // Words of everyday coding work that only look alike: "la commande git" is a command, "connexion" also a database's.
+  for (const words of ['Melde dich, wenn du fertig bist', 'Melde dich morgen. Fang mit den Tests an', 'Das Buch der Regeln lesen', 'Lance la commande git status', 'Corrige la connexion à la base de données', 'Reserve memory for the buffer', 'Corrige el comprador de prueba', 'Actualiza la sesión de la base de datos'])
+    assert.equal(serverNeed(task({ prompt: words }), clean, true), null, words);
+});
+
 test('a folder that holds repositories (like ~/Source) may go; its touched checkouts must be pushed', () => {
   const holder: Folder = { git: false, origin: false, changed: 0, ahead: 0, upstream: false };
   const work = { ...NO_WORK, holdsRepos: true };
