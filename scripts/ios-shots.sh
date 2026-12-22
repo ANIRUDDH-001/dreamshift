@@ -817,7 +817,9 @@ conn_shots() {
   shot 94-conn-unreachable 8 -demoConn unreachable
   shot 94-conn-nointernet 8 -demoConn nointernet
   shot 94-conn-restart 8 -demoConn restart
-  shot 94-conn-back 8 -demoConn back
+  shot 94-conn-back 10 -demoConn back
+  # Online: nothing in the bar and no subtitle under Chats (the subtitle stays empty).
+  shot 94-conn-none 8
   shot 94-conn-unreachable-chat 10 -demoOpen demo-ask -demoConn unreachable
   shot 94-conn-nointernet-chat 10 -demoOpen demo-ask -demoConn nointernet
 }

@@ -233,9 +233,11 @@ struct ConnSubtitle: ViewModifier {
     let shown: Bool
     @EnvironmentObject var store: Store
 
+    // Always the same modifier (an empty subtitle while the capsule shows or nothing is off): a branch on `shown`
+    // would give the whole list a new identity each time the status changes (its scroll position and state lost).
     func body(content: Content) -> some View {
-        if #available(iOS 26, *), shown {
-            content.navigationSubtitle(tr(store.connStatus().short))
+        if #available(iOS 26, *) {
+            content.navigationSubtitle(shown ? tr(store.connStatus().short) : "")
         } else {
             content
         }
