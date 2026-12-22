@@ -45,6 +45,11 @@ test('wantsOpus: the person asks for Opus', () => {
   for (const t of ['Opus 5.5 is expensive, right?', 'the magnum opus of CSS', 'use sonnet']) assert.ok(!wantsOpus(t), t);
 });
 
+test('wantsOpus: "strong" is the model only when it stands alone, not when it describes something else', () => {
+  for (const t of ['use strong', 'switch to strong.', 'use strong please', 'Go to strong now', 'use the strong model for this', 'try the strong model, please']) assert.ok(wantsOpus(t), t);
+  for (const t of ['use strong passwords for the test users', 'Use strong, unique passwords', 'use strong typing here', 'take strong precautions with the migration', 'use strong consistency for the reads']) assert.ok(!wantsOpus(t), t);
+});
+
 test('upgradeReason: only routed Sonnet tasks move up', () => {
   const sonnet = { pick: 'sonnet' as const };
   assert.equal(upgradeReason(sonnet, { personText: 'use opus' }), 'you asked for Opus');

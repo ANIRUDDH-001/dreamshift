@@ -257,9 +257,10 @@ export function sessionOptions(
 /** One line of the route log (<data>/route/YYYY-MM-DD.jsonl): every pick and move up, for the nightly retro. */
 export type RouteLogRow = { at: number; task: string; owner?: string | null; event: 'pick' | 'up' | 'early-keep'; model: 'opus' | 'sonnet'; effort?: RouteEffort; provider?: string; mode: RouteMode; reason: string; title?: string };
 
-/** The person asks for the strong model in a message ("use opus", "use strong model", "switch to strong", "nimm Opus"). */
+/** The person asks for the strong model in a message ("use opus", "use strong model", "switch to strong", "nimm Opus").
+ *  "strong" alone has to end the request: "use strong passwords" is about the passwords, not the model. */
 export function wantsOpus(text: string): boolean {
-  return /\b(use|switch to|move to|go to|take|try|nimm|nutze|wechsel(?:e)? (?:zu|auf))\s+(?:the\s+)?(?:(claude\s+)?opus|strong(?:\s+model)?)\b/i.test(text) || /^\s*opus[.!]?\s*$/i.test(text);
+  return /\b(use|switch to|move to|go to|take|try|nimm|nutze|wechsel(?:e)? (?:zu|auf))\s+(?:the\s+)?(?:(claude\s+)?opus\b|strong\s+model\b|strong(?=\s*(?:$|[.!?]|(?:please|now|instead)\b)))/i.test(text) || /^\s*opus[.!]?\s*$/i.test(text);
 }
 
 /** Turn errors in a row after which a Sonnet task moves up to Opus. */
