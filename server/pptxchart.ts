@@ -213,8 +213,11 @@ export function chartSvg(chart: Chart, w: number, h: number, palette: string[]):
   // Axes charts: every group shares the value axis; the first group says whether bars lie horizontally.
   const horizontal = first.kind === 'bar' && first.horizontal;
   const scatter = first.kind === 'scatter';
-  const cats = first.series[0]!.cats;
-  const n = Math.max(1, ...chart.groups.flatMap((g) => g.series.map((s) => s.vals.length)));
+  const series = chart.groups.flatMap((group) => group.series);
+  const cats: string[] = [];
+  // A longer series can name categories beyond the labels supplied by earlier series.
+  for (const s of series) cats.push(...s.cats.slice(cats.length));
+  const n = Math.max(1, ...series.map((s) => s.vals.length));
   const pctAll = chart.groups.every((g) => g.grouping === 'percentStacked');
   // Per group: each series' drawn values (stacked groups: their running totals).
   const drawn = chart.groups.map((g) => {
@@ -238,7 +241,8 @@ export function chartSvg(chart: Chart, w: number, h: number, palette: string[]):
   const values = drawn.flat(2).flatMap((d) => (d ? [d.lo, d.hi] : []));
   let lo = Math.min(0, ...values);
   let hi = Math.max(0, ...values);
-  if (values.length && (scatter || first.kind === 'line')) {
+  // Use a tighter scale only when no group draws from a baseline (columns or filled areas).
+  if (values.length && chart.groups.every((g) => g.kind === 'line' || g.kind === 'scatter')) {
     const highs = values.filter((_, i) => i % 2 === 1);
     lo = Math.min(...highs);
     hi = Math.max(...highs);

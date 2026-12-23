@@ -63,8 +63,13 @@ export function localBrowserMoved(shownUrl: string, where: string | undefined, o
   if (!where) return '';
   const cur = where.split('#')[0];
   if (cur === shownUrl.split('#')[0]) return '';
-  const resolved = previewUrlHere(shownUrl, origin).split('#')[0];
-  return cur === resolved ? '' : where;
+  let resolved = previewUrlHere(shownUrl, origin);
+  try {
+    resolved = new URL(resolved, origin).href;
+  } catch {
+    // keep as it is
+  }
+  return cur === resolved.split('#')[0] ? '' : where;
 }
 
 /** How long ago, short: now, 5 min, 2 h, 3 d. */
@@ -137,8 +142,9 @@ export function localBrowserDetail(url: string): string {
   if (localBrowserThumb(url) === 'page') return 'Page';
   if (kind === 'share') return 'Shared page';
   if (kind === 'file') {
-    const m = /^\/(?:local-browser|preview)\/[\w-]+\/(.*)$/.exec(url);
-    const rest = m ? m[1] : url.replace(/^file:\/\//, '');
+    const clean = url.split(/[?#]/)[0];
+    const m = /^\/(?:local-browser|preview)\/[\w-]+\/(.*)$/.exec(clean);
+    const rest = m ? m[1] : clean.replace(/^file:\/\//, '');
     const name = rest.split('/').filter(Boolean).pop() ?? '';
     try {
       return decodeURIComponent(name) || 'Files of this chat';

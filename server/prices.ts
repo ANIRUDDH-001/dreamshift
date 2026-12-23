@@ -30,7 +30,7 @@ const BUILTIN: [RegExp, Price][] = [
   [/haiku/, p(1, 5, 0.1, 1.25, 2)],
 ];
 
-export const isClaude = (m: string) => /claude|^(opus|sonnet|haiku|fable|mythos)\b/.test(m);
+export const isClaude = (m: string) => /claude|^(opus|sonnet|haiku|fable|mythos)\b/i.test(m.trim());
 
 type OrPricing = { prompt?: string; completion?: string; input_cache_read?: string; input_cache_write?: string; input_cache_write_1h?: string; overrides?: (OrPricing & { min_prompt_tokens?: number })[] };
 
@@ -76,6 +76,11 @@ export function candidates(model: string): string[] {
   return out;
 }
 
+/** OpenRouter's `:free` ids are models of their own that cost nothing. The other variants (`:nitro`, `:floor`) only
+ *  choose where the same model runs, so those take the plain id's price. */
+const FREE: ModelPrice = p(0, 0, 0, 0, 0);
+const isFree = (model: string) => /:free$/i.test(model.trim());
+
 /** The price of a model: from the list, else (Claude only) the built-in table; null when nobody lists it. */
 export function priceIn(list: PriceList | null, model: string): ModelPrice | null {
   if (!model) return null;
@@ -92,17 +97,19 @@ const NO_LIST = {};
 const lookups = new WeakMap<object, Map<string, ModelPrice | null>>();
 
 function lookup(list: PriceList | null, model: string): ModelPrice | null {
+  if (isFree(model)) return FREE;
   for (const c of candidates(model)) {
     const hit = list?.models[c];
     if (hit) return hit;
   }
-  if (!isClaude(model)) {
+  const normalized = model.trim().toLowerCase().replace(/\[1m\]$/, '');
+  if (!isClaude(normalized)) {
     // An OpenRouter id the list names under its vendor only (`kimi-k3.1-pro` for `moonshotai/kimi-k3.1-pro`).
-    const tail = model.toLowerCase().replace(/:[\w-]+$/, '');
+    const tail = normalized.replace(/:[\w-]+$/, '');
     const key = list && !tail.includes('/') ? Object.keys(list.models).find((k) => k.endsWith(`/${tail}`)) : undefined;
     return key ? list!.models[key] : null;
   }
-  return BUILTIN.find(([re]) => re.test(model))?.[1] ?? null;
+  return BUILTIN.find(([re]) => re.test(normalized))?.[1] ?? null;
 }
 
 /** The price that applies to one call: the long-prompt price once the prompt reaches its threshold. */

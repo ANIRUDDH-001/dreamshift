@@ -86,7 +86,7 @@ export function slashList(session: SessionCommand[] | null | undefined): Slash[]
 
 /** The command name being typed: the reply box holds only "/" and a name so far (no space yet), else null. */
 export function slashQuery(draft: string): string | null {
-  const m = /^\/([\w:.-]*)$/.exec(draft);
+  const m = /^\/([\p{L}\p{M}\p{N}_:.-]*)$/u.exec(draft);
   return m ? m[1] : null;
 }
 
@@ -112,7 +112,8 @@ export function matchSlash(query: string, list: Slash[]): Slash[] {
 
 /** A message that is a command: "/name args". */
 export function parseSlash(text: string): { name: string; args: string } | null {
-  const m = /^\/([\w:.-]+)(?:[ \t]+([\s\S]*))?$/.exec(text.trim());
+  // A trailing " (MCP)" is part of an MCP prompt's command name (the SDK's note).
+  const m = /^\/([\p{L}\p{M}\p{N}_:.-]+(?: \(MCP\))?)(?:[ \t]+([\s\S]*))?$/u.exec(text.trim());
   return m ? { name: m[1], args: (m[2] ?? "").trim() } : null;
 }
 

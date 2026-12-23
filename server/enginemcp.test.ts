@@ -245,6 +245,9 @@ test('re2SafePattern and engineSafeSchema drop Perl-only regexes (Canva lookahea
   for (const bad of ['(?P=name)', '(?#comment)a', '(?|a|b)', '\\Z', '\\G', '\\k<name>', '\\K', '\\C', '\\R', '\\X', '[a', 'a\\', '\\u0041', '\\u{1F600}', '\\e', '\\cA', '\\g', '\\o{17}']) assert.equal(re2SafePattern(bad), false, bad);
   assert.equal(re2SafePattern('(?P<word>[a-z]+)'), true);
   assert.equal(re2SafePattern('(?i:abc)'), true);
+  assert.equal(re2SafePattern('^\\p{L}+$'), true, 'a quantifier after a braced Unicode class is not possessive');
+  assert.equal(re2SafePattern('\\p{L}++'), false);
+  assert.equal(re2SafePattern('\\x{ZZ}+'), false);
   // Resend's RFC-style email pattern has `+` and `?` inside `[...]`: valid RE2 and must stay.
   const resendEmail = "^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$";
   assert.equal(re2SafePattern(resendEmail), true);
@@ -275,4 +278,20 @@ test('re2SafePattern and engineSafeSchema drop Perl-only regexes (Canva lookahea
   assert.deepEqual(safe.properties.pattern, { type: 'string', pattern: '^[a-z]+$' });
   assert.deepEqual(safe.properties.nullItems, { type: 'array', items: {} });
   assert.deepEqual(safe.patternProperties, { '^ok_': { type: 'array', items: {} } });
+});
+
+test('a connector hears once that its turn ended, also when a newer turn replaced it', async () => {
+  let closed = 0;
+  const heard = fake('heard');
+  const connect = heard.instance.connect;
+  heard.instance.connect = async (t) => {
+    t.onclose = () => closed++;
+    await connect(t);
+  };
+  registerEngineServers('closes', { browser: heard });
+  assert.equal(closed, 0);
+  registerEngineServers('closes', { browser: fake('newer') });
+  assert.equal(closed, 1);
+  dropEngineServers('closes');
+  assert.equal(closed, 1);
 });
