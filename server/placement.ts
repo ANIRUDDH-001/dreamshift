@@ -110,7 +110,7 @@ export const NO_WORK: Work = { checkouts: [], browser: false, holdsRepos: false 
 // letters and digits of any script (`u` flag). A session that already used the server browser stays (`Work.browser`).
 const BROWSER_WORDS = [
   // English, and the names every language uses
-  'server browser|live ?view|browser|log ?into|logging in|logged in(?:to)?|log ?in|sign ?into|signing in|signed in(?:to)?|sign ?in|website|web ?site|dashboard|passkey|2fa|captcha|login_fill|login_otp|sms code|checkout|order|book a',
+  'server browser|live ?view|browser|log ?into|logging in(?:to)?|logged in(?:to)?|log ?in|sign ?into|signing in(?:to)?|signed in(?:to)?|sign ?in|website|web ?site|dashboard|passkey|2fa|captcha|login_fill|login_otp|sms code|checkout|order|book a',
   // German: the infinitives, and what a request starts with ("Buche einen Tisch", "Melde dich dort an")
   'webseiten?|anmelden|anzumelden|angemeldet|anmeldung|einloggen|einzuloggen|eingeloggt|bestellen?|bestell|bestellung|buchen?|buchung|kaufen?|kauf|passwort',
   '(?:melde?|log(?:ge?)?) (?:dich|mich|uns)(?: [^.,!?\\n]{1,60})? (?:an|ein)(?=\\s*(?:$|[.,!?\\n]|und ))',

@@ -83,6 +83,11 @@ test('joinLink: Chinese punctuation and the text after it stay outside the meeti
   assert.equal(joinLink({ urls: [`${meet}（备用）`] })?.url, meet);
 });
 
+test('joinLink: Amharic punctuation after a meeting link stays outside it', () => {
+  const meet = 'https://meet.google.com/abc-defg-hij';
+  assert.equal(joinLink({ location: `ስብሰባ ${meet}።` })?.url, meet);
+});
+
 test('joinLink: accept mixed-case HTTPS in locations and descriptions without changing the URL', () => {
   const url = 'HTTPS://us02web.zoom.us/j/123456789?pwd=AbC';
   assert.deepEqual(joinLink({ location: `Room 2: ${url}.` }), { url, kind: 'zoom' });
@@ -154,6 +159,17 @@ test('mergeAgenda keeps the Join link when only one copy of an invite has it', (
   const linked = { ...plain, id: 'home:a', source: 'home', join: { kind: 'meet' as const, url: 'https://meet.google.com/abc-defg-hij' } };
   for (const lists of [[[plain], [linked]], [[linked], [plain]]]) {
     assert.deepEqual(mergeAgenda(lists, day).map((e) => e.join), [linked.join]);
+  }
+});
+
+test('mergeAgenda keeps the Join link when the declined copy has it', () => {
+  const day = dayRange('2026-12-11', 'UTC');
+  const join = { kind: 'meet' as const, url: 'https://meet.google.com/abc-defg-hij' };
+  const declined = ev('work:a', day[0], day[0] + H, { iCalUID: 'invite', declined: true, join });
+  const accepted = ev('home:a', day[0], day[0] + H, { iCalUID: 'invite' });
+  for (const lists of [[[declined], [accepted]], [[accepted], [declined]]]) {
+    const out = mergeAgenda(lists, day);
+    assert.deepEqual(out.map((e) => [e.id, e.declined ?? false, e.join]), [['home:a', false, join]]);
   }
 });
 

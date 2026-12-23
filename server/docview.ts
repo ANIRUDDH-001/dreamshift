@@ -398,29 +398,54 @@ function roundShown(n: number, dec: number): number {
   return Math.abs(shifted) < 2 ** 53 ? Number(`${Math.round(shifted)}e${-dec}`) : n;
 }
 
+/** `n` (0 or more) with `dec` decimals in plain digits, as Excel shows them: its 15 significant digits, then zeros.
+ *  `toFixed` writes out the binary number past them (1234567.89 with 10 decimals was 1234567.8899999999, Excel
+ *  1234567.8900000000) and 1e21 and above as "1e+21" (6.02214076E+23 as #,##0 is 602,214,076,000,000,000,000,000). */
+function plainFixed(n: number, dec: number): string {
+  if (!Number.isFinite(n) || n === 0) return n.toFixed(dec);
+  const [m, e] = n.toExponential(14).split('e');
+  const exp = Number(e);
+  if (exp + 1 + dec <= 15) return n.toFixed(dec);
+  const sig = m!.replace('.', '');
+  const int = exp >= 14 ? sig + '0'.repeat(exp - 14) : exp >= 0 ? sig.slice(0, exp + 1) : '0';
+  const frac = exp >= 14 ? '' : exp >= 0 ? sig.slice(exp + 1) : '0'.repeat(-exp - 1) + sig;
+  return int + (dec ? `.${frac.padEnd(dec, '0')}` : '');
+}
+
 /** The text a number format section shows before and after its number: quoted text (`"K"`, `" items"`), escaped
- *  characters and plain ones such as a space. Not what formatNumber writes itself (a currency sign standing alone, the
- *  minus and brackets of a negative section, %, the commas that scale), nor padding (`_x`), fill (`*x`), colours or
- *  locales. Nothing for a section without digits. */
-function textAround(section: string, cur: string | undefined): [string, string, string] {
+ *  characters, plain ones such as a space, and the currency sign where it stands, with a space beside it only if the
+ *  format has one. Not what formatNumber writes itself (the minus and brackets of a negative section, %, the commas that
+ *  scale), nor padding (`_x`), fill (`*x`), colours or locales. Nothing for a section without digits. The third is set
+ *  when the sign is not in these texts and formatNumber adds it: before or after the number. */
+function textAround(section: string, cur: string | undefined): [string, string, ('before' | 'after')?] {
   const parts: { text: string; digit?: boolean }[] = [];
-  // Where the currency sign stands among the parts (`lead`: the text before it, "+" in "+$#,##0").
+  // Where the currency sign stands among the parts.
   let curAt = -1;
   for (let i = 0; i < section.length; i++) {
     const ch = section[i]!;
     if (ch === '"') {
       const end = section.indexOf('"', i + 1);
-      if (end < 0) return ['', '', ''];
+      if (end < 0) return ['', '', 'before'];
       const text = section.slice(i + 1, end);
       if (curAt < 0 && text === cur) curAt = parts.length;
       parts.push({ text });
       i = end;
     } else if (ch === '[') {
       const end = section.indexOf(']', i);
-      if (end < 0) return ['', '', ''];
-      if (curAt < 0 && cur && section.startsWith(`[$${cur}`, i)) curAt = parts.length;
+      if (end < 0) return ['', '', 'before'];
+      if (cur && section.startsWith(`[$${cur}`, i)) {
+        if (curAt < 0) curAt = parts.length;
+        parts.push({ text: cur });
+      }
       i = end;
-    } else if (ch === '_' || ch === '*') i++;
+    } else if (ch === '_' || ch === '*') {
+      i++;
+      // A fill ("*$") shows the sign, padding ("_$") only leaves its width.
+      if (curAt < 0 && ch === '*' && section[i] === cur) {
+        curAt = parts.length;
+        parts.push({ text: cur });
+      }
+    } else if (/^general/i.test(section.slice(i))) return ['', '', curAt < 0 ? 'after' : 'before'];
     else if (ch === '0' || ch === '#' || ch === '?') parts.push({ text: '', digit: true });
     else {
       const escaped = ch === '\\';
@@ -433,13 +458,13 @@ function textAround(section: string, cur: string | undefined): [string, string, 
     }
   }
   const first = parts.findIndex((x) => x.digit);
-  if (first < 0) return ['', '', ''];
+  if (first < 0) return ['', '', 'before'];
   const last = parts.findLastIndex((x) => x.digit);
   const join = (xs: typeof parts) => {
-    const t = xs.filter((x) => x.text !== cur).map((x) => x.text).join('');
+    const t = xs.map((x) => x.text).join('');
     return t.trim() ? t : '';
   };
-  return [join(parts.slice(0, first)), join(parts.slice(last + 1)), curAt < 0 || curAt > first ? '' : join(parts.slice(0, curAt))];
+  return [join(parts.slice(0, first)), join(parts.slice(last + 1)), curAt > first && curAt < last ? 'after' : undefined];
 }
 
 /** The text a format section shows without its number: quoted and escaped text, plain characters, the currency of
@@ -526,13 +551,13 @@ export function formatNumber(v: number, code: string | undefined, date1904 = fal
   // zero values) hides a zero and `0;` a negative number.
   let pick = v < 0 && sec.length > 1 ? sec[1] : v === 0 && sec.length > 2 ? sec[2] : sec[0]!;
   let negativeSection: string | undefined = sec[1];
+  let matched = false; // the section was picked by its own condition
   const firstMatches = numberFormatCondition(sec[0]!, v);
   const secondMatches = numberFormatCondition(sec[1] ?? '', v);
   if (firstMatches !== undefined || secondMatches !== undefined) {
     // Excel tests conditions in order. The remaining numeric section handles values outside the conditions.
     const numericCount = sec.length;
     let index: number;
-    let matched = false;
     if (firstMatches) {
       index = 0;
       matched = true;
@@ -544,12 +569,16 @@ export function formatNumber(v: number, code: string | undefined, date1904 = fal
     else index = 2;
     if (index >= numericCount) return general();
     pick = sec[index]!;
-    // A negative number that fell through to an unconditional section keeps its minus sign, as in Excel.
+    // A negative number keeps its minus sign, as in Excel: -5 is -5 with `[<10]0;0`. A section picked by a condition that
+    // only negative numbers meet (`[<0]0`) shows it without one.
     const barePick = pick.replace(BRACKETS, '');
-    negativeSection = matched || /[(-]/.test(barePick) ? barePick : undefined;
+    const onlyNegative = matched && !numberFormatCondition(pick, 0) && !numberFormatCondition(pick, -v);
+    negativeSection = onlyNegative || /[(-]/.test(barePick) ? barePick : undefined;
   }
-  const bare = pick.replace(/"[^"]*"/g, '').replace(/\\./g, '').replace(BRACKETS, '');
-  if (/^general$/i.test(bare.trim())) return general();
+  const unquoted = pick.replace(/"[^"]*"/g, '').replace(/\\./g, '').replace(BRACKETS, '');
+  if (/^general$/i.test(unquoted.trim())) return general();
+  // `_x` is a gap as wide as x, `*x` fills the cell with x: that x is no percent sign, date letter or digit.
+  const bare = unquoted.replace(/[_*]./g, '');
   // An elapsed time counts on past a day: `[h]:mm` (also `[hh]`, or after `[Red]` or `[$-409]`) is 36:00 for 1.5 days,
   // `[mm]:ss` 2160:00, `[ss]` 129600; the unit in brackets has no limit, the ones after it wrap as on a clock.
   const elapsed = /\[(h+|m+|s+)\]/i.exec(pick.replace(/"[^"]*"/g, '').replace(/\\./g, ''))?.[1];
@@ -610,7 +639,7 @@ export function formatNumber(v: number, code: string | undefined, date1904 = fal
   const scale = [...bare.matchAll(/[0#?](,+)(?![0#?,])/g)].reduce((k, m) => k + m[1]!.length, 0);
   const n = (Math.abs(v) * (pct ? 100 : 1)) / 1000 ** scale;
   const digits = (value: number) => {
-    let s = value.toFixed(maxDec);
+    let s = plainFixed(value, maxDec);
     if (maxDec > dec) s = s.replace(new RegExp(`(\\.\\d{${dec}}\\d*?)0+$`), '$1').replace(/\.$/, '');
     return s;
   };
@@ -642,11 +671,12 @@ export function formatNumber(v: number, code: string | undefined, date1904 = fal
   const cur = /\[\$([^\]-]+)/.exec(pick)?.[1] ?? /["]?([€$£¥₹])["]?/.exec(pick.replace(BRACKETS, ''))?.[1];
   // Text around the number stays: `0.0,"K"` is 1.2K, `0 "items"` 3 items, `"USD "#,##0` USD 1,234.
   if (pct) s += '%';
-  const [before, after, lead] = textAround(pick, cur);
+  // In a section picked by its condition a number that rounds to zero has no minus: -30 is 0.0K with `[<999950]0.0,"K"`.
+  const zero = matched && !/[1-9]/.test(s);
+  const [before, after, sign] = textAround(pick, cur);
   s = before + s + after;
-  // The sign goes where the format puts it: "+$#,##0" is +$1,234.
-  if (cur && !(before + after).includes(cur)) s = pick.indexOf(cur) < pick.search(/[#0]/) ? `${lead}${cur}${s.slice(lead.length)}` : `${s} ${cur}`;
-  const neg = v < 0 && !negativeSection;
+  if (cur && sign && !(before + after).includes(cur)) s = sign === 'before' ? cur + s : `${s} ${cur}`;
+  const neg = v < 0 && !negativeSection && !zero;
   const paren = v < 0 && negativeSection && /\(/.test(negativeSection);
   return paren ? `(${s})` : neg || (v < 0 && negativeSection && !paren && /-/.test(negativeSection)) ? `-${s}` : s;
 }
@@ -1009,6 +1039,23 @@ export function withMods(hex: string, n: XmlNode): string {
 type Pics = Map<string, { cls: string; css: string }> & { bytes: number };
 const MAX_PIC_BYTES = 40 * 1024 * 1024;
 
+/** The number of a numbered list's paragraph as PowerPoint writes it (`a:buAutoNum`'s type): "3.", "c)", "(iii)", "C.".
+ *  The East Asian and circled kinds read as plain "3.". Pure. */
+export function autoNumber(n: number, type = 'arabicPeriod'): string {
+  const [, kind, end] = /^(arabic|alphaLc|alphaUc|romanLc|romanUc)(Period|ParenR|ParenBoth|Plain)$/.exec(type) ?? ['', 'arabic', 'Period'];
+  let s = String(n);
+  if (kind!.startsWith('alpha')) {
+    s = '';
+    for (let x = n; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(97 + ((x - 1) % 26)) + s;
+  } else if (kind!.startsWith('roman')) {
+    s = '';
+    let x = n;
+    for (const [v, r] of [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']] as const) for (; x >= v; x -= v) s += r;
+  }
+  if (kind!.endsWith('Uc')) s = s.toUpperCase();
+  return end === 'ParenBoth' ? `(${s})` : end === 'ParenR' ? `${s})` : end === 'Plain' ? s : `${s}.`;
+}
+
 function slideHtml(zip: Zip, part: string, load: (p: string) => { tree: XmlNode; rels: Rels }, cx: number, cy: number, pics: Pics): string {
   const slide = load(part);
   const layoutPart = [...slide.rels.values()].find((r) => r.type.endsWith('/slideLayout'))?.target;
@@ -1081,9 +1128,11 @@ function slideHtml(zip: Zip, part: string, load: (p: string) => { tree: XmlNode;
     if (!body) return '';
     let h = '';
     const listSize = find(child(body, 'lstStyle'), 'defRPr')?.attrs.sz;
+    // Numbered lists: the running number of each level, and the kind of list it counts.
+    const counts = new Map<number, { n: number; list: string }>();
     for (const p of kids(body, 'p')) {
       const pPr = child(p, 'pPr');
-      const lvl = Number(pPr?.attrs.lvl ?? 0);
+      const lvl = Math.min(8, Math.max(0, Math.floor(Number(pPr?.attrs.lvl)) || 0)); // PowerPoint has nine levels
       const algn = pPr?.attrs.algn ?? find(child(body, 'lstStyle'), `lvl${lvl + 1}pPr`)?.attrs.algn ?? phAlgn ?? (kind === 'other' ? undefined : defAlgn(kind, lvl));
       const base = Number(listSize ?? phSize ?? defSize(kind, lvl) ?? 1800);
       let inner = '';
@@ -1107,8 +1156,22 @@ function slideHtml(zip: Zip, part: string, load: (p: string) => { tree: XmlNode;
         const text = esc(child(r, 't')?.text ?? '');
         inner += css.length ? `<span style="${esc(css.join(';'))}">${text}</span>` : text;
       }
-      const hasBullet = bullets && inner.trim() && !child(pPr, 'buNone') && kind !== 'title';
-      const bu = child(pPr, 'buChar')?.attrs.char;
+      const auto = child(pPr, 'buAutoNum');
+      let bu = child(pPr, 'buChar')?.attrs.char;
+      // A number is always the author's own, so it shows in a plain text box too. A level counts on past the levels
+      // under it and starts again after another kind of paragraph; an empty paragraph has no number and changes nothing.
+      if (inner.trim()) {
+        for (const l of counts.keys()) if (l > lvl || (l === lvl && !auto)) counts.delete(l);
+        if (auto) {
+          const start = Math.min(32767, Math.max(1, Math.floor(Number(auto.attrs.startAt)) || 1));
+          const list = `${auto.attrs.type} ${start}`;
+          const last = counts.get(lvl);
+          const n = last?.list === list ? last.n + 1 : start;
+          counts.set(lvl, { n, list });
+          bu = autoNumber(n, auto.attrs.type);
+        }
+      }
+      const hasBullet = inner.trim() && (auto || (bullets && !child(pPr, 'buNone') && kind !== 'title'));
       const end = child(p, 'endParaRPr')?.attrs.sz;
       const style = [`font-size:${fs(first ?? (end ? Number(end) : base))}`, algn === 'ctr' ? 'text-align:center' : algn === 'r' ? 'text-align:right' : algn === 'just' ? 'text-align:justify' : '', lvl || hasBullet ? `padding-left:${lvl * 3 + (hasBullet ? 2 : 0)}cqw;text-indent:${hasBullet ? -1.6 : 0}cqw` : ''].filter(Boolean).join(';');
       h += `<p style="${esc(style)}">${hasBullet ? `${esc(bu ?? '•')} ` : ''}${inner || '&#8203;'}</p>`;
@@ -1196,10 +1259,12 @@ function slideHtml(zip: Zip, part: string, load: (p: string) => { tree: XmlNode;
   const bgOf = (tree: XmlNode | undefined) => color(find(find(tree, 'bg'), 'bgPr'));
   const bg = bgOf(slide.tree) ?? bgOf(layout?.tree) ?? bgOf(master?.tree);
   const id = (b: Box) => b;
-  // The master's and the layout's own shapes (logos, bars) under the slide's, unless the slide hides them.
-  const showMaster = find(slide.tree, 'sld')?.attrs.showMasterSp !== '0';
+  // The master's and the layout's own shapes (logos, bars) under the slide's, unless the slide hides them. A layout can
+  // hide its master's too (a title layout often does); its own shapes stay.
+  const hides = (n: XmlNode | undefined) => /^(?:0|false)$/.test(n?.attrs.showMasterSp ?? '');
+  const showMaster = !hides(find(slide.tree, 'sld'));
   let body = '';
-  if (showMaster && master) body += walk(find(master.tree, 'spTree'), master.rels, id, false);
+  if (showMaster && master && !hides(find(layout?.tree, 'sldLayout'))) body += walk(find(master.tree, 'spTree'), master.rels, id, false);
   if (showMaster && layout) body += walk(find(layout.tree, 'spTree'), layout.rels, id, false);
   body += walk(find(slide.tree, 'spTree'), slide.rels, id, true);
   return `<div class="slide" style="${esc(`aspect-ratio:${cx}/${cy}${bg ? `;background:${bg}` : ''};${family(minor)}`)}">${body}</div>`;

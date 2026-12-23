@@ -175,6 +175,15 @@ test('picks: "and" between the numbers in each of the app\'s languages', () => {
   assert.deepEqual(ch.routeReply([ask], '1 y 3').body, { text: 'Resumen\nCierre', askId: 'a' });
 });
 
+test('picks: full-width digits and commas, as a Japanese or Chinese keyboard types them', () => {
+  assert.deepEqual(ch.picks('２', 3), [2]);
+  for (const t of ['1，3', '１，３', '１ y ３']) assert.deepEqual(ch.picks(t, 3), [1, 3], t);
+  // Still a message: a number no choice has, and words.
+  for (const t of ['４', '２ please', 'ｏｋ']) assert.equal(ch.picks(t, 3), null, t);
+  const ask = { id: 'a', at: 1, kind: 'ask', question: 'どれにしますか？', options: [{ label: 'A' }, { label: 'B' }, { label: 'C' }] } as never;
+  assert.deepEqual(ch.routeReply([ask], '２').body, { text: 'B', askId: 'a' });
+});
+
 test('outgoingMd: a card goes out in the language it is given', () => {
   const ev = { id: 'm', at: 1, kind: 'ask', question: 'Welche?', options: [{ label: 'A' }, { label: 'B' }], links: [], commands: [], multi: true } as never;
   assert.match(ch.outgoingMd(ev, false, 'de')!.text, /Antworte mit einer oder mehreren Zahlen/);
@@ -262,6 +271,14 @@ test('toPlainText: code keeps its tags and its # lines', () => {
   assert.equal(ch.toPlainText('```\n_hello_\n```'), '_hello_\n');
   assert.equal(ch.toPlainText('Run `_private_` and _italic_'), 'Run _private_ and italic');
   assert.equal(ch.toPlainText('Use *one* and `*glob*`'), 'Use one and *glob*');
+  assert.equal(ch.toPlainText('Add *.log and *.tmp, wait 5 * 60 * 1000 ms'), 'Add *.log and *.tmp, wait 5 * 60 * 1000 ms');
+  assert.equal(ch.toPlainText('Keep _ a _ and _ b _ as text'), 'Keep _ a _ and _ b _ as text');
+});
+
+test('toChatText: ** with a space inside or between slashes stays, in a heading too; **word** is still bold', () => {
+  assert.equal(ch.toChatText('a ** 2 + b ** 2, src/**/*.ts and test/**/*.ts, **done**'), 'a ** 2 + b ** 2, src/**/*.ts and test/**/*.ts, *done*');
+  assert.equal(ch.toChatText('## a ** 2 + b ** 2 is **fast**'), '*a ** 2 + b ** 2 is fast*');
+  assert.equal(ch.toPlainText('a ** 2 + b ** 2 is **fast**'), 'a ** 2 + b ** 2 is fast');
 });
 
 test('toChatText: no mark rule runs inside an address, a link\'s or a bare one', () => {
@@ -296,6 +313,20 @@ test('toChatText and toPlainText: ***bold italic*** leaves no stray stars', () =
   assert.equal(ch.toChatText('## ***Summary***'), '*Summary*');
   assert.equal(ch.toPlainText('***Important:*** back up first'), 'Important: back up first');
   assert.equal(ch.toChatText('Run `a ***b*** c`'), 'Run `a ***b*** c`');
+  // The same with underscores; inside a word they stay as they were.
+  assert.equal(ch.toChatText('___Important:___ back up first, __now__'), '*_Important:_* back up first, *now*');
+  assert.equal(ch.toChatText('## ___Summary___'), '*Summary*');
+  assert.equal(ch.toPlainText('___Important:___ back up first'), 'Important: back up first');
+  // And bold in underscores around italic in stars, and italic in stars around bold in underscores.
+  assert.equal(ch.toChatText('Please read __*carefully*__ first, __now__'), 'Please read *_carefully_* first, *now*');
+  assert.equal(ch.toChatText('## __*Summary*__'), '*Summary*');
+  assert.equal(ch.toPlainText('__*Important:*__ back up first'), 'Important: back up first');
+  assert.equal(ch.toChatText('Please read *__carefully__* first, __now__'), 'Please read *_carefully_* first, *now*');
+  assert.equal(ch.toChatText('## *__Summary__*'), '*Summary*');
+  assert.equal(ch.toPlainText('*__Important:__* back up first'), 'Important: back up first');
+  // __bold__ follows the same rule: inside a word (a Django lookup, a BEM class) or with a space inside it stays text.
+  assert.equal(ch.toChatText('Filter on author__name__icontains, card__title__icon and a __ b __ c, __now__'), 'Filter on author__name__icontains, card__title__icon and a __ b __ c, *now*');
+  assert.equal(ch.toPlainText('## Use author__name__icontains'), 'Use author__name__icontains');
 });
 
 test('toChatText: an autolink keeps its address, a type in angle brackets stays, HTML tags go', () => {

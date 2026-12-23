@@ -2,6 +2,7 @@
 // Reiner, Stefanie & Me" in the head, links instead of raw `<mailto:…>`, and the sign-off's tail (signature, quoted
 // mail, footers) folded behind "···". Pure and tested (mailview.test.ts); the HTML side is in MailBody.tsx.
 import { norm } from "./inboxsearch.ts";
+import { humanSize } from "./sidepane.ts";
 import { firstNameOf } from "./snippets.ts";
 
 export type Addr = { name: string; email: string };
@@ -79,13 +80,16 @@ export function recipientsLine(to: string | undefined, cc: string | undefined, m
 
 // Sign-off lines after which a mail's tail (name, title, address, legal footer) folds away. One short line. "ß" is
 // also "ss", as Swiss German writes it ("Freundliche Grüsse", "Mit freundlichen Grüssen"), and "ü" also "ue", as a
-// keyboard or system without umlauts writes it ("Viele Gruesse"), as the Email channel's `SIGNOFF` reads both.
+// keyboard or system without umlauts writes it ("Viele Gruesse"). In the app's languages, and the one list: the Email
+// channel reads it too (`commandOf` in server/email.ts).
 const SIGNOFF =
-  /^(viele|beste|liebe|herzliche|freundliche|schöne|sonnige) gr(ü|ue)(ß|ss)e[,.!]?$|^(mit (freundlichen|besten|herzlichen) gr(ü|ue)(ß|ss)en|mfg|vg|lg|bg|gru(ß|ss)|gr(ü|ue)(ß|ss)e|danke( dir| euch| ihnen)?|vielen dank|besten dank)[,.!]?$|^(best|kind|warm|many thanks and best)( regards| wishes)?[,.!]?$|^(regards|best regards|kind regards|warm regards|cheers|thanks|thank you|many thanks|all the best|best wishes|sincerely|yours|talk soon|speak soon)[,.!]?$/i;
+  /^((with |many |warm |kind |best |warmest |kindest |many thanks and best )?(regards|wishes)|many thanks and best|best|kind|warm|cheers|thanks( again| a lot)?|thank you|many thanks|all the best|sincerely( yours)?|yours( sincerely| truly)?|take care|talk soon|speak soon|(mit )?(freundlichen|besten|herzlichen|lieben|vielen|sonnigen) gr(ü|ue)(ß|ss)en|(viele |beste |liebe |herzliche |freundliche |schöne |sonnige )?gr(ü|ue)(ß|ss)e|gru(ß|ss)|lg|vg|mfg|bg|danke( dir| euch| ihnen| schön)?|vielen dank|besten dank|beste|bis (bald|dann|später)|(muchas |mil )?gracias|(un |cordiales )?saludos?( cordiales)?|atentamente|cordialmente|merci( beaucoup| bien)?|(bien )?cordialement)[\s,.!]*$/i;
 
 /** Whether one line is a sign-off ("Viele Grüße", "Best,", "Cheers"). */
 // "Gruß Reiner", "Viele Grüße, Jakob", "Best, Jane Doe": a sign-off with the name on the same line.
-const SIGNOFF_WORD = /^((viele|beste|liebe|herzliche|freundliche) )?(gruß|grüße|grüsse|gruesse|gruss|vg|lg|bg|mfg|best|cheers|thanks|regards|best regards|kind regards)[,!]?$/i;
+// The longer English ones need their comma: "All the best Christmas Markets" is a sentence.
+const SIGNOFF_WORD =
+  /^((viele|beste|liebe|herzliche|freundliche|schöne|sonnige) )?(gruß|grüße|grüsse|gruesse|gruss|vg|lg|bg|mfg|best|cheers|thanks|regards|best regards|kind regards)[,!]?$|^mit (freundlichen|besten|herzlichen|lieben|vielen|sonnigen) gr(ü|ue)(ß|ss)en[,!]?$|^(warm regards|best wishes|all the best|sincerely),$/i;
 const NAME = /^\p{Lu}[\p{L}.'-]*( \p{Lu}[\p{L}.'-]*)?$/u;
 const signoffWithName = (l: string) => {
   const words = l.split(" ");
@@ -137,8 +141,8 @@ export type Seg = { text: string; href?: string };
 // A web address in plain text. Brackets count after the host and in pairs ("…/wiki/Mercury_(planet)"), so the ")" of
 // "(see https://example.com/x)" and the "(" of "https://example.com(new)" stay text, like the punctuation after it.
 const PAIR = String.raw`\((?:[^\s<>()]|\([^\s<>()]*\))*\)`;
-const URL_BREAK = String.raw`\s<>()，。；！？、【】（）`;
-const URL_END = String.raw`[^${URL_BREAK}.,;:!?'"’”]`;
+const URL_BREAK = String.raw`\s<>()，。；：！？、【】（）「」『』《》〈〉“”‘’\u1361-\u1368`;
+const URL_END = String.raw`[^${URL_BREAK}.,;:!?'"]`;
 const WEB_URL = String.raw`https?:\/\/(?:[^${URL_BREAK}/?#]+[/?#](?:[^${URL_BREAK}]|${PAIR})*(?:${URL_END}|${PAIR})|[^${URL_BREAK}]+${URL_END})`;
 
 /** Plain text with its links: URLs and addresses become links, and Outlook's `Name<mailto:x>` / `text<https://…>`
@@ -184,12 +188,9 @@ export function linkify(text: string): Seg[] {
   return out;
 }
 
-/** "1.2 MB" for an attachment's size. */
+/** "1.2 MB" for an attachment's size, the side pane's rule: a size just under 1 MB reads "1.0 MB", not "1024 KB". */
 export function fileSize(n: number): string {
-  if (!n) return "";
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  return n ? humanSize(n) : "";
 }
 
 /** Mail whose HTML sets its own colours (newsletters, layouts) shows on a white sheet in dark mode, like Gmail; plain

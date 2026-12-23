@@ -250,6 +250,7 @@ test('CSV: separators, quotes, the columns of Jira, Asana and Trello, dates and 
   assert.deepEqual(uk.items.map((x) => x.due), ['2027-01-05', '2027-01-31'], 'the 5th of January, not the 1st of May');
   assert.equal(uk.items[0].at, Date.parse('2026-12-16T12:00:00Z'));
   assert.deepEqual(['Done', 'In Progress', "Won't Do", 'Code Review', 'Backlog', 'Selected for Development', ''].map(csvStatus), ['done', 'progress', 'canceled', 'review', 'backlog', 'todo', 'todo']);
+  assert.deepEqual(['Not done', 'Not Completed', 'not closed', 'Not planned'].map(csvStatus), ['todo', 'todo', 'todo', 'canceled'], 'a leading "not" keeps the task open');
   assert.deepEqual(['Highest', 'High', 'Medium', 'Low', '2', ''].map(csvPriority), [1, 2, 3, 4, 2, 0]);
   // Jira: Summary, Issue key, a Labels column twice, its date form; the project key becomes the group's.
   const jira = fromCsv(parseCsv('Summary,Issue key,Issue Type,Status,Priority,Assignee,Labels,Labels,Due date,Description,Project name\nFix login,ABC-12,Bug,In Progress,High,someone,auth,web,20/Dec/26 12:00 PM,It breaks,Alpha\nOld one,ABC-3,Task,Done,Low,,,,,,Alpha\n'), 'jira.csv');
@@ -285,6 +286,23 @@ test('CSV: an impossible slash date cannot change the order of other dates in th
   assert.deepEqual(previewCsv(csv, 'dates.csv').sample.map((i) => i.due), ['2026-12-16', '2027-01-05', undefined]);
 });
 
+test('CSV: dates with dashes read like the ones with slashes, in either order', () => {
+  assert.deepEqual(['12-16-2026', '12-16-26', '16-12-2026'].map((d) => csvDate(d)), ['2026-12-16', '2026-12-16', null]);
+  assert.equal(csvDate('16-12-2026', true), '2026-12-16');
+  assert.equal(csvDate('12/16-2026'), null, 'two different separators are no date');
+  assert.equal(dayFirstDates(['05-01-2026', '16-12-2026']), true);
+  assert.equal(dayFirstDates(['05-01-2026', '12-16-2026']), false, 'US');
+  const csv = 'Title,Due date\nFirst,16-12-2026\nSecond,05-01-2027\n';
+  assert.deepEqual(previewCsv(csv, 'dates.csv').sample.map((i) => i.due), ['2026-12-16', '2027-01-05']);
+});
+
+test('CSV: a day without a year is in the current year, not 2001', () => {
+  const year = new Date().getUTCFullYear();
+  assert.deepEqual(['Dec 16', '16 Dec', 'December 16', 'Dec 16 10:00'].map((d) => csvDate(d)), Array(4).fill(`${year}-12-16`));
+  assert.equal(csvDate('Dec 16, 2026'), '2026-12-16', 'a written year stays');
+  assert.equal(csvDate('Dec 2026'), '2026-12-01', 'a month and a year keep their year');
+});
+
 test('CSV import: unchecked completion flags keep existing to-dos open', () => {
   const csv = 'Title,ID,Completed\nPlan,FL-1,N\nCall,FL-2,off\nSend,FL-3,Unchecked\nPublish,FL-4,Yes\n';
   const name = 'Flags.csv';
@@ -304,6 +322,16 @@ test('CSV import: closed rows are not added, the same file again adds nothing, a
   assert.equal(r.updated, 1);
   assert.equal(issues.listIssues(null).issues.find((i) => i.text === 'Test it')!.status, 'done');
   assert.throws(() => importCsv(null, 'a,b\n1,2\n', 'x.csv'), /title column/);
+});
+
+test('CSV import: id-less rows with the same title all import, the same file again adds nothing', () => {
+  const csv = 'Title,Due Date,Notes\nPay rent,2027-01-01,January\nPay rent,2027-02-01,February\n';
+  const p = previewCsv(csv, 'rent.csv');
+  assert.deepEqual([p.rows, p.open], [2, 2]);
+  assert.deepEqual(importCsv(null, csv, 'rent.csv'), { added: 2, updated: 0, skipped: 0, groups: ['rent'] });
+  assert.deepEqual(importCsv(null, csv, 'rent.csv'), { added: 0, updated: 0, skipped: 2, groups: [] });
+  const dues = issues.listIssues(null).issues.filter((i) => i.text === 'Pay rent').map((i) => i.due).sort();
+  assert.deepEqual(dues, ['2027-01-01', '2027-02-01']);
 });
 
 test('CSV import: only ISO timestamps with an explicit zone change calendar days', () => {
@@ -408,4 +436,10 @@ test('CSV import falls back to Assignee Email when Assignee is empty or unknown'
 
 test('CSV import: a status with a curly apostrophe is canceled like the straight one', () => {
   assert.deepEqual(['Won’t Do', 'Won’t Fix'].map(csvStatus), ['canceled', 'canceled']);
+});
+
+test('CSV import: "Unstarted" has not begun yet, like "Not started"', () => {
+  assert.deepEqual(['Unstarted', 'Started'].map(csvStatus), ['todo', 'progress']);
+  const { items } = fromCsv(parseCsv('Title,Status,Assignee\nWrite the docs,Unstarted,jane\nPlan the launch,Unstarted,\n'), 'tasks.csv', (cell) => cell || null);
+  assert.deepEqual(items.map((i) => i.status), ['todo', 'backlog']);
 });

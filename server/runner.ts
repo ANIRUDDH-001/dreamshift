@@ -81,7 +81,7 @@ import type { CardQRef } from './store.ts';
 import { fillFromChat } from './cardqaflow.ts';
 import { BROWSER_DIR, browserExpected, browserFor, browserReady, macOnline, onHandBack, profileFor, sensitiveAfterTurn, setCallingTask, taskTab } from './browser.ts';
 import { checkWatches, COMMAND_TIMEOUT_MS, seenConnectors, WATCH_POLL_MS, type ConnectorSeen, type WatchDeps } from './cardwatch.ts';
-import { MCP_TOKEN_HEADER, issuedMcpToken, mcpTokenFor, openTurnMcpToken, personHome, requiresMcpToken, restoreMcpToken } from './authz.ts';
+import { MCP_TOKEN_HEADER, issuedMcpToken, mcpTokenFor, openTurnMcpToken, personHome, restoreMcpToken } from './authz.ts';
 import { openMcpForward } from './mcpforward.ts';
 import { openCodexBroker, type BrokerChild } from './codexbroker.ts';
 import { recordAuthEvent } from './authevents.ts';
@@ -110,7 +110,7 @@ import { LoopHttpError, apiMessage, askOnce, holdsMessage, lineCount, runLoop, t
 import { recordRawEvent } from './engines/rawrecord.ts';
 import { claudeCodeContextProblem } from './ollamacontext.ts';
 import { loopHttpText, loopFunctionName, loopEndpoint, loopInstructions, loopWindow, LOOP_NOTE, loopIntro } from './loopturn.ts';
-import { loopGuard } from './loophooks.ts';
+import { levelHooks, loopGuard } from './loophooks.ts';
 import { codexHooks } from './codexhooks.ts';
 import { kitDir } from './kitcmd.ts';
 import { cachedClaudeSubPct, limitIsAccountWide, limitStops, noteRateLimit } from './accounts.ts';
@@ -122,7 +122,7 @@ import { Codex, type ThreadEvent, type ThreadOptions } from '@openai/codex-sdk';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { SessionState, canSteer, claudeSessionEvents, steerDecision } from './sessionstate.ts';
 import { Acp, Updates, acpExited, GOOGLE_VERIFICATION, agyLoginArgs, agyBin, agyStartFailure, agySupportsSteer, isAcpSteerBusy, isAcpSteerDeclined, allowPermission, guardedPermission, googleModels, bridgeServer, BRIDGE, readOnlyPermission, parseAgyWarning, stoppedLastTurn, AFTER_STOP_NOTE, type AcpChild, type AcpPromptResult } from './antigravity.ts';
-import { agentAuthEnv, agentSpec, keyAuth, wrapperMode, antigravityModel, fullAccessCalls, lowReasoningCalls, modelCall, readOnlyCalls, resumeWay, sessionModels, traitCalls, withConfig, withInstructions, type AcpAgentSpec, type AcpCall, type AcpSession } from './acpagents.ts';
+import { agentAuthEnv, agentSpec, askingCalls, keyAuth, wrapperMode, antigravityModel, fullAccessCalls, lowReasoningCalls, modelCall, readOnlyCalls, resumeWay, sessionModels, traitCalls, withConfig, withInstructions, type AcpAgentSpec, type AcpCall, type AcpSession } from './acpagents.ts';
 import { acpSpawn, remember } from './acpprobe.ts';
 import { type Provider, KINDS, loginFileFacts, LOOP_KINDS, accountOf, accountsOf as providerAccountsOf, baseIdOf, cachedProviderSubPcts, knownAccountEmails, orderedAccountsOf, agentKeyEnv, agyAccountEnv, cannotRunText, claudeCannotRun, dropModelNotice, refusedModel, codexAccountEnv, agyRun, needsKey, providerStatus, providerModels, loginCommandsOf, signedInQuiet, tierModelsFor, claudeEnv, claudeSettings, codexBin, codexCli, credentialToUse, elsewhereProblem, engineOf, getProvider, runsElsewhere, listProviders, ownerSession, portableSession, readKey, readKeyFor, readSharedKeyFor } from './providers.ts';
 import { freshAgyBeforeCopy, freshAgyBeforeTurn } from './agyfresh.ts';
@@ -1604,15 +1604,16 @@ export function stepListNote(taskId: string, planTool?: string): string {
 /** The plan tool of each engine without Claude Code's prompt hook: the step list's rule goes in front of the message. */
 const PLAN_TOOL: Record<string, string> = { codex: 'update_plan', antigravity: 'update_steps', loop: 'TodoWrite', acp: 'your plan tool' };
 
-/** The hooks of a session: the chat's (above), the step list's rule (not in the WhatsApp chat, which has no step list)
- *  and, for a session on this server, the heavy-job slots (heavy.ts). Notes about other chats that work on the same
+/** The hooks of a session: the chat's (above), the step list's rule (not in the WhatsApp chat, which has no step list),
+ *  a Bot's level (loophooks.ts `levelHooks`) and, for a session on this server, the heavy-job slots (heavy.ts). Notes about other chats that work on the same
  *  thing (overlap.ts) reach a working agent after its next tool call. */
-function sessionHooks(task: Task, fresh: boolean, here: boolean): Options['hooks'] | undefined {
+export function sessionHooks(task: Task, fresh: boolean, here: boolean): Options['hooks'] | undefined {
   const chat = chatHooks(task, fresh);
-  const heavy = here && heavyOn() ? heavyHooks() : null;
+  // A Bot's level, wherever the session runs: Claude Code skips permissions, so this hook is what holds it.
+  const pre = [...levelHooks(botLevelEnv(task).TASKDESK_BOT_LEVEL), ...(here && heavyOn() ? heavyHooks() : [])];
   const steps = isChat(task) || task.incognito ? null : stepListHooks(task.id);
-  if (!heavy && !steps) return chat;
-  return { ...(chat ?? {}), ...(steps ? { UserPromptSubmit: steps, PostToolUse: overlapHooks(task.id) } : {}), ...(heavy ? { PreToolUse: heavy } : {}) };
+  if (!pre.length && !steps) return chat;
+  return { ...(chat ?? {}), ...(steps ? { UserPromptSubmit: steps, PostToolUse: overlapHooks(task.id) } : {}), ...(pre.length ? { PreToolUse: pre } : {}) };
 }
 
 /** A note waiting for a working agent (overlap.ts `tell`) after its next tool call. */
@@ -3566,7 +3567,7 @@ function codexLaunch(task: Task, p: Provider, extra: Record<string, unknown> = {
     if (relay) env.TASKDESK_CODEX_RELAY = '1';
     if (sharedFrom) env.TASKDESK_CODEX_SHARED_FROM = sharedFrom;
     if (selected.noCopy) env.TASKDESK_CODEX_NO_COPY = '1';
-  } else if (!task.incognito && extra.mcp_servers && requiresMcpToken()) {
+  } else if (!task.incognito && extra.mcp_servers) {
     env.TASKDESK_MCP_TOKEN = mcpTokenFor(task.id);
   }
   // Another Codex account (accountOf): its own folder. Shared server: the wrapper's --account (codexas.ts); here CODEX_HOME.
@@ -3812,7 +3813,7 @@ async function codexTurn(task: Task, run: Run, provider: Provider, message: stri
   // (env_http_headers; codexas.ts passes it to the unit as a secret on stdin), and the instructions go into the first
   // message of the thread (a resumed thread has them in its history).
   const shared = isMultiplayer();
-  const auth = requiresMcpToken() ? { env_http_headers: { [MCP_TOKEN_HEADER]: 'TASKDESK_MCP_TOKEN' } } : {};
+  const auth = { env_http_headers: { [MCP_TOKEN_HEADER]: 'TASKDESK_MCP_TOKEN' } };
   const headers = { 'x-taskdesk': '1' };
   const connectors = Object.fromEntries(codexConnectors(names, own).map((n) => [n, away ? codexBridge(away, away.url(n), 30) : { url: engineUrl(task.id, n), http_headers: headers, ...auth, tool_timeout_sec: 3600, startup_timeout_sec: 30, default_tools_approval_mode: 'approve' }]));
   run.unit = unitForTask(task.id);
@@ -4709,7 +4710,8 @@ export function handleCodexEvent(taskId: string, provider: Provider, e: CodexTur
         // clip, not slice: a limit inside an emoji drops one character, never half a surrogate pair.
         summary: clip(item.command.split('\n')[0], 160),
         input: JSON.stringify({ command: item.command }, null, 2).slice(0, 4000),
-        ...(done ? { result: item.aggregated_output.slice(-4000), isError: item.status === 'failed' || (item.exit_code ?? 0) !== 0 } : {}),
+        // The kept tail never starts on the second half of an emoji (as in engines/codex/items.ts).
+        ...(done ? { result: item.aggregated_output.slice(-4000).replace(/^[\uDC00-\uDFFF]/, ''), isError: item.status === 'failed' || (item.exit_code ?? 0) !== 0 } : {}),
         // The item's status and exit code as Codex says them (shared/items/chatitem.ts).
         ...codexStatus(item.status, done, item.exit_code),
       });
@@ -5021,8 +5023,12 @@ type AcpGuard = { check: (tool: string, input: Record<string, unknown>) => Promi
  * The checks Claude Code runs before a tool call, for an ACP turn's permission requests (Antigravity and the other ACP
  * agents): the Bot's level always; the person's and the project's PreToolUse hooks only where they run as the person,
  * this computer's own service with the folder here (on a shared server the service is not the person, and on another
- * place the folder is not here). An agent in a full-access mode asks for nothing, so nothing is checked there.
+ * place the folder is not here). An agent in a full-access mode asks for nothing, so nothing is checked there: a Bot
+ * below level 3 never gets one (`heldToLevel`).
  */
+/** A Bot whose level refuses something (below 3, `levelBlock`): its ACP turns get no full access, so the guard is asked. */
+const heldToLevel = (task: Task) => !!task.bot && Number(botLevelEnv(task).TASKDESK_BOT_LEVEL) < 3;
+
 function acpGuard(task: Task, away: boolean): AcpGuard {
   const level = botLevelEnv(task).TASKDESK_BOT_LEVEL;
   const own = !isMultiplayer() && !away && !task.incognito;
@@ -5265,7 +5271,7 @@ async function acpTurn(task: Task, run: Run, provider: Provider, message: string
     }
     const auth = keyAuth(spec, agentKeyEnv(provider, task.owner ?? null));
     if (auth) await acp.request('authenticate', auth);
-    const token = !incog && !away && requiresMcpToken() ? mcpTokenFor(task.id) : null;
+    const token = !incog && !away ? mcpTokenFor(task.id) : null;
     // connectors first, then the taskdesk tools, then the task's connectors (agy shows only part of the tools, in order).
     // On another place: `node` there, and the address goes through its socket or computer service with this turn's token.
     const node = away?.node ?? process.execPath;
@@ -5276,7 +5282,9 @@ async function acpTurn(task: Task, run: Run, provider: Provider, message: string
     const append = incog ? '' : agentAppend(ownerName(task), agentDevices(task), flavor.words) + (away ? agentPlaceNote(place, task.cwd, cwd, flavor.name, ownerName(task)) : '') + (task.channel === 'whatsapp' ? whatsappNote(ownerName(task), chatNotesShown(task.owner ?? null, homeOf(task)), agentDevices(task), linkedLabels(task.owner ?? null)) : '') + (task.bot && !task.channel ? botChatNote({ id: task.id, bot: task.bot }, ownerName(task)) : !run.fresh ? nonBotScheduleNote(task, ownerName(task)) : '') + inboxAppend(task) + projectAppend(task) + (await memoryText(task, whoOf(task))) + flavor.note;
     // agy takes a system prompt through `_meta`; other agents get the instructions in the first message of a session,
     // and their own turn settings there (Grok's yoloMode: full access).
-    const meta = spec ? (spec.turnMeta ? { _meta: spec.turnMeta } : {}) : incog ? {} : { _meta: { antigravity: { systemPrompt: { append } } } };
+    // A Bot held to its level gets no full access (`heldToLevel`): its agent asks before each call and acpGuard answers.
+    const held = heldToLevel(task);
+    const meta = spec ? (spec.turnMeta && !held ? { _meta: spec.turnMeta } : {}) : incog ? {} : { _meta: { antigravity: { systemPrompt: { append } } } };
     let sess: AcpSession = {};
     let resumed = false;
     const way = spec ? resumeWay(initRes) : 'resume';
@@ -5313,7 +5321,10 @@ async function acpTurn(task: Task, run: Run, provider: Provider, message: string
       sess = withConfig(sess, r?.configOptions);
     };
     // Full access: Dreamshift never asks the person mid-turn (permission requests are allowed too, allowPermission).
-    if (spec) for (const c of fullAccessCalls(sess, sid, spec)) await call(c).catch((e) => console.error(`${spec.id} full access ${task.id}: ${(e as Error).message}`));
+    // Not for a Bot held to its level: its session leaves full access (also one resumed from before), so the agent
+    // asks before each call and acpGuard answers with the level (never the person).
+    if (spec && !held) for (const c of fullAccessCalls(sess, sid, spec)) await call(c).catch((e) => console.error(`${spec.id} full access ${task.id}: ${(e as Error).message}`));
+    if (spec && held) for (const c of askingCalls(sess, sid, spec)) await call(c);
     const migrated = !spec && task.model ? antigravityModel(sess, task.model) : null;
     activeModel = migrated?.model ?? (task.model || sessionModels(sess).current || undefined);
     const traits = migrated ? { thought_level: migrated.effort, ...task.traits } : task.traits;
@@ -5472,6 +5483,11 @@ async function runAcp(task: Task, run: Run, provider: Provider, message: string,
     const spec = agentSpec(provider.agent);
     if (!spec) {
       run.outcome.error = `${provider.name} names no known ACP agent.`;
+      return;
+    }
+    // An agent that acts without asking whatever the session says (goose) cannot be held to a Bot's level.
+    if (spec.oneShot === false && heldToLevel(task)) {
+      run.outcome.error = `${provider.name} runs its tools without asking, so it cannot hold this Bot to level ${botLevelEnv(task).TASKDESK_BOT_LEVEL}. Pick another AI for this Bot, or raise its level to 3 in Bot settings.`;
       return;
     }
     await acpTurn(task, run, provider, message, acpFlavor(spec), evIds);
@@ -9158,6 +9174,12 @@ export function startRepairs(now = Date.now()) {
       const t = getTask(f.task);
       if (!t || t.incognito) {
         setRepair(person, f.id, 'dropped', 'the chat is gone');
+        continue;
+      }
+      // Taken over since (handover.ts): the old owner's failure, job and gate never start a turn as the new owner, who
+      // resumes the paused jobs after a look.
+      if ((t.owner ?? null) !== person) {
+        setRepair(person, f.id, 'dropped', 'the chat has a new owner');
         continue;
       }
       if (!getSettings(t.owner ?? null).careRepair || process.env.TASKDESK_CARE_REPAIR === 'off') {
